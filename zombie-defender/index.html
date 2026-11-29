@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14181c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Last Gate Defender</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root { --bg:#14181c; --panel:rgba(16,20,26,.92); --line:#2c3440; --text:#eef2f5; --muted:#9aa6b2; --accent:#3fd0ff; --gold:#ffcc33; --red:#ff4d4d; --green:#4cd964; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; touch-action:none; }
+  #wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  #game { display:block; background:#1d2a1d; touch-action:none; }
+  .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:24px 16px; background:rgba(8,10,14,.82); text-align:center; z-index:5; }
+  .screen.show { display:flex; }
+  h1 { margin:0; font-size:clamp(30px,9vw,46px); letter-spacing:1px; line-height:1.05; text-shadow:0 3px 0 #000; }
+  h1 span { color:var(--red); }
+  h2 { margin:0; font-size:28px; }
+  p { margin:0; color:var(--muted); max-width:360px; line-height:1.4; }
+  .btn { appearance:none; border:0; border-radius:14px; padding:14px 22px; font-size:18px; font-weight:700; color:#081016; background:var(--accent); min-width:200px; box-shadow:0 4px 0 #1d7ea0; cursor:pointer; }
+  .btn:active { transform:translateY(3px); box-shadow:0 1px 0 #1d7ea0; }
+  .btn.alt { background:#36414d; color:var(--text); box-shadow:0 4px 0 #1d242c; }
+  .btn.gold { background:var(--gold); box-shadow:0 4px 0 #b38a10; }
+  #levels { display:grid; grid-template-columns:repeat(4,64px); gap:10px; max-height:46vh; overflow-y:auto; padding:4px; }
+  .lv { height:64px; border-radius:12px; border:2px solid var(--line); background:#222a33; color:var(--text); font-size:20px; font-weight:800; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .lv small { font-size:11px; color:var(--gold); letter-spacing:1px; }
+  .lv.locked { opacity:.35; }
+  .lv.cur { border-color:var(--accent); }
+  .stars { font-size:34px; color:var(--gold); letter-spacing:4px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .credit { position:absolute; bottom:max(10px, env(safe-area-inset-bottom)); font-size:11px; color:#6c7884; }
+  #pauseBtn { position:fixed; z-index:4; display:none; width:40px; height:40px; border-radius:10px; border:0; background:rgba(0,0,0,.45); color:#fff; font-size:18px; font-weight:900; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas></div>
+<button id="pauseBtn" aria-label="Pause">II</button>
+
+<div class="screen show" id="menu">
+  <h1>LAST GATE<br><span>DEFENDER</span></h1>
+  <p>Hold the gate against the horde. Start alone, earn coins, recruit a squad and build turrets.</p>
+  <button class="btn" id="playBtn">Play</button>
+  <div id="levels"></div>
+  <div class="row"><button class="btn alt" id="soundBtn" style="min-width:140px">Sound: On</button><button class="btn alt" id="helpBtn" style="min-width:140px">How to play</button></div>
+  <div class="credit">Art: Kenney.nl (CC0) · Works offline</div>
+</div>
+
+<div class="screen" id="help">
+  <h2>How to play</h2>
+  <p>👆 Drag anywhere to move your hero. Everyone shoots automatically.</p>
+  <p>🧟 Zombies attack the wall. If it breaks they go for your base — lose the base and it's over.</p>
+  <p>🪙 Kills drop coins. Use the buttons at the bottom:<br>
+  <b>Recruit</b> adds a soldier · <b>Turret</b> builds/upgrades turrets · <b>Power</b> boosts the whole squad · <b>Repair</b> fixes the wall · <b>Grenade</b> blasts a crowd.</p>
+  <p>Survive all waves to clear the level. Every level starts again with just you.</p>
+  <button class="btn" id="helpBack">Got it</button>
+</div>
+
+<div class="screen" id="pause">
+  <h2>Paused</h2>
+  <button class="btn" id="resumeBtn">Resume</button>
+  <button class="btn alt" id="restartBtn">Restart level</button>
+  <button class="btn alt" id="quitBtn">Main menu</button>
+</div>
+
+<div class="screen" id="win">
+  <h2>Level cleared!</h2>
+  <div class="stars" id="winStars">★★★</div>
+  <p id="winText"></p>
+  <button class="btn gold" id="nextBtn">Next level</button>
+  <button class="btn alt" id="winMenuBtn">Main menu</button>
+</div>
+
+<div class="screen" id="lose">
+  <h2>The base has fallen</h2>
+  <p id="loseText"></p>
+  <button class="btn" id="retryBtn">Try again</button>
+  <button class="btn alt" id="loseMenuBtn">Main menu</button>
+</div>
+
+<script src="game.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+</script>
+</body>
+</html>

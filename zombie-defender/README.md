@@ -1,0 +1,17 @@
+# Last Gate Defender
+
+Offline zombie-wave defense game for phones (portrait). Start with one hero, earn coins, recruit up to 6 soldiers, build and upgrade 4 turrets, repair the wall, throw grenades, and survive every wave. Levels get harder and end with a boss. Progress is saved on the device.
+
+## Play on your phone
+1. Host this folder on any static host (for example GitHub Pages: repo Settings → Pages → deploy from this branch, then open `/zombie-defender/`).
+2. Open it once in Chrome (Android) or Safari (iPhone).
+3. Tap **Add to Home screen / Install app**. It now opens full-screen like an app and works with no internet: everything is cached on the first visit.
+
+You can also copy the folder to the phone and open `index.html`. The game runs that way, but it won't install as an app.
+
+## Controls
+- Drag anywhere: move the hero (everyone shoots automatically)
+- Bottom bar: Recruit · Turret/Upgrade · Power · Repair · Grenade
+
+## Credits
+Art by Kenney (www.kenney.nl), CC0. Sounds are generated in code.
