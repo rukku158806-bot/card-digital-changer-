@@ -369,7 +369,7 @@ function shieldMul(x, y) {
 // ---------- costs / economy ----------
 const recruitCost = () => [40, 70, 110, 160, 220, 300][g.soldiers.length] || Infinity;
 const powerCost = () => Math.round(50 * Math.pow(1.55, g.power));
-const expandCost = () => 15 + 4 * (g.owned.size - 12) + 2 * g.level;
+const expandCost = () => 30 + 3 * g.level;   // same price for every tile (and its wall) in a level
 const upgradeCost = o => Math.round(DEF[o.type].cost * 0.9 * o.lvl);
 const sellValue = o => Math.round(o.invested * 0.5);
 function fenceMissing() { let m = 0; for (const f of g.fences.values()) m += f.max - Math.max(0, f.hp); return m; }
