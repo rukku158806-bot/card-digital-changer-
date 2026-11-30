@@ -42,6 +42,7 @@ const DEF = {
   mech:     { cat: 'unit', name: 'Mech', icon: 'unit_mech', cost: 220, hp: 460, range: 300, dmg: 1.1, rate: 8, speed: 45, r: 22, desc: 'Walking twin-gun fortress.' },
   artillery:{ cat: 'unit', name: 'Artillery', icon: 'unit_artillery', cost: 170, hp: 170, range: 580, minRange: 100, dmg: 11, rate: 0.32, splash: 85, speed: 0, r: 20, desc: 'Long-range shells. Stays put.' },
   rocket:   { cat: 'unit', name: 'Rocket Launcher', icon: 'unit_rocket', cost: 190, hp: 200, range: 470, dmg: 3.5, rate: 0.2, splash: 40, salvo: 6, speed: 35, r: 20, desc: 'Salvo of 6 homing rockets.' },
+  engineer: { cat: 'unit', name: 'Engineer', icon: 'unit_engineer', cost: 75, hp: 90, speed: 110, r: 13, max: 4, desc: 'Repairs walls, buildings and units, rebuilds broken walls, and upgrades walls between waves.' },
   drone:    { cat: 'unit', name: 'Combat Drone', icon: 'unit_drone', cost: 90, hp: 70, range: 220, dmg: 0.7, rate: 5, speed: 170, r: 14, fly: true, desc: 'Flies. Zombies can\'t reach it.' },
 };
 const ABIL = {
@@ -150,6 +151,7 @@ function buildSprites() {
   SPR.green = tinted(IMG.splat, '#2e5a12', 0.9);
   SPR.mech = tinted(IMG.robot, '#2a6cff', 0.35);
   SPR.mech_hit = tinted(IMG.robot, '#ffffff', 0.7);
+  SPR.engineer = tinted(IMG.soldier3, '#ff9a1a', 0.4);
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d');
   const gr = x.createRadialGradient(64, 64, 8, 64, 64, 62);
@@ -256,7 +258,7 @@ function newGame(level) {
     soldiers: [], zombies: [], bullets: [], lobs: [], missiles: [], units: [], air: [], fires: [], bolts: [], tracers: [], pickups: [],
     fx: [], decals: [], texts: [], coinsFx: [], alerts: [],
     power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, shake: 0, flash: 0, banner: null, time: 0, boss: null,
-    cam: { x: 0, y: 0 }, joy: null, squadMode: save.squadMode || 'guard', abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
+    cam: { x: 0, y: 0 }, joy: null, squadMode: save.squadMode || 'guard', engAuto: save.engAuto !== false, abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
   };
   for (let x = HQX - 1; x <= HQX + 1; x++) for (let y = HQY - 1; y <= HQY + 2; y++) g.owned.add(ck(x, y));
   rebuildFences();
@@ -738,7 +740,74 @@ function destroyStruct(s) {
 }
 
 // ---------- units ----------
+// ---- Engineer: repairs the most damaged thing, rebuilds broken walls, upgrades walls between waves ----
+const ENG_RESERVE = 60, ENG_DISCOUNT = 0.8, ENG_BUILD_TIME = 3;
+const engRate = u => 30 + 15 * (u.lvl - 1);
+function fenceInner(f) {
+  let ix = f.mx, iy = f.my;
+  if (f.horiz) iy += inBase(f.mx, f.my - 20) ? -26 : 26; else ix += inBase(f.mx - 20, f.my) ? -26 : 26;
+  return [ix, iy];
+}
+function engJobValid(j) {
+  if (!j) return false;
+  if (j.kind === 'repair') { const o = j.o; if (o.cx !== undefined && g.structs.get(ck(o.cx, o.cy)) !== o) return false; if (o.key && g.fences.get(o.key) !== o) return false; if (o.type && !o.cx && o.cx !== 0 && !g.units.includes(o)) return false; return o.hp < o.max - 0.5; }
+  if (j.kind === 'upgrade') return g.fences.get(j.o.key) === j.o && j.o.tier < 3 && g.engAuto !== false;
+  return false;
+}
+function engPickJob(u) {
+  const claimed = new Set(g.units.filter(e => e !== u && e.type === 'engineer' && e.job).map(e => e.job.o));
+  let best = null, bs = -Infinity;
+  const consider = (o, x, y, extra) => {
+    if (claimed.has(o) || !(o.hp < o.max - 0.5)) return;
+    const sc = (1 - Math.max(0, o.hp) / o.max) * 200 + extra - Math.hypot(x - u.x, y - u.y) / 8;
+    if (sc > bs) { bs = sc; best = { kind: 'repair', o, x, y }; }
+  };
+  for (const f of g.fences.values()) { const [x, y] = fenceInner(f); consider(f, x, y, f.hp <= 0 ? 120 : 0); }
+  for (const st of g.structs.values()) consider(st, st.x, st.y + 34, 0);
+  for (const o of g.units) if (o !== u && !DEF[o.type].fly && !o.temp) consider(o, o.x, o.y + 24, -10);
+  if (best) return best;
+  if (g.engAuto === false || g.phase !== 'break') return null;
+  let up = null, ud = Infinity;
+  for (const f of g.fences.values()) {
+    if (f.tier >= 3 || claimed.has(f)) continue;
+    const cost = Math.round(fenceUpCost(f) * ENG_DISCOUNT);
+    if (g.coins < cost + ENG_RESERVE) continue;
+    const [x, y] = fenceInner(f), d = Math.hypot(x - u.x, y - u.y) + f.tier * 400;
+    if (d < ud) { ud = d; up = { kind: 'upgrade', o: f, x, y }; }
+  }
+  return up;
+}
+function updateEngineer(u, dt) {
+  u.t += dt; u.hitT = (u.hitT || 0) - dt; u.jobT = (u.jobT || 0) - dt; u.working = false;
+  if (!engJobValid(u.job) || u.jobT <= 0) { const keep = u.job && u.job.kind === 'upgrade' && engJobValid(u.job); if (!keep) { u.job = engPickJob(u); u.prog = 0; } u.jobT = 0.7; }
+  let tx, ty;
+  if (u.job) { tx = u.job.x; ty = u.job.y; if (u.job.kind === 'repair' && u.job.o.type && u.job.o.cx === undefined) { tx = u.job.o.x; ty = u.job.o.y + 24; } }
+  else { const a = u.seed; tx = (HQX + 0.5) * CELL + Math.cos(a) * 60; ty = (HQY + 1.5) * CELL + Math.sin(a) * 30; }
+  const dx = tx - u.x, dy = ty - u.y, dist = Math.hypot(dx, dy);
+  if (dist > 18) {
+    const st = Math.min(dist, DEF.engineer.speed * (1 + 0.15 * (u.lvl - 1)) * dt * (inPond(u.x, u.y) ? 0.6 : 1));
+    u.x += dx / dist * st; u.y += dy / dist * st; u.moving = true; u.ang = Math.atan2(dy, dx);
+  } else {
+    u.moving = false;
+    if (!u.job) return;
+    const o = u.job.o; u.working = true; u.ang = Math.atan2((o.my ?? o.y) - u.y, (o.mx ?? o.x) - u.x);
+    if (Math.random() < dt * 12) g.fx.push({ k: 'p', x: (o.mx ?? o.x) + rand(-10, 10), y: (o.my ?? o.y) + rand(-14, 4), vx: rand(-90, 90), vy: rand(-120, -20), life: 0.3, c: Math.random() < 0.5 ? '#ffe27a' : '#9fe8ff', s: 2.5 });
+    if (u.job.kind === 'repair') {
+      const was = o.hp, add = Math.min(engRate(u) * dt * (o.key ? 1.4 : 1), o.max - o.hp);
+      o.hp = Math.max(o.hp, 0) + add; u.dmgDone += add;
+      if (was <= 0 && o.hp > 0 && o.key) floatText(o.mx, o.my - 24, 'Wall rebuilt', '#4cd964');
+    } else {
+      u.prog = (u.prog || 0) + dt * (1 + 0.5 * (u.lvl - 1));
+      if (u.prog >= ENG_BUILD_TIME) {
+        const cost = Math.round(fenceUpCost(o) * ENG_DISCOUNT);
+        if (g.coins >= cost && upgradeFence(o)) { g.coins -= cost; sfx('build'); floatText(o.mx, o.my - 26, FENCE_TIERS[o.tier].name + ' −' + cost, '#3fd0ff'); u.built = (u.built || 0) + 1; }
+        u.job = null; u.prog = 0;
+      }
+    }
+  }
+}
 function updateUnit(u, dt) {
+  if (u.type === 'engineer') return updateEngineer(u, dt);
   const d = DEF[u.type], m = lv(u);
   u.cd -= dt; u.flash -= dt; u.t += dt; u.recoil = Math.max(0, (u.recoil || 0) - dt * 4); u.hitT = (u.hitT || 0) - dt; u.fireT = Math.max(0, u.fireT - dt);
   if (u.life !== undefined) { u.life -= dt; if (u.life <= 0) { u.hp = 0; u.expired = true; return; } }
@@ -783,7 +852,7 @@ function updateUnit(u, dt) {
 function destroyUnit(u) {
   if (u.expired || u.sold) return;
   explode(u.x, u.y, 0, 60, null, { visual: true });
-  if (!DEF[u.type].fly) g.decals.push({ x: u.x, y: u.y, a: rand(0, 6), s: 0.6, img: 'rubble', life: 25 });
+  if (!DEF[u.type].fly) g.decals.push({ x: u.x, y: u.y, a: rand(0, 6), s: 0.6, img: u.type === 'engineer' ? 'blood' : 'rubble', life: 25 });
   floatText(u.x, u.y - 30, DEF[u.type].name + ' lost!', '#ff6b6b');
 }
 
@@ -1381,7 +1450,7 @@ function muzzleAt(k, x, y, w, flip) {
 const lookOf = s => (s.type === 'gun' && s.lvl >= 2) ? LOOK.gatling : LOOK[s.type];
 const lookFlip = (look, dx) => look.face !== 0 && dx !== 0 && Math.sign(dx) !== look.face;
 const structFoot = s => s.y + CELL / 2 - 6;
-const unitFoot = u => u.y + (DEF[u.type].fly ? 10 : 20);
+const unitFoot = u => u.y + (DEF[u.type].fly ? 10 : u.type === 'engineer' ? 12 : 20);
 
 function drawStructUnder(s) {
   // ground overlays that sit under everything: shield field, radar sweep, selection
@@ -1516,7 +1585,28 @@ function drawStruct(s) {
   }
   if (s.hp < s.max) hpBar(x, fy - look.w * 0.85 - (s.type === 'bunker' ? 10 : 0), 44, s.hp / s.max);
 }
+function drawEngineer(u) {
+  const bob = u.moving ? Math.sin(u.t * 14) * 1.5 : 0;
+  shadow(u.x, u.y, 13);
+  drawRot(u.hitT > 0 ? SPR.walker_hit : SPR.engineer, u.x, u.y + bob, u.ang, 0.95, 0.35, 0.5);
+  circle(u.x, u.y + bob, 8, '#ffcc33', '#b8860b', 2);                 // hard hat
+  ctx.fillStyle = '#b8860b'; ctx.fillRect(u.x - 8, u.y + bob - 1, 16, 2);
+  if (u.working) {
+    const o = u.job.o, ox = o.mx ?? o.x, oy = o.my ?? o.y;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(159,232,255,0.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(u.x + Math.cos(u.ang) * 14, u.y + Math.sin(u.ang) * 14);
+    ctx.lineTo(ox + rand(-6, 6), oy + rand(-12, 4)); ctx.stroke(); ctx.restore();
+  }
+  if (u.job && u.job.kind === 'upgrade' && u.working) {
+    const k = Math.min(1, (u.prog || 0) / ENG_BUILD_TIME);
+    roundRect(u.x - 22, u.y - 34, 44, 7, 3); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fill();
+    ctx.fillStyle = '#3fd0ff'; ctx.fillRect(u.x - 21, u.y - 33, 42 * k, 5);
+  }
+  if (u.hp < u.max) hpBar(u.x, u.y - (u.working && u.job.kind === 'upgrade' ? 44 : 32), 30, u.hp / u.max);
+  ctx.fillStyle = '#ffcc33'; ctx.font = 'bold 10px system-ui'; ctx.textAlign = 'center'; ctx.fillText('★'.repeat(u.lvl), u.x, u.y + 24);
+}
 function drawUnit(u) {
+  if (u.type === 'engineer') return drawEngineer(u);
   const d = DEF[u.type], look = LOOK[u.type], fy = unitFoot(u);
   const w = look.w * (u.temp ? 0.75 : 1) * (1 + 0.04 * (u.lvl - 1));
   let anim = null, frame = 0;
@@ -2000,6 +2090,7 @@ function renderBuild() {
       const [type, d] = items[i];
       if (g.coins < d.cost) return sfx('deny');
       const { cx, cy } = sheetCtx;
+      if (d.max && g.units.filter(o => o.type === type).length >= d.max) { floatText((cx + 0.5) * CELL, (cy + 0.5) * CELL, 'Max ' + d.max + ' ' + d.name + 's', '#ff6b6b'); sfx('deny'); closeSheet(); return; }
       if (d.cat === 'unit') deployUnit(type, (cx + 0.5) * CELL, (cy + 0.5) * CELL);
       else placeStruct(type, cx, cy);
       closeSheet();
@@ -2018,6 +2109,12 @@ function statRows(o) {
   if (d.regen) rows.push(['Self-repair', o.lvl >= 2 ? d.regen * (o.lvl - 1) + ' /s' : 'from level 2']);
   if (o.type === 'shield') rows.push(['Damage taken', Math.round((0.6 - 0.1 * o.lvl) * 100) + '%']);
   if (o.type === 'radar') rows.push(['Range boost', '+' + Math.round((0.15 + 0.1 * o.lvl) * 100) + '%']);
+  if (o.type === 'engineer') {
+    rows.push(['Repair', engRate(o) + ' hp/s (walls ' + Math.round(engRate(o) * 1.4) + ')']);
+    rows.push(['Job', o.job ? (o.job.kind === 'upgrade' ? 'Upgrading a wall' : o.job.o.key ? (o.job.o.hp <= 0 ? 'Rebuilding a wall' : 'Repairing a wall') : 'Repairing ' + DEF[o.job.o.type].name) : 'Standing by']);
+    rows.push(['Wall upgrades', 'Between waves, −20% cost, keeps ' + ENG_RESERVE + ' coins spare']);
+    if (o.built) rows.push(['Walls upgraded', o.built]);
+  }
   if (o.type === 'core') rows.push(['Tower fire rate', '+' + Math.round((0.2 + 0.05 * o.lvl) * 100) + '% nearby']);
   if (o.type === 'bunker') {
     const ss = soldierStats();
@@ -2027,7 +2124,7 @@ function statRows(o) {
     if (!g.soldiers.length) rows.push(['Tip', 'Recruit soldiers to fill it']);
     else if (g.squadMode === 'follow') rows.push(['Tip', 'Switch the squad to Guard to garrison']);
   }
-  if (o.dmgDone) rows.push([o.type === 'core' ? 'Coins made' : 'Total damage', Math.round(o.dmgDone)]);
+  if (o.dmgDone) rows.push([o.type === 'core' ? 'Coins made' : o.type === 'engineer' ? 'Health repaired' : 'Total damage', Math.round(o.dmgDone)]);
   return rows;
 }
 function openInfo(o) { sheetCtx = { kind: 'info', o }; g.sel = o; openSheet(); renderInfo(); }
@@ -2044,6 +2141,10 @@ function renderInfo() {
     '<div class="info-desc">' + d.desc + '</div>' +
     '<div class="acts"><button class="btn gold" id="upBtn"' + (up === null ? ' disabled' : '') + '>' + (up === null ? 'Max level' : '⬆ ' + (nextName ? 'To ' + nextName : 'Upgrade') + ' · 🪙 ' + up) + '</button>' +
     '<button class="btn alt" id="sellBtn">' + (d.cat === 'unit' ? 'Dismiss' : 'Sell') + ' +' + sellValue(o) + '</button></div>';
+  if (o.type === 'engineer') {
+    $('sheetBody').insertAdjacentHTML('beforeend', '<div class="acts" style="padding-top:0"><button class="btn alt" id="engAutoBtn">Auto-upgrade walls: ' + (g.engAuto ? 'ON' : 'OFF') + '</button></div>');
+    $('engAutoBtn').onclick = () => { g.engAuto = !g.engAuto; save.engAuto = g.engAuto; persist(); renderInfo(); };
+  }
   $('upBtn').onclick = () => { if (o.lvl < MAX_LVL && g.coins >= upgradeCost(o)) { upgrade(o); g.sel = o; renderInfo(); } else sfx('deny'); };
   $('sellBtn').onclick = () => { sell(o); closeSheet(); };
 }
