@@ -1617,7 +1617,20 @@ function buildChars() {
   }
 }
 // feet at (x, fy); w = drawn width of the 64px frame in world units
-function drawChar(k, x, fy, w, frame, flip, hit) {
+// walking sprite sheets (from the Gemini sheet): 4 rows = SE, SW, NE, NW; 4 frames each; 80x104 cells, feet near the bottom
+const CHSHEET_TYPES = ['walker', 'runner', 'brute', 'spitter', 'boss', 'hero', 'soldier1', 'soldier2', 'soldier3', 'soldier4'];
+const CHSHEET = {};
+for (const k of CHSHEET_TYPES) { const im = new Image(); im.src = artSrc('ch_' + k); CHSHEET[k] = { img: im, hit: null }; }
+function drawChar(k, x, fy, w, frame, ang, hit) {
+  const sh = CHSHEET[k];
+  if (sh && sh.img.complete && sh.img.naturalWidth) {
+    if (hit && !sh.hit) sh.hit = tinted(sh.img, '#ffffff', 0.65);
+    const ca = Math.cos(ang), sa = Math.sin(ang), row = (sa < -0.25 ? 2 : 0) + (ca < 0 ? 1 : 0);
+    const sc = w / 46 * 0.62, dw = 80 * sc, dh = 104 * sc, col = ((frame % 4) + 4) % 4;
+    ctx.drawImage(hit ? sh.hit : sh.img, col * 80, row * 104, 80, 104, x - dw / 2, fy - dh + 5 * sc, dw, dh);
+    return { x: x + ca * dw * 0.42, y: fy - dh * 0.5 + sa * dh * 0.1, h: dh };
+  }
+  const flip = Math.cos(ang) < 0;
   const c = CHAR[k]; if (!c) return;
   const img = (hit ? c.hit : c.frames)[((frame % CH_FRAMES) + CH_FRAMES) % CH_FRAMES], h = w * CH_H / CH_W;
   ctx.save(); ctx.translate(x, fy); if (flip) ctx.scale(-1, 1);
@@ -1984,7 +1997,7 @@ function drawStruct(s) {
 function drawEngineer(u) {
   const bob = u.moving ? Math.sin(u.t * 14) * 1.5 : 0;
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(u.x + 2, u.y + 10, 12, 4.5, 0, 0, 6.283); ctx.fill();
-  drawChar('engineer', u.x, u.y + 12, 40, u.moving ? Math.floor(u.t * 10) : 0, Math.cos(u.ang) < 0, u.hitT > 0);
+  drawChar('engineer', u.x, u.y + 12, 40, u.moving ? Math.floor(u.t * 10) : 0, u.ang, u.hitT > 0);
   { const s2 = 40 / 64, hx = u.x + (Math.cos(u.ang) < 0 ? -1 : 1) * 12 * s2, hy = u.y + 12 - 46 * s2 + (u.working ? Math.sin(u.t * 18) * 3 : 0);   // wrench
     ctx.strokeStyle = '#9aa6b2'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + (Math.cos(u.ang) < 0 ? -9 : 9), hy - 8); ctx.stroke(); }
   if (u.working && u.job) {
@@ -2201,9 +2214,8 @@ function draw() {
   const hs = g.hero;
   const drawZombie = z => {
     const zw = 38 * z.sc, fy = z.y + z.r * 0.55, busy = z.atk || z.atkS;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(z.x + 2, fy - 2, zw * 0.3, zw * 0.1, 0, 0, 6.283); ctx.fill();
-    const fr = Math.floor((g.time * (z.type === 'runner' ? 12 : busy ? 10 : 7) + z.wob) % CH_FRAMES);
-    drawChar(z.type, z.x, fy, zw, z.stun > 0 ? 0 : fr, Math.cos(z.ang) < 0, z.hitT > 0);
+    const fr = Math.floor(g.time * (z.type === 'runner' ? 9 : busy ? 8 : 5) + z.wob);
+    drawChar(z.type, z.x, fy, zw, z.stun > 0 ? 0 : fr, z.ang, z.hitT > 0);
     if (z.stun > 0) circle(z.x, z.y, z.r + 4, null, 'rgba(127,232,255,0.8)', 2);
     if (z.hp < z.max && z.type !== 'boss') {
       const w = 26 * z.sc;
@@ -2214,9 +2226,8 @@ function draw() {
   const drawSoldier = s => {
     if (s.inside) return;
     const sw = 40, fy = s.y + 10, moving = Math.hypot(s.x - (s.px ?? s.x), s.y - (s.py ?? s.y)) > 0.2; s.px = s.x; s.py = s.y;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(s.x + 2, fy - 2, 12, 4.5, 0, 0, 6.283); ctx.fill();
-    drawChar(s.spr, s.x, fy, sw, moving ? Math.floor(g.time * 10 + s.idx) : 0, Math.cos(s.ang) < 0, (s.hitT || 0) > 0);
-    s.mz = drawGun(s.x, fy, sw, s.ang, 'rifle', s.flash > 0, CHAR_STYLE[s.spr] && CHAR_STYLE[s.spr].shirt);
+    const m = drawChar(s.spr, s.x, fy, sw, moving ? Math.floor(g.time * 8 + s.idx) : 0, s.ang, (s.hitT || 0) > 0);
+    if (m) { s.mz = m; if (s.flash > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; circle(m.x, m.y, 6 + Math.random() * 3, 'rgba(255,220,120,0.9)'); ctx.restore(); } }
     if (s.hp < s.max) hpBar(s.x, fy - 58, 30, s.hp / s.max);
     };
   const drawHero = () => {
@@ -2230,8 +2241,8 @@ function draw() {
     ctx.beginPath(); ctx.arc(hs.x, hs.y, 24, g.time * 3, g.time * 3 + 4.4); ctx.stroke();
     circle(hs.x, hs.y, heroStats().range, null, 'rgba(127,232,255,0.12)', 2);
     const hw = 46, fy = hs.y + 12, moving = Math.abs(hs.vx || 0) + Math.abs(hs.vy || 0) > 8;
-    drawChar('hero', hs.x, fy, hw, moving ? Math.floor(g.time * 11) : 0, Math.cos(hs.ang) < 0, hs.hurtT > -0.12);
-    hs.mz = drawGun(hs.x, fy, hw, hs.ang, g.power >= 3 ? 'heavy' : 'rifle', hs.flash > 0, CHAR_STYLE.hero.shirt);
+    const m = drawChar('hero', hs.x, fy, hw, moving ? Math.floor(g.time * 9) : 0, hs.ang, hs.hurtT > -0.12);
+    if (m) { hs.mz = m; if (hs.flash > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; circle(m.x, m.y, 8 + Math.random() * 4, 'rgba(255,220,120,0.9)'); ctx.restore(); } }
     if (hs.hp < hs.max) hpBar(hs.x, fy - 66, 44, hs.hp / hs.max);
   }
   };
