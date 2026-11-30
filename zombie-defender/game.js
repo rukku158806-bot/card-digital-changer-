@@ -18,7 +18,7 @@ const MAX_SOLDIERS = 6;
 const FORMATION = [[-46, 30], [46, 30], [-40, -34], [40, -34], [0, 52], [0, -56]];
 const TAP_MOVE = 10, TAP_MS = 250;
 const JOY_R = 52;
-const joyCenter = () => ({ x: 78, y: H - BAR_H - 138 });
+const joyCenter = () => ({ x: 78, y: H - BAR_H - 212 });
 const TEST = /[?&]test\b/.test(location.search);
 
 // ---------- catalogue ----------
@@ -1033,18 +1033,25 @@ function stageUpdate(dt) {
       const hx = (HQX + 0.5) * CELL, hy = (HQY + 0.5) * CELL;
       for (let i = 0; i < 22; i++) g.fx.push({ k: 'smoke', x: hx + rand(-90, 90), y: hy + rand(-60, 60), vx: rand(-90, 90), vy: rand(-50, 20), life: rand(0.8, 1.6), s: rand(0.5, 0.9) });
       cleanBlight(hx, hy, 260, 20);
-      g.banner = { text: 'LEVEL ' + g.level + ' · TOUCHDOWN', sub: (g.landSub ? g.landSub + ' · ' : '') + 'Grow the base to ' + g.targetTiles + ' tiles', t: 3.4 };
+      g.banner = { text: 'LEVEL ' + g.level + ' · TOUCHDOWN', sub: (g.landSub ? g.landSub + ' · ' : '') + 'Advised base size: ' + g.minTiles + '–' + g.maxTiles + ' tiles', t: 3.4 };
     }
     return;
   }
   // land income: every tile you hold makes coins (Creeper World collectors)
   g.incomeAcc += g.owned.size * (g.stage === 'establish' ? 0.22 : 0.1) * dt;
   if (g.incomeAcc >= 1) { const c = Math.floor(g.incomeAcc); g.incomeAcc -= c; g.coins += c; g.earned += c; }
-  if (g.stage === 'establish' && g.owned.size >= g.targetTiles) {
-    g.stage = 'assault'; g.phase = 'break'; sfx('win'); buzz([80, 40, 80]);
-    g.banner = { text: 'BASE ESTABLISHED', sub: 'Army, bunkers and air support unlocked. Get ready for the waves!', t: 3.4 };
-  }
 }
+// the player decides when the base is established (any size from the minimum up)
+function establishBase() {
+  if (g.stage !== 'establish' || g.owned.size < g.minTiles) { sfx('deny'); return false; }
+  g.stage = 'assault'; g.phase = 'break'; sfx('win'); buzz([80, 40, 80]);
+  const chest = Math.floor(g.coins);
+  g.warChest = chest;
+  g.banner = { text: 'BASE ESTABLISHED', sub: g.owned.size + ' tiles · war chest of ' + chest + ' coins carried into the Assault', t: 3.6 };
+  floatText(g.hero.x, g.hero.y - 50, '🪙 ' + chest + ' → Assault', '#ffcc33');
+  return true;
+}
+const establishRect = () => ({ x: W / 2 - 170, y: H - BAR_H - 58, w: 340, h: 46 });
 function nestDestroyed(n) {
   n.hp = 0; g.shake = 18; buzz([80, 40, 160]);
   explode(n.x, n.y, 0, 150, null, { visual: true, crater: true });
@@ -1496,7 +1503,7 @@ function guardPosts() {
   });
   return posts;
 }
-const squadRect = () => ({ x: 14, y: H - BAR_H - 250, w: 134, h: 40 });
+const squadRect = () => ({ x: W - 148, y: H - BAR_H - 232, w: 134, h: 40 });
 function heroDown() {
   const h = g.hero;
   h.dead = true; h.respawnT = 5; h.hp = 0;
@@ -2260,14 +2267,25 @@ function drawHUD() {
     ctx.globalAlpha = 1;
   }
   if (g.stage === 'establish') {
-    const r = startRect(), k = Math.min(1, g.owned.size / g.targetTiles);
-    ctx.fillStyle = 'rgba(10,12,16,0.8)'; ctx.fillRect(0, r.y - 34, W, r.h + 44);
-    ctx.font = '13px system-ui'; ctx.fillStyle = '#dfe6ec';
-    ctx.fillText('Phase 1 · Hold back the blight and grow your land (+coins per tile)', W / 2, r.y - 14);
-    roundRect(r.x - 30, r.y + 4, r.w + 60, 38, 12); ctx.fillStyle = '#1c242d'; ctx.fill();
-    roundRect(r.x - 30, r.y + 4, (r.w + 60) * k, 38, 12); ctx.fillStyle = 'rgba(76,217,100,0.85)'; ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 17px system-ui';
-    ctx.fillText('🚩 Establish the base: ' + g.owned.size + ' / ' + g.targetTiles + ' tiles', W / 2, r.y + 29);
+    const r = establishRect(), n = g.owned.size, lo = g.minTiles, hi = g.maxTiles;
+    const top = r.y - 62, bw = W - 60, bx = 30, scaleMax = hi + 6, px = v => bx + bw * Math.min(1, v / scaleMax);
+    ctx.fillStyle = 'rgba(10,12,16,0.85)'; ctx.fillRect(0, top - 22, W, r.h + 86);
+    // size bar: red below the minimum, green in the advised range, amber beyond it
+    roundRect(bx, top, bw, 14, 7); ctx.fillStyle = '#1c242d'; ctx.fill();
+    ctx.fillStyle = 'rgba(255,90,90,0.25)'; ctx.fillRect(bx, top, px(lo) - bx, 14);
+    ctx.fillStyle = 'rgba(76,217,100,0.25)'; ctx.fillRect(px(lo), top, px(hi) - px(lo), 14);
+    ctx.fillStyle = 'rgba(255,204,51,0.25)'; ctx.fillRect(px(hi), top, bx + bw - px(hi), 14);
+    const zone = n < lo ? '#ff6b6b' : n <= hi ? '#4cd964' : '#ffcc33';
+    roundRect(bx, top, Math.max(14, px(n) - bx), 14, 7); ctx.fillStyle = zone; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillRect(px(lo) - 1, top - 4, 2, 22); ctx.fillRect(px(hi) - 1, top - 4, 2, 22);
+    ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText('min ' + lo, px(lo), top - 8); ctx.fillText('max ' + hi, px(hi), top - 8);
+    ctx.font = '13px system-ui'; ctx.fillStyle = zone;
+    ctx.fillText(n < lo ? 'Too small: expand to at least ' + lo + ' tiles (' + n + ' now)' : n <= hi ? 'Good size (' + n + ' tiles). Establish when you are ready' : 'Over-extended (' + n + ' tiles): long walls to hold', W / 2, top + 32);
+    const ok = n >= lo;
+    roundRect(r.x, r.y, r.w, r.h, 14); ctx.fillStyle = ok ? '#4cd964' : '#2a323a'; ctx.fill();
+    ctx.fillStyle = ok ? '#071a0c' : '#7d8894'; ctx.font = 'bold 17px system-ui';
+    ctx.fillText(ok ? '✅ ESTABLISH · carry 🪙' + Math.floor(g.coins) : '🔒 Establish at ' + lo + ' tiles', W / 2, r.y + 29);
   } else if (g.stage === 'land') {
     ctx.fillStyle = 'rgba(10,12,16,0.7)'; ctx.fillRect(0, H * 0.4 - 30, W, 60);
     ctx.fillStyle = '#ffcc33'; ctx.font = '900 26px system-ui'; ctx.fillText('LANDING…', W / 2, H * 0.4 + 9);
@@ -2479,6 +2497,10 @@ canvas.addEventListener('pointerdown', e => {
     if (BTN[i]) tryBuy(BTN[i]);
     return;
   }
+  if (g.stage === 'establish' && !g.targeting) {
+    const r = establishRect();
+    if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) { establishBase(); return; }
+  }
   if (g.stage === 'assault' && g.phase === 'break' && !g.targeting) {
     const r = startRect();
     if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) { startWave(); return; }
@@ -2559,7 +2581,7 @@ function applyCamp(c) {
 function startLevel(L) {
   newGame(L);
   if (save.camp && save.camp.level === L) applyCamp(save.camp);
-  g.targetTiles = Math.max(18 + 2 * L, g.owned.size + 8);
+  g.minTiles = Math.max(16 + 2 * L, g.owned.size + 4); g.maxTiles = g.minTiles + 12; g.targetTiles = g.minTiles;
   g.landSub = g.banner && g.banner.sub && g.banner.sub.startsWith('Your base is back') ? g.banner.sub : null; g.banner = null;
   state = 'play'; show(null);
 }
@@ -2633,7 +2655,7 @@ function frame(t) {
 
 if (TEST) {
   window.__lg = {
-    get g() { return g; }, DEF, ABIL, startLevel: L => { startLevel(L); if (window.__skipLand !== false) g.stage = 'assault'; }, rebuildFences, newSoldier, blightAt, cleanBlight, placeNests, get bDepth() { return bDepth; }, BC, BGW, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
+    get g() { return g; }, DEF, ABIL, establishBase, startLevel: L => { startLevel(L); if (window.__skipLand !== false) g.stage = 'assault'; }, rebuildFences, newSoldier, blightAt, cleanBlight, placeNests, get bDepth() { return bDepth; }, BC, BGW, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
     step(sec) { for (let i = 0; i < sec * 30; i++) update(1 / 30); },
   };
 }
