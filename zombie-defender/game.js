@@ -16,13 +16,15 @@ const WW = COLS * CELL, WH = ROWS * CELL;
 const HQX = 8, HQY = 11;
 const MAX_SOLDIERS = 6;
 const FORMATION = [[-46, 30], [46, 30], [-40, -34], [40, -34], [0, 52], [0, -56]];
-const TAP_MOVE = 14, TAP_MS = 320;
+const TAP_MOVE = 10, TAP_MS = 250;
+const JOY_R = 52;
+const joyCenter = () => ({ x: 78, y: H - BAR_H - 138 });
 const TEST = /[?&]test\b/.test(location.search);
 
 // ---------- catalogue ----------
 const DEF = {
-  gun:      { cat: 'tower', name: 'Gun Tower', icon: 'tower_gun', cost: 60, hp: 220, range: 320, dmg: 1, rate: 4.5, desc: 'Steady machine gun. Lv3 adds rockets.' },
-  gatling:  { cat: 'tower', name: 'Gatling Tower', icon: 'tower_gatling', cost: 110, hp: 240, range: 290, dmg: 0.6, rate: 18, desc: 'Spins up into a bullet storm.' },
+  gun:      { cat: 'tower', name: 'Gun Tower', icon: 'tower_gun', cost: 60, hp: 220, range: 320, dmg: 1, rate: 4.5, desc: 'Machine gun. Upgrades into a Gatling Tower, then adds rockets.' },
+  gatling:  { cat: 'legacy', name: 'Gatling Tower', icon: 'tower_gatling', cost: 110, hp: 240, range: 290, dmg: 0.6, rate: 18, desc: 'Spins up into a bullet storm.' },
   missile:  { cat: 'tower', name: 'Missile Tower', icon: 'tower_missile', cost: 150, hp: 220, range: 440, dmg: 6, rate: 0.7, splash: 50, desc: 'Homing missiles with splash.' },
   laser:    { cat: 'tower', name: 'Laser Tower', icon: 'tower_laser', cost: 160, hp: 200, range: 330, dmg: 7, dps: true, desc: 'Constant beam. Melts big zombies.' },
   tesla:    { cat: 'tower', name: 'Tesla Tower', icon: 'tower_tesla', cost: 170, hp: 220, range: 250, dmg: 4, rate: 1, chain: 4, desc: 'Lightning jumps between zombies.' },
@@ -59,6 +61,10 @@ const ABIL = {
 const AIR_IDS = ['fighter', 'heli', 'gunship', 'bomber'];
 const SPECIAL_IDS = ['airstrike', 'missile', 'orbital', 'emp', 'nuke', 'swarm', 'repair', 'supply'];
 const MAX_LVL = 3;
+// some buildings change into something new as they level up
+const LEVEL_NAMES = { gun: ['Gun Tower', 'Gatling Tower', 'Gatling Tower Mk II'] };
+const levelName = (o, lvl = o.lvl) => (LEVEL_NAMES[o.type] || [])[lvl - 1] || DEF[o.type].name;
+const isGatling = s => s.type === 'gatling' || (s.type === 'gun' && s.lvl >= 2);
 
 const PONDS = [
   { x: 3.2 * CELL, y: 4.5 * CELL, rx: 120, ry: 80 },
@@ -405,7 +411,7 @@ function upgrade(o) {
   o.lvl++;
   const k = lv(o).hp / before;
   o.max *= k; o.hp = Math.min(o.max, o.hp * k + o.max * 0.25);
-  floatText(o.x, o.y - 34, 'Level ' + o.lvl, '#3fd0ff'); sfx('build');
+  floatText(o.x, o.y - 34, levelName(o) === DEF[o.type].name ? 'Level ' + o.lvl : levelName(o) + '!', '#3fd0ff'); sfx('build');
   g.fx.push({ k: 'ring', x: o.x, y: o.y, t: 0, r: 60, c: '63,208,255' });
 }
 function sell(o) {
@@ -643,17 +649,22 @@ function updateStruct(s, dt) {
   const range = d.range * m.range * radarBonus(s.x, s.y);
   const t = pickTarget(s.x, s.y, range, d.minRange || 0, s.type === 'sniper');
   s.beam = null;
-  if (s.type === 'gatling') s.spin = t ? Math.min(1, (s.spin || 0) + dt * 0.7) : Math.max(0, (s.spin || 0) - dt * 0.8);
+  if (isGatling(s)) s.spin = t ? Math.min(1, (s.spin || 0) + dt * 0.7) : Math.max(0, (s.spin || 0) - dt * 0.8);
   s.spinA = (s.spinA || 0) + dt * (2 + (s.spin || 0) * 30);
   if (!t) return;
   s.ang = lerpAngle(s.ang, Math.atan2(t.y - s.y, t.x - s.x), dt * 12);
-  if (Math.abs(t.x - s.x) > 8) s.flip = lookFlip(LOOK[s.type], t.x - s.x);
-  s.mz = muzzleAt(LOOK[s.type].k, s.x, structFoot(s), LOOK[s.type].w, s.flip);
+  const lk = lookOf(s);
+  if (Math.abs(t.x - s.x) > 8) s.flip = lookFlip(lk, t.x - s.x);
+  s.mz = muzzleAt(lk.k, s.x, structFoot(s), lk.w, s.flip);
   const dmg = d.dmg * m.dmg;
   switch (s.type) {
     case 'gun':
-      if (s.cd <= 0) { fire(s, t, dmg, '#9dffb0', 0.06, 24); s.cd = 1 / (d.rate * (s.lvl >= 2 ? 1.8 : 1)); }
-      if (s.lvl >= 3) { s.rcd -= dt; if (s.rcd <= 0) { lob(s, t.x, t.y, 0.6, 5 * m.dmg, 60, 'rocket'); s.rcd = 0.9; } }
+      if (s.lvl === 1) { if (s.cd <= 0) { fire(s, t, dmg, '#9dffb0', 0.06, 24); s.cd = 1 / d.rate; } break; }
+      { // level 2+: it has become a Gatling Tower
+        const gd = 0.6 * Math.pow(1.15, g.power) * (s.lvl >= 3 ? 1.35 : 1);
+        if (s.cd <= 0 && s.spin > 0.15) { fire(s, t, gd, '#ffd27a', 0.09, 30, rand(-4, 4)); s.cd = 1 / (3 + DEF.gatling.rate * s.spin); }
+        if (s.lvl >= 3) { s.rcd -= dt; if (s.rcd <= 0) { lob(s, t.x, t.y, 0.6, 5 * m.dmg, 60, 'rocket'); s.rcd = 0.9; } }
+      }
       break;
     case 'gatling':
       if (s.cd <= 0 && s.spin > 0.15) { fire(s, t, dmg, '#ffd27a', 0.09, 30, rand(-4, 4)); s.cd = 1 / (3 + d.rate * s.spin); }
@@ -928,10 +939,15 @@ function update(dt) {
   for (const p of g.pickups) p.t += dt;
   g.pickups = g.pickups.filter(p => !p.got && p.t < 25);
 
+  // analog stick with a little acceleration so the hero starts and stops smoothly
+  let wantX = 0, wantY = 0;
   if (g.joy && !h.dead) {
     const jx = g.joy.x - g.joy.ox, jy = g.joy.y - g.joy.oy, m = Math.hypot(jx, jy);
-    if (m > 6) { const k = Math.min(1, m / 50) * 230 * dt / m; h.x = clamp(h.x + jx * k, 16, WW - 16); h.y = clamp(h.y + jy * k, 16, WH - 16); }
+    if (m > 5) { const k = Math.min(1, (m - 5) / (JOY_R - 5)) * 240 / m; wantX = jx * k; wantY = jy * k; }
   }
+  const acc = Math.min(1, dt * (wantX || wantY ? 14 : 18));
+  h.vx = (h.vx || 0) + (wantX - (h.vx || 0)) * acc; h.vy = (h.vy || 0) + (wantY - (h.vy || 0)) * acc;
+  if (!h.dead && (Math.abs(h.vx) > 1 || Math.abs(h.vy) > 1)) { h.x = clamp(h.x + h.vx * dt, 16, WW - 16); h.y = clamp(h.y + h.vy * dt, 16, WH - 16); }
   const hs = heroStats();
   h.cd -= dt; h.flash -= dt;
   const ht = h.dead ? null : pickTarget(h.x, h.y, hs.range);
@@ -1290,6 +1306,7 @@ function muzzleAt(k, x, y, w, flip) {
   const s = w / 256;
   return { x: x + (a.muzzle[0] - a.origin[0]) * s * (flip ? -1 : 1), y: y + (a.muzzle[1] - a.origin[1]) * s };
 }
+const lookOf = s => (s.type === 'gun' && s.lvl >= 2) ? LOOK.gatling : LOOK[s.type];
 const lookFlip = (look, dx) => look.face !== 0 && dx !== 0 && Math.sign(dx) !== look.face;
 const structFoot = s => s.y + CELL / 2 - 6;
 const unitFoot = u => u.y + (DEF[u.type].fly ? 10 : 20);
@@ -1312,7 +1329,7 @@ function drawStructUnder(s) {
   ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(s.x + 4, structFoot(s) - 8, 36, 16, 0, 0, 6.283); ctx.fill();
 }
 function drawStruct(s) {
-  const look = LOOK[s.type], x = s.x, fy = structFoot(s);
+  const look = lookOf(s), x = s.x, fy = structFoot(s);
   let anim = null, frame = 0;
   if (s.fireT > 0 && ART[look.k].anims.fire) { anim = 'fire'; frame = Math.floor((0.33 - s.fireT) / 0.33 * ART[look.k].anims.fire.n); }
   else if (s.beam) { anim = 'fire'; frame = 1 + (Math.floor(g.time * 20) % 2); }
@@ -1669,7 +1686,13 @@ function drawOffscreenAlerts() {
   }
 }
 function drawJoystick() {
-  if (!g.joy || !g.joy.dragged) return;
+  // the fixed stick in the bottom-left corner is always shown
+  const jc = joyCenter(), fx = g.joy && g.joy.fixed;
+  circle(jc.x, jc.y, JOY_R, 'rgba(0,0,0,0.22)', 'rgba(255,255,255,' + (fx ? 0.6 : 0.3) + ')', 3);
+  let kx = 0, ky = 0;
+  if (fx) { kx = g.joy.x - jc.x; ky = g.joy.y - jc.y; const m = Math.hypot(kx, ky); if (m > JOY_R) { kx *= JOY_R / m; ky *= JOY_R / m; } }
+  circle(jc.x + kx, jc.y + ky, 22, 'rgba(255,255,255,' + (fx ? 0.6 : 0.35) + ')');
+  if (!g.joy || !g.joy.dragged || fx) return;
   const j = g.joy;
   circle(j.sox, j.soy, 50, null, 'rgba(255,255,255,0.35)', 3);
   let dx = j.sx - j.sox, dy = j.sy - j.soy; const m = Math.hypot(dx, dy);
@@ -1807,9 +1830,10 @@ function renderBuild() {
 }
 function statRows(o) {
   const d = DEF[o.type], m = lv(o), rows = [['Level', o.lvl + ' / ' + MAX_LVL], ['Health', Math.ceil(o.hp) + ' / ' + Math.round(o.max)]];
-  if (d.dmg) rows.push([d.dps ? 'Damage / s' : 'Damage', (d.dmg * m.dmg).toFixed(1) + (d.salvo ? ' × ' + (d.salvo + (o.lvl - 1) * 2) : '') + (d.chain ? ' × ' + (d.chain + o.lvl) : '')]);
+  if (d.dmg) rows.push([d.dps ? 'Damage / s' : 'Damage', (isGatling(o) && o.type === 'gun' ? 0.6 * Math.pow(1.15, g.power) * (o.lvl >= 3 ? 1.35 : 1) : d.dmg * m.dmg).toFixed(1) + (d.salvo ? ' × ' + (d.salvo + (o.lvl - 1) * 2) : '') + (d.chain ? ' × ' + (d.chain + o.lvl) : '')]);
   if (d.range) rows.push(['Range', Math.round(d.range * m.range * (d.cat === 'tower' ? radarBonus(o.x, o.y) : 1))]);
-  if (d.rate) rows.push(['Fire rate', (o.type === 'gun' && o.lvl >= 2 ? d.rate * 1.8 : d.rate).toFixed(1) + ' /s']);
+  if (d.rate) rows.push(['Fire rate', isGatling(o) ? 'spins up to ' + (3 + DEF.gatling.rate) + ' /s' : d.rate.toFixed(1) + ' /s']);
+  if (o.type === 'gun' && o.lvl >= 3) rows.push(['Rockets', 'every 0.9 s']);
   if (d.splash) rows.push(['Splash', d.splash]);
   if (d.radius) rows.push(['Area', Math.round(d.radius * m.range)]);
   if (d.income) rows.push(['Income', d.income * o.lvl + ' / 6s']);
@@ -1822,14 +1846,16 @@ function statRows(o) {
 function openInfo(o) { sheetCtx = { kind: 'info', o }; g.sel = o; openSheet(); renderInfo(); }
 function renderInfo() {
   const o = sheetCtx.o, d = DEF[o.type];
-  $('sheetTitle').textContent = d.name;
+  $('sheetTitle').textContent = levelName(o);
+  const icon = isGatling(o) ? DEF.gatling.icon : d.icon;
+  const nextName = o.lvl < MAX_LVL && levelName(o, o.lvl + 1) !== levelName(o) ? levelName(o, o.lvl + 1) : null;
   $('sheetCoins').textContent = '🪙 ' + Math.floor(g.coins);
   $('sheetTabs').innerHTML = '';
   const up = o.lvl < MAX_LVL ? upgradeCost(o) : null;
-  $('sheetBody').innerHTML = '<div class="info"><img alt="" src="' + iconSrc(d.icon) + '"><div class="st">' +
+  $('sheetBody').innerHTML = '<div class="info"><img alt="" src="' + iconSrc(icon) + '"><div class="st">' +
     statRows(o).map(([k, v]) => '<span>' + k + '</span><span>' + v + '</span>').join('') + '</div></div>' +
     '<div class="info-desc">' + d.desc + '</div>' +
-    '<div class="acts"><button class="btn gold" id="upBtn"' + (up === null ? ' disabled' : '') + '>' + (up === null ? 'Max level' : '⬆ Upgrade · 🪙 ' + up) + '</button>' +
+    '<div class="acts"><button class="btn gold" id="upBtn"' + (up === null ? ' disabled' : '') + '>' + (up === null ? 'Max level' : '⬆ ' + (nextName ? 'To ' + nextName : 'Upgrade') + ' · 🪙 ' + up) + '</button>' +
     '<button class="btn alt" id="sellBtn">' + (d.cat === 'unit' ? 'Dismiss' : 'Sell') + ' +' + sellValue(o) + '</button></div>';
   $('upBtn').onclick = () => { if (o.lvl < MAX_LVL && g.coins >= upgradeCost(o)) { upgrade(o); g.sel = o; renderInfo(); } else sfx('deny'); };
   $('sellBtn').onclick = () => { sell(o); closeSheet(); };
@@ -1900,6 +1926,12 @@ canvas.addEventListener('pointerdown', e => {
     if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) { startWave(); return; }
   }
   if (p.y < HUD_H) return;
+  const jc = joyCenter();
+  if (Math.hypot(p.x - jc.x, p.y - jc.y) < JOY_R + 30) {   // the fixed stick: movement only, never a tap
+    g.joy = { id: e.pointerId, fixed: true, sox: jc.x, soy: jc.y, sx: p.x, sy: p.y, ox: jc.x, oy: jc.y, x: p.x, y: p.y, t: 0, dragged: true };
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    return;
+  }
   const w = screenToWorld(p.x, p.y);
   g.joy = { id: e.pointerId, sox: p.x, soy: p.y, sx: p.x, sy: p.y, ox: p.x, oy: p.y, x: p.x, y: p.y, t: performance.now(), wx: w.x, wy: w.y, dragged: false };
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -1908,12 +1940,12 @@ canvas.addEventListener('pointermove', e => {
   if (!g || !g.joy || e.pointerId !== g.joy.id) return;
   const p = toScreen(e);
   g.joy.sx = p.x; g.joy.sy = p.y; g.joy.x = p.x; g.joy.y = p.y;
-  if (Math.hypot(p.x - g.joy.sox, p.y - g.joy.soy) > TAP_MOVE) g.joy.dragged = true;
+  if (!g.joy.fixed && Math.hypot(p.x - g.joy.sox, p.y - g.joy.soy) > TAP_MOVE) g.joy.dragged = true;
 });
 const endPointer = e => {
   if (!g || !g.joy || e.pointerId !== g.joy.id) return;
   const j = g.joy; g.joy = null;
-  if (state === 'play' && !j.dragged && performance.now() - j.t < TAP_MS) handleTap(j.wx, j.wy);
+  if (state === 'play' && !j.fixed && !j.dragged && performance.now() - j.t < TAP_MS) handleTap(j.wx, j.wy);
 };
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', () => { if (g) g.joy = null; });
@@ -1951,6 +1983,7 @@ function applyCamp(c) {
   for (const k of [...g.loot.keys()]) if (g.owned.has(k)) g.loot.delete(k);
   for (let i = 0; i < c.soldiers; i++) g.soldiers.push({ x: g.hero.x, y: g.hero.y, ang: -Math.PI / 2, cd: rand(0, 0.4), flash: 0, idx: i, spr: 'soldier' + (1 + (i % 4)) });
   for (const t of c.structs) {
+    if (t.type === 'gatling') { t.type = 'gun'; t.lvl = Math.max(2, t.lvl); }
     const st = placeStruct(t.type, t.cx, t.cy, true, true); if (!st) continue;
     st.lvl = t.lvl; st.max = DEF[t.type].hp * lv(st).hp; st.hp = st.max; st.invested = t.invested;
   }
@@ -2032,7 +2065,7 @@ function frame(t) {
 
 if (TEST) {
   window.__lg = {
-    get g() { return g; }, DEF, ABIL, startLevel, rebuildFences, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
+    get g() { return g; }, DEF, ABIL, startLevel, rebuildFences, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
     step(sec) { for (let i = 0; i < sec * 30; i++) update(1 / 30); },
   };
 }
