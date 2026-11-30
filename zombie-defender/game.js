@@ -156,7 +156,7 @@ function newGame(level) {
     level, cfg, wave: 0, phase: 'break', coins: 90, kills: 0, earned: 0,
     base: { hp: 10, max: 10 },
     owned: new Set(), fences: new Map(), turrets: new Map(), loot: new Map(),
-    hero: { x: (HQX + 0.5) * CELL, y: (HQY + 1.5) * CELL, ang: -Math.PI / 2, cd: 0, flash: 0 },
+    hero: { x: (HQX + 0.5) * CELL, y: (HQY + 1.5) * CELL, ang: -Math.PI / 2, cd: 0, flash: 0, hp: 100, max: 100, hurtT: 0, dead: false, respawnT: 0 },
     soldiers: [], zombies: [], bullets: [], rockets: [], fx: [], decals: [], texts: [], coinsFx: [],
     power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, shake: 0, banner: null, time: 0, boss: null,
     cam: { x: 0, y: 0 }, joy: null, alerts: [],
@@ -173,7 +173,7 @@ function newGame(level) {
     g.loot.set(ck(x, y), Math.round((25 + R() * 35) * (1 + 0.2 * (level - 1))));
   }
   g.cam.x = g.hero.x; g.cam.y = g.hero.y;
-  g.banner = { text: 'LEVEL ' + level, sub: 'Tap + tiles to expand any time', t: 2.4 };
+  g.banner = { text: 'LEVEL ' + level, sub: 'Walk anywhere · tap + tiles to expand', t: 2.4 };
 }
 const inBuildArea = (x, y) => x >= 1 && y >= 1 && x < COLS - 1 && y < ROWS - 1;
 
@@ -387,6 +387,14 @@ function moveZombie(z, dx, dy) {
   }
 }
 // people stay on owned ground
+const inBase = (x, y) => g.owned.has(ck(cellOf(x), cellOf(y)));
+function heroDown() {
+  const h = g.hero;
+  h.dead = true; h.respawnT = 5; h.hp = 0;
+  g.shake = 14; buzz([100, 60, 200]); sfx('base');
+  explode(h.x, h.y, 0, 0, true);
+  g.banner = { text: "YOU'RE DOWN!", sub: 'Back at the HQ in 5 seconds', t: 2.5 };
+}
 function canStand(x, y, r) {
   return g.owned.has(ck(cellOf(x - r), cellOf(y - r))) && g.owned.has(ck(cellOf(x + r), cellOf(y - r))) &&
     g.owned.has(ck(cellOf(x - r), cellOf(y + r))) && g.owned.has(ck(cellOf(x + r), cellOf(y + r)));
@@ -475,18 +483,32 @@ function update(dt) {
 
   // hero (virtual joystick)
   const h = g.hero;
-  if (g.joy) {
+  if (h.dead) {
+    h.respawnT -= dt;
+    if (h.respawnT <= 0) { h.dead = false; h.hp = h.max; h.x = (HQX + 0.5) * CELL; h.y = (HQY + 1.5) * CELL; floatText(h.x, h.y - 40, 'Back in action!', '#4cd964'); }
+  } else {
+    h.hurtT -= dt;
+    if (h.hurtT < -2.5) h.hp = Math.min(h.max, h.hp + (inBase(h.x, h.y) ? 14 : 4) * dt);
+    // grab crates by walking onto them
+    const lk = ck(cellOf(h.x), cellOf(h.y)), loot = g.loot.get(lk);
+    if (loot && Math.hypot(h.x - (cellOf(h.x) + 0.5) * CELL, h.y - (cellOf(h.y) + 0.5) * CELL) < 34) {
+      g.loot.delete(lk); g.coins += loot; g.earned += loot;
+      floatText(h.x, h.y - 30, '+' + loot + ' loot!', '#ffcc33');
+      for (let i = 0; i < 6; i++) spawnCoinFx(h.x + rand(-20, 20), h.y + rand(-20, 20), i * 0.05);
+    }
+  }
+  if (g.joy && !h.dead) {
     let jx = g.joy.x - g.joy.ox, jy = g.joy.y - g.joy.oy;
     const m = Math.hypot(jx, jy);
     if (m > 6) {
       const k = Math.min(1, m / 50) * 230 * dt / m;
-      movePerson(h, jx * k, jy * k, 13);
+      h.x = clamp(h.x + jx * k, 16, WW - 16); h.y = clamp(h.y + jy * k, 16, WH - 16);
     }
   }
 
   const hs = heroStats();
   h.cd -= dt; h.flash -= dt;
-  const ht = pickTarget(h.x, h.y, hs.range);
+  const ht = h.dead ? null : pickTarget(h.x, h.y, hs.range);
   if (ht) { if (h.cd <= 0) { fire(h, ht, hs.dmg, '#7fe8ff', 0.04, 28); h.cd = 1 / hs.rate; } }
   else if (g.joy) { const jx = g.joy.x - g.joy.ox, jy = g.joy.y - g.joy.oy; if (Math.hypot(jx, jy) > 6) h.ang = Math.atan2(jy, jx); }
 
@@ -495,8 +517,7 @@ function update(dt) {
     const off = FORMATION[s.idx];
     const tx = h.x + off[0], ty = h.y + off[1];
     const dx = (tx - s.x) * Math.min(1, dt * 5), dy = (ty - s.y) * Math.min(1, dt * 5);
-    if (!canStand(s.x, s.y, 10)) { s.x += (h.x - s.x) * dt * 4; s.y += (h.y - s.y) * dt * 4; }
-    else movePerson(s, dx, dy, 10);
+    s.x += dx; s.y += dy;
     s.cd -= dt; s.flash -= dt;
     const t = pickTarget(s.x, s.y, ss.range);
     if (t && s.cd <= 0) { fire(s, t, ss.dmg, '#ffe27a', 0.07, 26); s.cd = 1 / ss.rate * rand(0.9, 1.1); }
@@ -552,7 +573,16 @@ function update(dt) {
     z.hitT -= dt;
     if (z.hp <= 0) continue;
     z.wob += dt * 3;
-    const tx = hqx + z.ox, ty = hqy + z.oy;
+    // chase the hero when he's close and reachable (outside, or both inside)
+    const hd = Math.hypot(h.x - z.x, h.y - z.y);
+    const chase = !h.dead && hd < 280 && (!inBase(h.x, h.y) || inBase(z.x, z.y));
+    if (chase && hd < z.r + 16) {
+      h.hp -= z.dps * 1.6 * dt; h.hurtT = 0; z.ang = Math.atan2(h.y - z.y, h.x - z.x); z.atk = null;
+      if (Math.random() < dt * 4) g.fx.push({ k: 'p', x: h.x, y: h.y, vx: rand(-80, 80), vy: rand(-80, 80), life: 0.3, c: '#c01818', s: 3 });
+      if (h.hp <= 0 && !h.dead) heroDown();
+      continue;
+    }
+    const tx = chase ? h.x : hqx + z.ox, ty = chase ? h.y : hqy + z.oy;
     const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1;
     const sp = z.sp * (z.hitT > 0 ? 0.55 : 1) * dt;
     const side = Math.sin(z.wob) * 0.25;
@@ -827,13 +857,24 @@ function draw() {
     drawRot(IMG[s.spr], s.x, s.y, s.ang, 0.95, 0.35, 0.5);
     if (s.flash > 0) drawFlash(s.x, s.y, s.ang, 30, 0.28);
   }
-  ctx.strokeStyle = 'rgba(76,217,100,0.9)'; ctx.lineWidth = 3;
+  if (hs.dead) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc((HQX + 0.5) * CELL, (HQY + 1.5) * CELL, 26, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText(Math.ceil(hs.respawnT), (HQX + 0.5) * CELL, (HQY + 1.5) * CELL + 7);
+  } else {
+  ctx.strokeStyle = hs.hurtT > -0.15 ? 'rgba(255,60,60,0.95)' : 'rgba(76,217,100,0.9)'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(hs.x, hs.y, 24, g.time * 3, g.time * 3 + 4.4); ctx.stroke();
   ctx.strokeStyle = 'rgba(127,232,255,0.12)'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(hs.x, hs.y, heroStats().range, 0, 6.283); ctx.stroke();
   shadow(hs.x, hs.y, 16);
   drawRot(g.power >= 3 ? IMG.hero_machine : IMG.hero_gun, hs.x, hs.y, hs.ang, 1.1, 0.35, 0.5);
   if (hs.flash > 0) drawFlash(hs.x, hs.y, hs.ang, 36, 0.4);
+  if (hs.hp < hs.max) {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(hs.x - 22, hs.y - 38, 44, 6);
+    const f = hs.hp / hs.max;
+    ctx.fillStyle = f > 0.5 ? '#4cd964' : f > 0.25 ? '#ffcc33' : '#ff4d4d'; ctx.fillRect(hs.x - 22, hs.y - 38, 44 * f, 6);
+  }
+  }
 
   // bullets
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
@@ -909,6 +950,16 @@ function drawOffscreenAlerts() {
     ctx.restore();
   }
   ctx.globalAlpha = 1;
+  // blue arrow back home when the HQ is off screen
+  const hq = worldToScreen((HQX + 0.5) * CELL, (HQY + 0.5) * CELL);
+  if (hq.x < 0 || hq.x > W || hq.y < HUD_H || hq.y > H - BAR_H) {
+    const ax = clamp(hq.x, 24, W - 24), ay = clamp(hq.y, top + 10, bot - 10);
+    ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(hq.y - ay, hq.x - ax));
+    ctx.fillStyle = '#3fd0ff'; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-8, -13); ctx.lineTo(-8, 13); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#3fd0ff'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText('BASE', clamp(ax, 30, W - 30), ay + (ay > H / 2 ? -18 : 26));
+  }
 }
 function drawJoystick() {
   if (!g.joy || !g.joy.dragged) return;
@@ -961,7 +1012,7 @@ function drawHUD() {
     const r = startRect();
     ctx.fillStyle = 'rgba(10,12,16,0.75)'; ctx.fillRect(0, r.y - 34, W, r.h + 44);
     ctx.font = '13px system-ui'; ctx.fillStyle = '#dfe6ec';
-    ctx.fillText('Tap + tiles to expand · tap your ground for a turret (' + turretCost() + ')', W / 2, r.y - 14);
+    ctx.fillText('Walk out to grab crates · tap + to expand · tap ground: turret (' + turretCost() + ')', W / 2, r.y - 14);
     roundRect(r.x, r.y, r.w, r.h, 14); ctx.fillStyle = '#3fd0ff'; ctx.fill();
     ctx.fillStyle = '#081016'; ctx.font = 'bold 20px system-ui';
     ctx.fillText(g.wave === 0 ? '▶ START WAVE 1' : '▶ START WAVE ' + (g.wave + 1), W / 2, r.y + 30);
