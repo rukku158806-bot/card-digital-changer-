@@ -29,8 +29,8 @@ const DEF = {
   cannon:   { cat: 'tower', name: 'Cannon Tower', icon: 'tower_cannon', cost: 130, hp: 280, range: 350, dmg: 8, rate: 0.65, splash: 60, desc: 'Heavy shells with splash.' },
   mortar:   { cat: 'tower', name: 'Mortar Tower', icon: 'tower_mortar', cost: 180, hp: 240, range: 640, minRange: 130, dmg: 12, rate: 0.4, splash: 95, desc: 'Huge range and blasts. Can\'t hit close.' },
   sniper:   { cat: 'tower', name: 'Sniper Tower', icon: 'tower_sniper', cost: 140, hp: 200, range: 700, dmg: 30, rate: 0.45, desc: 'Picks off the toughest zombie.' },
-  wall:     { cat: 'base', name: 'Wall', icon: 'struct_wall', cost: 25, hp: 600, desc: 'Tough block zombies must break.' },
-  gate:     { cat: 'base', name: 'Gate', icon: 'struct_gate', cost: 45, hp: 450, regen: 6, desc: 'Self-repairing barrier. Your team walks through.' },
+  wall:     { cat: 'legacy', name: 'Wall', icon: 'struct_wall', cost: 25, hp: 600, desc: 'Tough block zombies must break.' },
+  gate:     { cat: 'base', name: 'Gate', icon: 'struct_gate', cost: 45, hp: 450, regen: 6, desc: 'Armoured barrier your team walks through. Upgrade it to make it repair itself.' },
   bunker:   { cat: 'base', name: 'Bunker', icon: 'struct_bunker', cost: 160, hp: 1000, range: 300, dmg: 0.9, rate: 6, desc: 'Fortified gun nest, lots of health.' },
   shield:   { cat: 'base', name: 'Shield Generator', icon: 'struct_shield', cost: 200, hp: 320, radius: 210, desc: 'Halves damage to fences and buildings nearby.' },
   radar:    { cat: 'base', name: 'Radar', icon: 'ut_radar', cost: 120, hp: 200, radius: 260, desc: 'Towers nearby get +25% range.' },
@@ -283,8 +283,9 @@ function rebuildFences() {
       const key = edgeKey(cx, cy, d);
       const horiz = d === 0 || d === 2;
       const ex = d === 1 ? cx + 1 : cx, ey = d === 2 ? cy + 1 : cy;
-      const f = old.get(key) || { hp: g.cfg.fenceMax, max: g.cfg.fenceMax, hitT: 0 };
-      f.horiz = horiz;
+      let f = old.get(key);
+      if (!f) { const tier = g.fenceTier || 1; f = { hp: fenceMaxFor(tier), max: fenceMaxFor(tier), hitT: 0, tier, key }; }
+      f.horiz = horiz; f.key = key;
       f.x1 = ex * CELL; f.y1 = ey * CELL;
       f.x2 = f.x1 + (horiz ? CELL : 0); f.y2 = f.y1 + (horiz ? 0 : CELL);
       f.mx = (f.x1 + f.x2) / 2; f.my = (f.y1 + f.y2) / 2;
@@ -292,6 +293,15 @@ function rebuildFences() {
     });
   }
   g.fences = next;
+}
+// fence levels: 1 wooden palisade, 2 solid steel wall, 3 reinforced wall that repairs itself
+const FENCE_TIERS = [null, { name: 'Wooden Palisade', hpMul: 1 }, { name: 'Solid Wall', hpMul: 2.5 }, { name: 'Reinforced Wall', hpMul: 4, regen: 0.03 }];
+const fenceMaxFor = tier => Math.round(g.cfg.fenceMax * FENCE_TIERS[tier].hpMul);
+const fenceUpCost = f => f.tier >= 3 ? Infinity : (f.tier === 1 ? 30 + 5 * g.level : 60 + 10 * g.level);
+function upgradeFence(f) {
+  if (f.tier >= 3) return false;
+  f.tier++; const m = fenceMaxFor(f.tier); f.hp = m; f.max = m;
+  return true;
 }
 function isFrontier(cx, cy) {
   if (g.owned.has(ck(cx, cy)) || !inBuildArea(cx, cy)) return false;
@@ -410,6 +420,12 @@ function handleTap(wx, wy) {
   let best = null, bd = 34;
   for (const u of g.units) { const d = Math.hypot(u.x - wx, u.y - wy); if (d < bd && !u.temp) { bd = d; best = u; } }
   if (best) return openInfo(best);
+  let fb = null, fd = 20;
+  for (const f of g.fences.values()) {
+    const d = f.horiz ? (wx >= f.x1 - 4 && wx <= f.x2 + 4 ? Math.abs(wy - f.y1) : 99) : (wy >= f.y1 - 4 && wy <= f.y2 + 4 ? Math.abs(wx - f.x1) : 99);
+    if (d < fd) { fd = d; fb = f; }
+  }
+  if (fb) return openFence(fb);
   const cx = cellOf(wx), cy = cellOf(wy), key = ck(cx, cy);
   if (g.owned.has(key)) {
     if (cx === HQX && cy === HQY) return;
@@ -617,7 +633,7 @@ function updateStruct(s, dt) {
   const d = DEF[s.type], m = lv(s);
   s.cd -= dt; s.flash -= dt; s.recoil = Math.max(0, (s.recoil || 0) - dt * 4); s.glow = Math.max(0, (s.glow || 0) - dt); s.fireT = Math.max(0, s.fireT - dt);
   s.hitT = (s.hitT || 0) - dt;
-  if (d.regen) s.hp = Math.min(s.max, s.hp + d.regen * s.lvl * dt);
+  if (d.regen && s.lvl >= 2) s.hp = Math.min(s.max, s.hp + d.regen * (s.lvl - 1) * dt);
   if (s.type === 'core') {
     s.acc = (s.acc || 0) + dt;
     if (s.acc >= 6) { s.acc = 0; const c = d.income * s.lvl; g.coins += c; g.earned += c; s.dmgDone += c; spawnCoinFx(s.x, s.y); floatText(s.x, s.y - 30, '+' + c, '#ffcc33'); }
@@ -1039,7 +1055,7 @@ function update(dt) {
   }
   if (g.zombies.some(z => z.atk || z.atkS)) { g.wallT = (g.wallT || 0) - dt; if (g.wallT <= 0) { sfx('wall'); g.wallT = 0.7; } }
   g.zombies = g.zombies.filter(z => z.hp > 0);
-  for (const f of g.fences.values()) f.hitT -= dt;
+  for (const f of g.fences.values()) { f.hitT -= dt; if (f.tier === 3 && f.hp > 0 && f.hitT < -2) f.hp = Math.min(f.max, f.hp + f.max * FENCE_TIERS[3].regen * dt); }
 
   const buckets = new Map();
   for (const z of g.zombies) {
@@ -1175,6 +1191,43 @@ function hpBar(x, y, w, f) {
 const worldToScreen = (x, y) => ({ x: (x - g.cam.x) * ZOOM + W / 2, y: (y - g.cam.y) * ZOOM + HUD_H + viewH() / 2 });
 const screenToWorld = (x, y) => ({ x: (x - W / 2) / ZOOM + g.cam.x, y: (y - HUD_H - viewH() / 2) / ZOOM + g.cam.y });
 
+// solid / reinforced steel wall in the sheet's style: plated front face, light cap, rivets
+function drawSteelWall(f) {
+  const frac = Math.max(0, f.hp / f.max), t3 = f.tier === 3, shake = f.hitT > 0 ? Math.sin(g.time * 40) * 1.2 : 0;
+  const plate = ctx.createLinearGradient(0, -16, 0, 6);
+  plate.addColorStop(0, frac > 0.4 ? '#aeb7c1' : '#8e8a86'); plate.addColorStop(1, frac > 0.4 ? '#6a737d' : '#5a524c');
+  const pulse = 0.55 + 0.45 * Math.sin(g.time * 4);
+  ctx.save(); ctx.translate(shake, 0);
+  if (f.horiz) {
+    const x = f.x1, y = f.y1;
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(x + 3, y + 4, CELL, 8);
+    ctx.save(); ctx.translate(0, y); ctx.fillStyle = plate; ctx.fillRect(x - 1, -16, CELL + 2, 22); ctx.restore();
+    ctx.fillStyle = '#d3d9df'; ctx.fillRect(x - 1, y - 28, CELL + 2, 12);
+    ctx.strokeStyle = '#3d444c'; ctx.lineWidth = 1.5; ctx.strokeRect(x - 1, y - 28, CELL + 2, 34);
+    ctx.beginPath(); ctx.moveTo(x - 1, y - 16); ctx.lineTo(x + CELL + 1, y - 16); ctx.stroke();
+    for (let i = 0; i <= 4; i++) {
+      const px = x + i * 20;
+      ctx.strokeStyle = 'rgba(40,46,52,0.8)'; ctx.beginPath(); ctx.moveTo(px, y - 16); ctx.lineTo(px, y + 6); ctx.stroke();
+      if (i < 4) for (const ry of [-12, 2]) circle(px + 10, y + ry, 1.6, '#e9c86a');
+    }
+    if (t3) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(63,208,255,' + (0.5 + 0.4 * pulse) + ')'; ctx.fillRect(x + 2, y - 7, CELL - 4, 4); ctx.fillRect(x, y - 28, CELL, 2); ctx.restore(); }
+  } else {
+    const x = f.x1, y = f.y1;
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(x + 4, y - 10, 10, CELL + 14);
+    ctx.fillStyle = '#7b848e'; ctx.fillRect(x + 6, y - 16, 6, CELL + 2);
+    ctx.fillStyle = '#d3d9df'; ctx.fillRect(x - 6, y - 28, 12, CELL + 12);
+    ctx.save(); ctx.translate(0, y + CELL); ctx.fillStyle = plate; ctx.fillRect(x - 6, -16, 12, 22); ctx.restore();
+    ctx.strokeStyle = '#3d444c'; ctx.lineWidth = 1.5; ctx.strokeRect(x - 6, y - 28, 12, CELL + 34);
+    for (let i = 0; i <= 4; i++) { ctx.strokeStyle = 'rgba(40,46,52,0.55)'; ctx.beginPath(); ctx.moveTo(x - 6, y - 28 + i * 20); ctx.lineTo(x + 6, y - 28 + i * 20); ctx.stroke(); if (i < 4) circle(x, y - 18 + i * 20, 1.6, '#e9c86a'); }
+    if (t3) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(63,208,255,' + (0.5 + 0.4 * pulse) + ')'; ctx.fillRect(x - 1.5, y - 24, 3, CELL + 4); ctx.restore(); }
+  }
+  if (frac < 0.5) {
+    ctx.strokeStyle = 'rgba(30,30,30,0.7)'; ctx.lineWidth = 1.5; const R = rng(Math.floor(f.x1 * 7 + f.y1));
+    for (let i = 0; i < (frac < 0.25 ? 6 : 3); i++) { const cx = f.horiz ? f.x1 + R() * CELL : f.x1 + (R() - 0.5) * 10, cy = f.horiz ? f.y1 - 20 + R() * 22 : f.y1 - 20 + R() * CELL; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R() * 10 - 5, cy + R() * 10 - 5); ctx.lineTo(cx + R() * 14 - 7, cy + R() * 14 - 7); ctx.stroke(); }
+  }
+  ctx.restore();
+  if (frac < 1) hpBar(f.mx, (f.horiz ? f.my : f.my) - 40, 36, frac);
+}
 function drawFence(f) {
   const n = 8, frac = f.hp / f.max;
   if (f.hp <= 0) {
@@ -1460,7 +1513,8 @@ function draw() {
     const r = (d.range || d.radius || 0) * lv(s).range * (d.cat === 'tower' ? radarBonus(s.x, s.y) : 1);
     if (r) { ctx.setLineDash([8, 8]); circle(s.x, s.y, r, 'rgba(63,208,255,0.06)', 'rgba(63,208,255,0.7)', 2); ctx.setLineDash([]); }
   }
-  for (const f of g.fences.values()) if (vis(f.mx, f.my)) drawFence(f);
+  for (const f of g.fences.values()) if (vis(f.mx, f.my) && (f.tier === 1 || f.hp <= 0)) drawFence(f);
+  if (g.selFence) { const f = g.selFence; ctx.strokeStyle = 'rgba(63,208,255,0.9)'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(f.x1, f.y1); ctx.lineTo(f.x2, f.y2); ctx.stroke(); }
   for (const p of g.pickups) if (vis(p.x, p.y)) drawPickup(p);
 
   const hs = g.hero;
@@ -1498,6 +1552,7 @@ function draw() {
   };
   const items = [];
   for (const s of g.structs.values()) if (vis(s.x, s.y)) items.push([structFoot(s), () => drawStruct(s)]);
+  for (const f of g.fences.values()) if (f.tier > 1 && f.hp > 0 && vis(f.mx, f.my)) items.push([(f.horiz ? f.y1 : f.y2) + 6, () => drawSteelWall(f)]);
   for (const z of g.zombies) if (vis(z.x, z.y)) items.push([z.y + z.r * 0.4, () => drawZombie(z)]);
   for (const u of g.units) if (!DEF[u.type].fly && vis(u.x, u.y)) items.push([unitFoot(u), () => drawUnit(u)]);
   for (const s of g.soldiers) items.push([s.y + 10, () => drawSoldier(s)]);
@@ -1724,7 +1779,7 @@ const $ = id => document.getElementById(id);
 const sheet = $('sheet');
 let sheetTab = 'tower', sheetCtx = null;
 function openSheet() { g.uiOpen = true; g.joy = null; sheet.hidden = false; layout(); }
-function closeSheet() { sheet.hidden = true; if (g) { g.uiOpen = false; g.sel = null; } sheetCtx = null; }
+function closeSheet() { sheet.hidden = true; if (g) { g.uiOpen = false; g.sel = null; g.selFence = null; } sheetCtx = null; }
 $('sheetClose').onclick = closeSheet;
 function cardHTML(icon, name, desc, cost, off, cdText) {
   return '<button class="card' + (off ? ' off' : '') + '"><img alt="" src="' + iconSrc(icon) + '"><span class="nm">' + name + '</span><span class="ds">' + desc + '</span>' +
@@ -1758,7 +1813,7 @@ function statRows(o) {
   if (d.splash) rows.push(['Splash', d.splash]);
   if (d.radius) rows.push(['Area', Math.round(d.radius * m.range)]);
   if (d.income) rows.push(['Income', d.income * o.lvl + ' / 6s']);
-  if (d.regen) rows.push(['Self-repair', d.regen * o.lvl + ' /s']);
+  if (d.regen) rows.push(['Self-repair', o.lvl >= 2 ? d.regen * (o.lvl - 1) + ' /s' : 'from level 2']);
   if (o.type === 'shield') rows.push(['Damage taken', Math.round((0.6 - 0.1 * o.lvl) * 100) + '%']);
   if (o.type === 'radar') rows.push(['Range boost', '+' + Math.round((0.15 + 0.1 * o.lvl) * 100) + '%']);
   if (o.dmgDone) rows.push([o.type === 'core' ? 'Coins made' : 'Total damage', Math.round(o.dmgDone)]);
@@ -1778,6 +1833,34 @@ function renderInfo() {
     '<button class="btn alt" id="sellBtn">' + (d.cat === 'unit' ? 'Dismiss' : 'Sell') + ' +' + sellValue(o) + '</button></div>';
   $('upBtn').onclick = () => { if (o.lvl < MAX_LVL && g.coins >= upgradeCost(o)) { upgrade(o); g.sel = o; renderInfo(); } else sfx('deny'); };
   $('sellBtn').onclick = () => { sell(o); closeSheet(); };
+}
+function openFence(f) { sheetCtx = { kind: 'fence', f }; g.selFence = f; openSheet(); renderFence(); }
+function renderFence() {
+  const f = sheetCtx.f, T = FENCE_TIERS[f.tier];
+  const all = [...g.fences.values()], below = all.filter(e => e.tier < 3);
+  const allCost = below.reduce((n, e) => n + fenceUpCost(e), 0);
+  const nextName = f.tier < 3 ? FENCE_TIERS[f.tier + 1].name : null;
+  $('sheetTitle').textContent = T.name;
+  $('sheetCoins').textContent = '🪙 ' + Math.floor(g.coins);
+  $('sheetTabs').innerHTML = '';
+  const rows = [['Level', f.tier + ' / 3'], ['Health', Math.ceil(Math.max(0, f.hp)) + ' / ' + f.max], ['Sections', all.length + ' (' + all.filter(e => e.tier === 3).length + ' reinforced, ' + all.filter(e => e.tier === 2).length + ' solid)']];
+  if (f.tier === 3) rows.push(['Self-repair', Math.round(FENCE_TIERS[3].regen * 100) + '% / s when not hit']);
+  if (nextName) rows.push(['Next', nextName + ' · ' + Math.round(FENCE_TIERS[f.tier + 1].hpMul / T.hpMul * 10) / 10 + '× health' + (f.tier + 1 === 3 ? ', self-repair' : '')]);
+  $('sheetBody').innerHTML = '<div class="info"><img alt="" src="' + iconSrc('struct_wall') + '"><div class="st">' + rows.map(([k, v]) => '<span>' + k + '</span><span>' + v + '</span>').join('') + '</div></div>' +
+    '<div class="info-desc">Wooden palisade → solid steel wall → reinforced wall that repairs itself. Upgrading all sections also makes new ground you add start at the highest level you reached.</div>' +
+    '<div class="acts"><button class="btn gold" id="fUp"' + (nextName ? '' : ' disabled') + '>' + (nextName ? '⬆ This section · 🪙 ' + fenceUpCost(f) : 'Max level') + '</button>' +
+    '<button class="btn" id="fAll"' + (below.length ? '' : ' disabled') + '>' + (below.length ? '⬆ All ' + below.length + ' · 🪙 ' + allCost : 'All maxed') + '</button></div>';
+  $('fUp').onclick = () => { if (!nextName || !spend(fenceUpCost(f))) return sfx('deny'); upgradeFence(f); sfx('build'); floatText(f.mx, f.my - 20, FENCE_TIERS[f.tier].name, '#3fd0ff'); renderFence(); };
+  $('fAll').onclick = () => {
+    if (!below.length) return sfx('deny');
+    // raise every section one level; the cheapest ones first if coins run short
+    const list = below.slice().sort((a, b) => a.tier - b.tier);
+    let done = 0;
+    for (const e of list) { const c = fenceUpCost(e); if (g.coins < c) break; g.coins -= c; upgradeFence(e); done++; }
+    if (!done) return sfx('deny');
+    g.fenceTier = Math.max(g.fenceTier || 1, Math.min(...[...g.fences.values()].map(e => e.tier)));
+    sfx('build'); floatText(g.hero.x, g.hero.y - 40, done + ' wall sections upgraded', '#3fd0ff'); renderFence();
+  };
 }
 function openSupport() { sheetCtx = { kind: 'support' }; if (sheetTab !== 'air' && sheetTab !== 'special') sheetTab = 'air'; openSheet(); renderSupport(); }
 function renderSupport() {
@@ -1856,14 +1939,15 @@ function buildLevels() {
 function campSnapshot(nextLevel) {
   return {
     level: nextLevel, coins: Math.floor(g.coins), power: g.power, soldiers: g.soldiers.length,
-    owned: [...g.owned],
+    owned: [...g.owned], fenceTier: g.fenceTier || 1, fences: [...g.fences.values()].filter(f => f.tier > 1).map(f => [f.key, f.tier]),
     structs: [...g.structs.values()].map(s => ({ type: s.type, cx: s.cx, cy: s.cy, lvl: s.lvl, invested: s.invested })),
     units: g.units.filter(u => !u.temp).map(u => ({ type: u.type, hx: u.hx, hy: u.hy, lvl: u.lvl, invested: u.invested })),
   };
 }
 function applyCamp(c) {
   g.coins = c.coins; g.power = c.power;
-  g.owned = new Set(c.owned); rebuildFences();
+  g.fenceTier = c.fenceTier || 1; g.owned = new Set(c.owned); g.fences = new Map(); rebuildFences();
+  for (const [k, t] of c.fences || []) { const f = g.fences.get(k); if (f) { f.tier = t; f.max = f.hp = fenceMaxFor(t); } }
   for (const k of [...g.loot.keys()]) if (g.owned.has(k)) g.loot.delete(k);
   for (let i = 0; i < c.soldiers; i++) g.soldiers.push({ x: g.hero.x, y: g.hero.y, ang: -Math.PI / 2, cd: rand(0, 0.4), flash: 0, idx: i, spr: 'soldier' + (1 + (i % 4)) });
   for (const t of c.structs) {
