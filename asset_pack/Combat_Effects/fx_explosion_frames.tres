@@ -1,0 +1,104 @@
+[gd_resource type="SpriteFrames" load_steps=15 format=3]
+
+[ext_resource type="Texture2D" path="res://asset_pack/Combat_Effects/fx_explosion_explode_sheet.png" id="1_explode"]
+[ext_resource type="Texture2D" path="res://asset_pack/Combat_Effects/fx_explosion.png" id="0_still"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_explode_0"]
+atlas = ExtResource("1_explode")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_explode_1"]
+atlas = ExtResource("1_explode")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_explode_2"]
+atlas = ExtResource("1_explode")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_explode_3"]
+atlas = ExtResource("1_explode")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_explode_4"]
+atlas = ExtResource("1_explode")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_explode_5"]
+atlas = ExtResource("1_explode")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_explode_6"]
+atlas = ExtResource("1_explode")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_explode_7"]
+atlas = ExtResource("1_explode")
+region = Rect2(1792, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_explode_8"]
+atlas = ExtResource("1_explode")
+region = Rect2(2048, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_explode_9"]
+atlas = ExtResource("1_explode")
+region = Rect2(2304, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_explode_10"]
+atlas = ExtResource("1_explode")
+region = Rect2(2560, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_explode_11"]
+atlas = ExtResource("1_explode")
+region = Rect2(2816, 0, 256, 256)
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("0_still")
+}],
+"loop": true,
+"name": &"default",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_explode_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_explode_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_explode_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_explode_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_explode_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_explode_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_explode_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_explode_7")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_explode_8")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_explode_9")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_explode_10")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_explode_11")
+}],
+"loop": false,
+"name": &"explode",
+"speed": 20.0
+}]

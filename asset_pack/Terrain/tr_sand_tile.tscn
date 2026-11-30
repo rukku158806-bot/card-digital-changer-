@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://asset_pack/Terrain/tr_sand_tile.png" id="1_tex"]
+
+[node name="TrSandTile" type="Area2D"]
+metadata/asset_id = "tr_sand_tile"
+metadata/category = "Terrain"
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("1_tex")
+centered = false
+offset = Vector2(-128, -128)
+
+[node name="Collision" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-60.0, 48.0, -60.0, -9.0, -54.0, -30.0, -36.0, -51.0, -20.0, -58.0, -9.0, -60.0, 39.0, -48.0, 55.0, -41.0, 59.0, -37.0, 59.0, -20.0, 50.0, 25.0, 34.0, 53.0, 24.0, 60.0, -4.0, 59.0, -35.0, 55.0, -57.0, 51.0)

@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://asset_pack/Utility/ut_health_pack.png" id="1_tex"]
+[ext_resource type="SpriteFrames" path="res://asset_pack/Utility/ut_health_pack_frames.tres" id="2_frames"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_1"]
+radius = 51.0
+
+[node name="UtHealthPack" type="Area2D"]
+metadata/asset_id = "ut_health_pack"
+metadata/category = "Utility"
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_frames")
+animation = &"idle"
+autoplay = "idle"
+centered = false
+offset = Vector2(-128, -246)
+
+[node name="Collision" type="CollisionShape2D" parent="."]
+position = Vector2(-0.2, -59.0)
+shape = SubResource("CircleShape2D_1")

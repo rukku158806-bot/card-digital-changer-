@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://asset_pack/Military_Units/unit_mech.png" id="1_tex"]
+[ext_resource type="SpriteFrames" path="res://asset_pack/Military_Units/unit_mech_frames.tres" id="2_frames"]
+
+[node name="UnitMech" type="CharacterBody2D"]
+metadata/asset_id = "unit_mech"
+metadata/category = "Military_Units"
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_frames")
+animation = &"default"
+autoplay = "default"
+centered = false
+offset = Vector2(-128, -246)
+
+[node name="Collision" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-65.0, -106.0, 54.0, -106.0, 56.0, -104.0, 61.0, -46.0, 61.0, -33.0, 54.0, -15.0, 40.0, -2.0, 27.0, -2.0, -35.0, -15.0, -51.0, -19.0, -54.0, -23.0, -69.0, -95.0)

@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://asset_pack/Defense_Towers/tower_sniper.png" id="1_tex"]
+[ext_resource type="SpriteFrames" path="res://asset_pack/Defense_Towers/tower_sniper_frames.tres" id="2_frames"]
+
+[node name="TowerSniper" type="StaticBody2D"]
+metadata/asset_id = "tower_sniper"
+metadata/category = "Defense_Towers"
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_frames")
+animation = &"default"
+autoplay = "default"
+centered = false
+offset = Vector2(-128, -246)
+
+[node name="Collision" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-16.0, -2.0, -61.0, -32.0, -65.0, -36.0, -66.0, -48.0, -55.0, -71.0, -45.0, -78.0, 29.0, -78.0, 41.0, -71.0, 53.0, -49.0, 52.0, -37.0, 48.0, -33.0, 4.0, -2.0)

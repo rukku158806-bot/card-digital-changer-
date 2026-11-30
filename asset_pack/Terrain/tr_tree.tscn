@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://asset_pack/Terrain/tr_tree.png" id="1_tex"]
+
+[node name="TrTree" type="StaticBody2D"]
+metadata/asset_id = "tr_tree"
+metadata/category = "Terrain"
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("1_tex")
+centered = false
+offset = Vector2(-128, -246)
+
+[node name="Collision" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-50.0, -59.0, 50.0, -59.0, 24.0, -15.0, 15.0, -5.0, 13.0, -4.0, 2.0, -3.0, -6.0, -3.0, -11.0, -4.0, -19.0, -8.0, -21.0, -10.0, -25.0, -16.0, -50.0, -57.0)

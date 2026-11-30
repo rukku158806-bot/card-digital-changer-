@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://asset_pack/Utility/ut_upgrade.png" id="1_tex"]
+[ext_resource type="SpriteFrames" path="res://asset_pack/Utility/ut_upgrade_frames.tres" id="2_frames"]
+
+[node name="UtUpgrade" type="Node2D"]
+metadata/asset_id = "ut_upgrade"
+metadata/category = "Utility"
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_frames")
+animation = &"pulse"
+autoplay = "pulse"
+centered = false
+offset = Vector2(-128, -246)

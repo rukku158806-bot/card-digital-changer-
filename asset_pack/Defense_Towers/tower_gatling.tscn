@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://asset_pack/Defense_Towers/tower_gatling.png" id="1_tex"]
+[ext_resource type="SpriteFrames" path="res://asset_pack/Defense_Towers/tower_gatling_frames.tres" id="2_frames"]
+
+[node name="TowerGatling" type="StaticBody2D"]
+metadata/asset_id = "tower_gatling"
+metadata/category = "Defense_Towers"
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_frames")
+animation = &"default"
+autoplay = "default"
+centered = false
+offset = Vector2(-128, -246)
+
+[node name="Collision" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-59.0, -47.0, -57.0, -82.0, 39.0, -82.0, 52.0, -71.0, 64.0, -49.0, 64.0, -38.0, 58.0, -30.0, 16.0, -3.0, 14.0, -2.0, -7.0, -2.0, -53.0, -31.0, -59.0, -37.0)

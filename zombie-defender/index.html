@@ -36,11 +36,41 @@
   .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
   .credit { position:absolute; bottom:max(10px, env(safe-area-inset-bottom)); font-size:11px; color:#6c7884; }
   #pauseBtn { position:fixed; z-index:4; display:none; width:40px; height:40px; border-radius:10px; border:0; background:rgba(0,0,0,.45); color:#fff; font-size:18px; font-weight:900; }
+  .sheet { position:fixed; bottom:0; z-index:6; display:flex; flex-direction:column; max-height:64vh; background:#11161c; border-top:2px solid var(--accent); border-radius:18px 18px 0 0; box-shadow:0 -10px 30px rgba(0,0,0,.5); padding-bottom:env(safe-area-inset-bottom, 0px); }
+  .sheet[hidden] { display:none; }
+  .sheet-head { display:flex; align-items:center; gap:10px; padding:12px 14px 6px; }
+  .sheet-head b { font-size:18px; flex:1; }
+  .sheet-coins { color:var(--gold); font-weight:800; }
+  .sheet-x { border:0; background:#26323e; color:#fff; width:36px; height:36px; border-radius:10px; font-size:18px; }
+  .tabs { display:flex; gap:6px; padding:4px 12px; }
+  .tab { flex:1; border:0; border-radius:10px; padding:9px 4px; background:#1c242d; color:var(--muted); font-weight:700; font-size:14px; }
+  .tab.on { background:var(--accent); color:#081016; }
+  .cards { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; padding:10px 12px 14px; overflow-y:auto; }
+  .card { position:relative; border:2px solid #2c3743; border-radius:12px; background:#1c242d; color:var(--text); padding:6px 4px 8px; display:flex; flex-direction:column; align-items:center; gap:2px; text-align:center; }
+  .card img { height:62px; width:100%; object-fit:contain; }
+  .card .nm { font-weight:700; font-size:12.5px; line-height:1.15; }
+  .card .ds { font-size:10.5px; color:var(--muted); line-height:1.2; }
+  .card .cost { color:var(--gold); font-weight:800; font-size:14px; }
+  .card.off { opacity:.45; }
+  .card .cdv { position:absolute; inset:0; border-radius:10px; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:20px; }
+  .info { display:flex; gap:12px; padding:6px 14px; align-items:center; }
+  .info img { width:96px; height:96px; object-fit:contain; flex:none; }
+  .info .st { flex:1; display:grid; grid-template-columns:auto 1fr; gap:3px 10px; font-size:14px; }
+  .info .st span:nth-child(odd) { color:var(--muted); }
+  .info-desc { padding:2px 14px 8px; color:var(--muted); font-size:13px; }
+  .acts { display:flex; gap:10px; padding:6px 14px 16px; }
+  .acts .btn { min-width:0; flex:1; font-size:16px; padding:12px 10px; }
 </style>
 </head>
 <body>
 <div id="wrap"><canvas id="game"></canvas></div>
 <button id="pauseBtn" aria-label="Pause">II</button>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-head"><b id="sheetTitle">Build</b><span class="sheet-coins" id="sheetCoins"></span><button class="sheet-x" id="sheetClose" aria-label="Close">✕</button></div>
+  <div class="tabs" id="sheetTabs"></div>
+  <div id="sheetBody"></div>
+</div>
 
 <div class="screen show" id="menu">
   <h1>LAST GATE<br><span>DEFENDER</span></h1>
@@ -55,8 +85,8 @@
   <h2>How to play</h2>
   <p>🕹️ Drag anywhere to walk. You can walk through your own fence, out into the open and back in, but zombies can't. Everyone shoots automatically at zombies in range.</p><p>❤️ Zombies near you chase and bite you. You heal fastest inside the base. If you go down, you're back at the HQ in 5 seconds. Walk onto crates to grab their coins.</p>
   <p>🧟 Zombies come from every side and chew through your log fence. If they reach your HQ (red flag) you lose a life. Red arrows at the screen edge show where the fence is being hit.</p>
-  <p>🏗️ Tap the <b>+</b> tiles around your fence to expand your base, any time, even mid-wave (not while zombies stand on the tile). Crates give bonus coins. Tap your own ground to build a turret, and tap a turret to upgrade it. After each wave, the next starts when you tap <b>Start wave</b>.</p>
-  <p>🪙 Bottom buttons: <b>Recruit</b> soldiers · <b>Power</b> up the squad · <b>Repair</b> every fence · <b>Grenade</b> the biggest crowd.</p>
+  <p>🏗️ Tap the <b>+</b> tiles around your fence to expand your base, any time, even mid-wave (not while zombies stand on the tile). Crates give bonus coins. After each wave, the next starts when you tap <b>Start wave</b>. Ponds slow zombies down.</p>
+  <p>🏰 Tap your own ground to open the build menu: 8 towers, walls, gates, bunkers, shield generators, radar, energy cores, and deployable tanks, APCs, mechs, artillery, rocket launchers and drones. Tap anything you built to see its stats, upgrade it (3 levels) or sell it.</p><p>🪙 Bottom buttons: <b>Recruit</b> soldiers · <b>Power</b> up everyone · <b>Repair</b> every fence · <b>📡 Support</b> for jets, helicopters, gunships, bombers, airstrikes, missiles, orbital beams, EMP, nukes, drone swarms, repair drones and supply drops (pick one, then tap the map) · <b>Grenade</b> the biggest crowd.</p><p>🎁 Zombies sometimes drop health packs, ammo crates (rapid fire) and power cells (double damage). Walk over them to grab them.</p>
   <button class="btn" id="helpBack">Got it</button>
 </div>
 

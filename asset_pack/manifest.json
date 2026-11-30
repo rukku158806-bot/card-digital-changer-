@@ -1,0 +1,11164 @@
+{
+ "name": "Sci-Fi Defense Asset Pack",
+ "version": 1,
+ "frame_size": [
+  256,
+  256
+ ],
+ "godot_root": "res://asset_pack/",
+ "coordinate_note": "All points are in pixels on the 256x256 canvas; Godot files use them relative to the origin.",
+ "categories": {
+  "Defense_Towers": [
+   "tower_gun",
+   "tower_missile",
+   "tower_laser",
+   "tower_tesla",
+   "tower_cannon",
+   "tower_mortar",
+   "tower_sniper",
+   "tower_gatling"
+  ],
+  "Base_Structures": [
+   "struct_wall",
+   "struct_gate",
+   "struct_bunker",
+   "struct_shield_generator"
+  ],
+  "Military_Units": [
+   "unit_tank",
+   "unit_apc",
+   "unit_mech",
+   "unit_artillery",
+   "unit_rocket_launcher",
+   "unit_drone"
+  ],
+  "Air_Support": [
+   "air_fighter_jet",
+   "air_helicopter",
+   "air_gunship",
+   "air_bomber"
+  ],
+  "Special_Attacks": [
+   "sp_airstrike",
+   "sp_missile_strike",
+   "sp_orbital_strike",
+   "sp_emp_blast",
+   "sp_nuke",
+   "sp_drone_swarm",
+   "sp_repair_drone",
+   "sp_supply_drop"
+  ],
+  "Combat_Effects": [
+   "fx_explosion",
+   "fx_fire",
+   "fx_smoke",
+   "fx_energy_blast",
+   "fx_missile_trail"
+  ],
+  "Utility": [
+   "ut_health_pack",
+   "ut_ammo_crate",
+   "ut_power_up",
+   "ut_radar",
+   "ut_wall_repair",
+   "ut_money_crate",
+   "ut_energy_core",
+   "ut_upgrade"
+  ],
+  "Terrain": [
+   "tr_crater",
+   "tr_rubble",
+   "tr_trees",
+   "tr_rocks",
+   "tr_road",
+   "tr_water",
+   "tr_bushes",
+   "tr_grass",
+   "tr_dirt_patch",
+   "tr_mountain",
+   "tr_metal_pad",
+   "tr_helipad",
+   "tr_dirt_tile",
+   "tr_sand_tile",
+   "tr_snow_tile",
+   "tr_pond",
+   "tr_sand_tile_2",
+   "tr_tree"
+  ]
+ },
+ "assets": [
+  {
+   "id": "tower_gun",
+   "name": "Gun Tower",
+   "category": "Defense_Towers",
+   "role": "tower",
+   "file": "Defense_Towers/tower_gun.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    62,
+    56,
+    194,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      120.0,
+      244.0
+     ],
+     [
+      70.0,
+      215.0
+     ],
+     [
+      66.0,
+      211.0
+     ],
+     [
+      65.0,
+      195.0
+     ],
+     [
+      76.0,
+      176.0
+     ],
+     [
+      89.0,
+      166.0
+     ],
+     [
+      174.0,
+      166.0
+     ],
+     [
+      179.0,
+      173.0
+     ],
+     [
+      191.0,
+      196.0
+     ],
+     [
+      190.0,
+      207.0
+     ],
+     [
+      184.0,
+      214.0
+     ],
+     [
+      140.0,
+      244.0
+     ]
+    ],
+    "hull": [
+     [
+      65.0,
+      204.0
+     ],
+     [
+      65.0,
+      103.0
+     ],
+     [
+      69.0,
+      98.0
+     ],
+     [
+      103.0,
+      70.0
+     ],
+     [
+      117.0,
+      63.0
+     ],
+     [
+      139.0,
+      57.0
+     ],
+     [
+      145.0,
+      57.0
+     ],
+     [
+      183.0,
+      63.0
+     ],
+     [
+      187.0,
+      74.0
+     ],
+     [
+      191.0,
+      196.0
+     ],
+     [
+      190.0,
+      207.0
+     ],
+     [
+      184.0,
+      214.0
+     ],
+     [
+      140.0,
+      244.0
+     ],
+     [
+      120.0,
+      244.0
+     ],
+     [
+      70.0,
+      215.0
+     ],
+     [
+      66.0,
+      211.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      128.3,
+      151.1
+     ],
+     "radius": 82.9
+    },
+    "rect": [
+     65,
+     57,
+     127,
+     188
+    ]
+   },
+   "godot_scene": "Defense_Towers/tower_gun.tscn",
+   "godot_shape": "Defense_Towers/tower_gun_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Defense_Towers/tower_gun_fire_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_gun_frames/fire_00.png",
+      "Defense_Towers/tower_gun_frames/fire_01.png",
+      "Defense_Towers/tower_gun_frames/fire_02.png",
+      "Defense_Towers/tower_gun_frames/fire_03.png",
+      "Defense_Towers/tower_gun_frames/fire_04.png",
+      "Defense_Towers/tower_gun_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "idle": {
+     "sheet": "Defense_Towers/tower_gun_idle_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_gun_frames/idle_00.png",
+      "Defense_Towers/tower_gun_frames/idle_01.png",
+      "Defense_Towers/tower_gun_frames/idle_02.png",
+      "Defense_Towers/tower_gun_frames/idle_03.png",
+      "Defense_Towers/tower_gun_frames/idle_04.png",
+      "Defense_Towers/tower_gun_frames/idle_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    70,
+    100
+   ],
+   "godot_spriteframes": "Defense_Towers/tower_gun_frames.tres"
+  },
+  {
+   "id": "tower_missile",
+   "name": "Missile Tower",
+   "category": "Defense_Towers",
+   "role": "tower",
+   "file": "Defense_Towers/tower_missile.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    64,
+    41,
+    191,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      90.0,
+      159.0
+     ],
+     [
+      156.0,
+      159.0
+     ],
+     [
+      175.0,
+      170.0
+     ],
+     [
+      188.0,
+      192.0
+     ],
+     [
+      189.0,
+      204.0
+     ],
+     [
+      182.0,
+      211.0
+     ],
+     [
+      137.0,
+      242.0
+     ],
+     [
+      117.0,
+      242.0
+     ],
+     [
+      72.0,
+      211.0
+     ],
+     [
+      68.0,
+      207.0
+     ],
+     [
+      67.0,
+      193.0
+     ],
+     [
+      78.0,
+      170.0
+     ]
+    ],
+    "hull": [
+     [
+      188.0,
+      54.0
+     ],
+     [
+      189.0,
+      204.0
+     ],
+     [
+      182.0,
+      211.0
+     ],
+     [
+      141.0,
+      240.0
+     ],
+     [
+      137.0,
+      242.0
+     ],
+     [
+      117.0,
+      242.0
+     ],
+     [
+      109.0,
+      237.0
+     ],
+     [
+      72.0,
+      211.0
+     ],
+     [
+      68.0,
+      207.0
+     ],
+     [
+      67.0,
+      193.0
+     ],
+     [
+      84.0,
+      111.0
+     ],
+     [
+      106.0,
+      64.0
+     ],
+     [
+      108.0,
+      62.0
+     ],
+     [
+      156.0,
+      45.0
+     ],
+     [
+      163.0,
+      43.0
+     ],
+     [
+      187.0,
+      53.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      129.4,
+      154.3
+     ],
+     "radius": 93.2
+    },
+    "rect": [
+     67,
+     43,
+     123,
+     200
+    ]
+   },
+   "godot_scene": "Defense_Towers/tower_missile.tscn",
+   "godot_shape": "Defense_Towers/tower_missile_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Defense_Towers/tower_missile_fire_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_missile_frames/fire_00.png",
+      "Defense_Towers/tower_missile_frames/fire_01.png",
+      "Defense_Towers/tower_missile_frames/fire_02.png",
+      "Defense_Towers/tower_missile_frames/fire_03.png",
+      "Defense_Towers/tower_missile_frames/fire_04.png",
+      "Defense_Towers/tower_missile_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "idle": {
+     "sheet": "Defense_Towers/tower_missile_idle_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_missile_frames/idle_00.png",
+      "Defense_Towers/tower_missile_frames/idle_01.png",
+      "Defense_Towers/tower_missile_frames/idle_02.png",
+      "Defense_Towers/tower_missile_frames/idle_03.png",
+      "Defense_Towers/tower_missile_frames/idle_04.png",
+      "Defense_Towers/tower_missile_frames/idle_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    180,
+    52
+   ],
+   "godot_spriteframes": "Defense_Towers/tower_missile_frames.tres"
+  },
+  {
+   "id": "tower_laser",
+   "name": "Laser Tower",
+   "category": "Defense_Towers",
+   "role": "tower",
+   "file": "Defense_Towers/tower_laser.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    61,
+    37,
+    195,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      94.0,
+      158.0
+     ],
+     [
+      160.0,
+      158.0
+     ],
+     [
+      187.0,
+      185.0
+     ],
+     [
+      192.0,
+      195.0
+     ],
+     [
+      192.0,
+      204.0
+     ],
+     [
+      184.0,
+      213.0
+     ],
+     [
+      137.0,
+      242.0
+     ],
+     [
+      116.0,
+      242.0
+     ],
+     [
+      68.0,
+      211.0
+     ],
+     [
+      64.0,
+      207.0
+     ],
+     [
+      63.0,
+      193.0
+     ],
+     [
+      68.0,
+      185.0
+     ]
+    ],
+    "hull": [
+     [
+      191.0,
+      41.0
+     ],
+     [
+      192.0,
+      204.0
+     ],
+     [
+      184.0,
+      213.0
+     ],
+     [
+      141.0,
+      240.0
+     ],
+     [
+      137.0,
+      242.0
+     ],
+     [
+      116.0,
+      242.0
+     ],
+     [
+      114.0,
+      241.0
+     ],
+     [
+      68.0,
+      211.0
+     ],
+     [
+      64.0,
+      207.0
+     ],
+     [
+      63.0,
+      193.0
+     ],
+     [
+      89.0,
+      99.0
+     ],
+     [
+      94.0,
+      88.0
+     ],
+     [
+      113.0,
+      65.0
+     ],
+     [
+      121.0,
+      58.0
+     ],
+     [
+      128.0,
+      55.0
+     ],
+     [
+      183.0,
+      40.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      129.6,
+      153.7
+     ],
+     "radius": 103.0
+    },
+    "rect": [
+     63,
+     40,
+     130,
+     203
+    ]
+   },
+   "godot_scene": "Defense_Towers/tower_laser.tscn",
+   "godot_shape": "Defense_Towers/tower_laser_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Defense_Towers/tower_laser_fire_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_laser_frames/fire_00.png",
+      "Defense_Towers/tower_laser_frames/fire_01.png",
+      "Defense_Towers/tower_laser_frames/fire_02.png",
+      "Defense_Towers/tower_laser_frames/fire_03.png",
+      "Defense_Towers/tower_laser_frames/fire_04.png",
+      "Defense_Towers/tower_laser_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "idle": {
+     "sheet": "Defense_Towers/tower_laser_idle_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_laser_frames/idle_00.png",
+      "Defense_Towers/tower_laser_frames/idle_01.png",
+      "Defense_Towers/tower_laser_frames/idle_02.png",
+      "Defense_Towers/tower_laser_frames/idle_03.png",
+      "Defense_Towers/tower_laser_frames/idle_04.png",
+      "Defense_Towers/tower_laser_frames/idle_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    190,
+    46
+   ],
+   "godot_spriteframes": "Defense_Towers/tower_laser_frames.tres"
+  },
+  {
+   "id": "tower_tesla",
+   "name": "Tesla Tower",
+   "category": "Defense_Towers",
+   "role": "tower",
+   "file": "Defense_Towers/tower_tesla.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    67,
+    34,
+    189,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      102.0,
+      158.0
+     ],
+     [
+      154.0,
+      158.0
+     ],
+     [
+      175.0,
+      176.0
+     ],
+     [
+      186.0,
+      200.0
+     ],
+     [
+      185.0,
+      209.0
+     ],
+     [
+      181.0,
+      214.0
+     ],
+     [
+      138.0,
+      244.0
+     ],
+     [
+      119.0,
+      244.0
+     ],
+     [
+      75.0,
+      215.0
+     ],
+     [
+      69.0,
+      209.0
+     ],
+     [
+      69.0,
+      196.0
+     ],
+     [
+      82.0,
+      176.0
+     ]
+    ],
+    "hull": [
+     [
+      178.0,
+      83.0
+     ],
+     [
+      186.0,
+      200.0
+     ],
+     [
+      185.0,
+      209.0
+     ],
+     [
+      181.0,
+      214.0
+     ],
+     [
+      140.0,
+      243.0
+     ],
+     [
+      138.0,
+      244.0
+     ],
+     [
+      119.0,
+      244.0
+     ],
+     [
+      115.0,
+      242.0
+     ],
+     [
+      75.0,
+      215.0
+     ],
+     [
+      69.0,
+      209.0
+     ],
+     [
+      68.0,
+      199.0
+     ],
+     [
+      95.0,
+      89.0
+     ],
+     [
+      100.0,
+      82.0
+     ],
+     [
+      125.0,
+      53.0
+     ],
+     [
+      168.0,
+      37.0
+     ],
+     [
+      172.0,
+      38.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      130.7,
+      157.4
+     ],
+     "radius": 101.6
+    },
+    "rect": [
+     68,
+     37,
+     119,
+     208
+    ]
+   },
+   "godot_scene": "Defense_Towers/tower_tesla.tscn",
+   "godot_shape": "Defense_Towers/tower_tesla_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Defense_Towers/tower_tesla_fire_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_tesla_frames/fire_00.png",
+      "Defense_Towers/tower_tesla_frames/fire_01.png",
+      "Defense_Towers/tower_tesla_frames/fire_02.png",
+      "Defense_Towers/tower_tesla_frames/fire_03.png",
+      "Defense_Towers/tower_tesla_frames/fire_04.png",
+      "Defense_Towers/tower_tesla_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "idle": {
+     "sheet": "Defense_Towers/tower_tesla_idle_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_tesla_frames/idle_00.png",
+      "Defense_Towers/tower_tesla_frames/idle_01.png",
+      "Defense_Towers/tower_tesla_frames/idle_02.png",
+      "Defense_Towers/tower_tesla_frames/idle_03.png",
+      "Defense_Towers/tower_tesla_frames/idle_04.png",
+      "Defense_Towers/tower_tesla_frames/idle_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    146,
+    50
+   ],
+   "godot_spriteframes": "Defense_Towers/tower_tesla_frames.tres"
+  },
+  {
+   "id": "tower_cannon",
+   "name": "Cannon Tower",
+   "category": "Defense_Towers",
+   "role": "tower",
+   "file": "Defense_Towers/tower_cannon.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    63,
+    49,
+    192,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      117.0,
+      244.0
+     ],
+     [
+      70.0,
+      214.0
+     ],
+     [
+      66.0,
+      197.0
+     ],
+     [
+      75.0,
+      175.0
+     ],
+     [
+      92.0,
+      164.0
+     ],
+     [
+      157.0,
+      164.0
+     ],
+     [
+      177.0,
+      174.0
+     ],
+     [
+      189.0,
+      197.0
+     ],
+     [
+      189.0,
+      209.0
+     ],
+     [
+      181.0,
+      217.0
+     ],
+     [
+      150.0,
+      238.0
+     ],
+     [
+      139.0,
+      244.0
+     ]
+    ],
+    "hull": [
+     [
+      186.0,
+      77.0
+     ],
+     [
+      189.0,
+      209.0
+     ],
+     [
+      181.0,
+      217.0
+     ],
+     [
+      150.0,
+      238.0
+     ],
+     [
+      139.0,
+      244.0
+     ],
+     [
+      117.0,
+      244.0
+     ],
+     [
+      70.0,
+      214.0
+     ],
+     [
+      67.0,
+      211.0
+     ],
+     [
+      66.0,
+      197.0
+     ],
+     [
+      82.0,
+      105.0
+     ],
+     [
+      89.0,
+      89.0
+     ],
+     [
+      100.0,
+      79.0
+     ],
+     [
+      123.0,
+      65.0
+     ],
+     [
+      155.0,
+      52.0
+     ],
+     [
+      172.0,
+      54.0
+     ],
+     [
+      177.0,
+      59.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      129.5,
+      152.8
+     ],
+     "radius": 86.0
+    },
+    "rect": [
+     66,
+     52,
+     124,
+     193
+    ]
+   },
+   "godot_scene": "Defense_Towers/tower_cannon.tscn",
+   "godot_shape": "Defense_Towers/tower_cannon_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Defense_Towers/tower_cannon_fire_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_cannon_frames/fire_00.png",
+      "Defense_Towers/tower_cannon_frames/fire_01.png",
+      "Defense_Towers/tower_cannon_frames/fire_02.png",
+      "Defense_Towers/tower_cannon_frames/fire_03.png",
+      "Defense_Towers/tower_cannon_frames/fire_04.png",
+      "Defense_Towers/tower_cannon_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "idle": {
+     "sheet": "Defense_Towers/tower_cannon_idle_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_cannon_frames/idle_00.png",
+      "Defense_Towers/tower_cannon_frames/idle_01.png",
+      "Defense_Towers/tower_cannon_frames/idle_02.png",
+      "Defense_Towers/tower_cannon_frames/idle_03.png",
+      "Defense_Towers/tower_cannon_frames/idle_04.png",
+      "Defense_Towers/tower_cannon_frames/idle_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    163,
+    72
+   ],
+   "godot_spriteframes": "Defense_Towers/tower_cannon_frames.tres"
+  },
+  {
+   "id": "tower_mortar",
+   "name": "Mortar Tower",
+   "category": "Defense_Towers",
+   "role": "tower",
+   "file": "Defense_Towers/tower_mortar.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    62,
+    56,
+    193,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      85.0,
+      166.0
+     ],
+     [
+      163.0,
+      166.0
+     ],
+     [
+      179.0,
+      174.0
+     ],
+     [
+      191.0,
+      199.0
+     ],
+     [
+      190.0,
+      209.0
+     ],
+     [
+      184.0,
+      215.0
+     ],
+     [
+      140.0,
+      244.0
+     ],
+     [
+      118.0,
+      244.0
+     ],
+     [
+      70.0,
+      215.0
+     ],
+     [
+      65.0,
+      210.0
+     ],
+     [
+      65.0,
+      195.0
+     ],
+     [
+      77.0,
+      172.0
+     ]
+    ],
+    "hull": [
+     [
+      177.0,
+      102.0
+     ],
+     [
+      191.0,
+      199.0
+     ],
+     [
+      190.0,
+      209.0
+     ],
+     [
+      184.0,
+      215.0
+     ],
+     [
+      140.0,
+      244.0
+     ],
+     [
+      118.0,
+      244.0
+     ],
+     [
+      70.0,
+      215.0
+     ],
+     [
+      65.0,
+      210.0
+     ],
+     [
+      64.0,
+      199.0
+     ],
+     [
+      95.0,
+      81.0
+     ],
+     [
+      104.0,
+      64.0
+     ],
+     [
+      114.0,
+      59.0
+     ],
+     [
+      125.0,
+      57.0
+     ],
+     [
+      144.0,
+      60.0
+     ],
+     [
+      152.0,
+      65.0
+     ],
+     [
+      162.0,
+      73.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      127.6,
+      157.4
+     ],
+     "radius": 80.3
+    },
+    "rect": [
+     64,
+     57,
+     128,
+     188
+    ]
+   },
+   "godot_scene": "Defense_Towers/tower_mortar.tscn",
+   "godot_shape": "Defense_Towers/tower_mortar_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Defense_Towers/tower_mortar_fire_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_mortar_frames/fire_00.png",
+      "Defense_Towers/tower_mortar_frames/fire_01.png",
+      "Defense_Towers/tower_mortar_frames/fire_02.png",
+      "Defense_Towers/tower_mortar_frames/fire_03.png",
+      "Defense_Towers/tower_mortar_frames/fire_04.png",
+      "Defense_Towers/tower_mortar_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "idle": {
+     "sheet": "Defense_Towers/tower_mortar_idle_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_mortar_frames/idle_00.png",
+      "Defense_Towers/tower_mortar_frames/idle_01.png",
+      "Defense_Towers/tower_mortar_frames/idle_02.png",
+      "Defense_Towers/tower_mortar_frames/idle_03.png",
+      "Defense_Towers/tower_mortar_frames/idle_04.png",
+      "Defense_Towers/tower_mortar_frames/idle_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    122,
+    84
+   ],
+   "godot_spriteframes": "Defense_Towers/tower_mortar_frames.tres"
+  },
+  {
+   "id": "tower_sniper",
+   "name": "Sniper Tower",
+   "category": "Defense_Towers",
+   "role": "tower",
+   "file": "Defense_Towers/tower_sniper.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    61,
+    59,
+    194,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      112.0,
+      244.0
+     ],
+     [
+      67.0,
+      214.0
+     ],
+     [
+      63.0,
+      210.0
+     ],
+     [
+      62.0,
+      198.0
+     ],
+     [
+      73.0,
+      175.0
+     ],
+     [
+      83.0,
+      168.0
+     ],
+     [
+      157.0,
+      168.0
+     ],
+     [
+      169.0,
+      175.0
+     ],
+     [
+      181.0,
+      197.0
+     ],
+     [
+      180.0,
+      209.0
+     ],
+     [
+      176.0,
+      213.0
+     ],
+     [
+      132.0,
+      244.0
+     ]
+    ],
+    "hull": [
+     [
+      112.0,
+      244.0
+     ],
+     [
+      67.0,
+      214.0
+     ],
+     [
+      63.0,
+      210.0
+     ],
+     [
+      62.0,
+      198.0
+     ],
+     [
+      63.0,
+      110.0
+     ],
+     [
+      64.0,
+      108.0
+     ],
+     [
+      82.0,
+      88.0
+     ],
+     [
+      88.0,
+      83.0
+     ],
+     [
+      103.0,
+      76.0
+     ],
+     [
+      187.0,
+      61.0
+     ],
+     [
+      190.0,
+      63.0
+     ],
+     [
+      190.0,
+      77.0
+     ],
+     [
+      181.0,
+      201.0
+     ],
+     [
+      180.0,
+      209.0
+     ],
+     [
+      176.0,
+      213.0
+     ],
+     [
+      132.0,
+      244.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      120.0,
+      160.4
+     ],
+     "radius": 96.2
+    },
+    "rect": [
+     62,
+     61,
+     129,
+     184
+    ]
+   },
+   "godot_scene": "Defense_Towers/tower_sniper.tscn",
+   "godot_shape": "Defense_Towers/tower_sniper_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Defense_Towers/tower_sniper_fire_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_sniper_frames/fire_00.png",
+      "Defense_Towers/tower_sniper_frames/fire_01.png",
+      "Defense_Towers/tower_sniper_frames/fire_02.png",
+      "Defense_Towers/tower_sniper_frames/fire_03.png",
+      "Defense_Towers/tower_sniper_frames/fire_04.png",
+      "Defense_Towers/tower_sniper_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "idle": {
+     "sheet": "Defense_Towers/tower_sniper_idle_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_sniper_frames/idle_00.png",
+      "Defense_Towers/tower_sniper_frames/idle_01.png",
+      "Defense_Towers/tower_sniper_frames/idle_02.png",
+      "Defense_Towers/tower_sniper_frames/idle_03.png",
+      "Defense_Towers/tower_sniper_frames/idle_04.png",
+      "Defense_Towers/tower_sniper_frames/idle_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    190,
+    72
+   ],
+   "godot_spriteframes": "Defense_Towers/tower_sniper_frames.tres"
+  },
+  {
+   "id": "tower_gatling",
+   "name": "Gatling Tower",
+   "category": "Defense_Towers",
+   "role": "tower",
+   "file": "Defense_Towers/tower_gatling.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    62,
+    51,
+    194,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      69.0,
+      199.0
+     ],
+     [
+      71.0,
+      164.0
+     ],
+     [
+      167.0,
+      164.0
+     ],
+     [
+      180.0,
+      175.0
+     ],
+     [
+      192.0,
+      197.0
+     ],
+     [
+      192.0,
+      208.0
+     ],
+     [
+      186.0,
+      216.0
+     ],
+     [
+      144.0,
+      243.0
+     ],
+     [
+      142.0,
+      244.0
+     ],
+     [
+      121.0,
+      244.0
+     ],
+     [
+      75.0,
+      215.0
+     ],
+     [
+      69.0,
+      209.0
+     ]
+    ],
+    "hull": [
+     [
+      65.0,
+      134.0
+     ],
+     [
+      92.0,
+      80.0
+     ],
+     [
+      106.0,
+      64.0
+     ],
+     [
+      119.0,
+      54.0
+     ],
+     [
+      125.0,
+      52.0
+     ],
+     [
+      135.0,
+      53.0
+     ],
+     [
+      170.0,
+      63.0
+     ],
+     [
+      175.0,
+      72.0
+     ],
+     [
+      192.0,
+      197.0
+     ],
+     [
+      192.0,
+      208.0
+     ],
+     [
+      186.0,
+      216.0
+     ],
+     [
+      142.0,
+      244.0
+     ],
+     [
+      121.0,
+      244.0
+     ],
+     [
+      75.0,
+      215.0
+     ],
+     [
+      69.0,
+      209.0
+     ],
+     [
+      65.0,
+      157.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      126.7,
+      152.9
+     ],
+     "radius": 80.8
+    },
+    "rect": [
+     65,
+     52,
+     128,
+     193
+    ]
+   },
+   "godot_scene": "Defense_Towers/tower_gatling.tscn",
+   "godot_shape": "Defense_Towers/tower_gatling_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Defense_Towers/tower_gatling_fire_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_gatling_frames/fire_00.png",
+      "Defense_Towers/tower_gatling_frames/fire_01.png",
+      "Defense_Towers/tower_gatling_frames/fire_02.png",
+      "Defense_Towers/tower_gatling_frames/fire_03.png",
+      "Defense_Towers/tower_gatling_frames/fire_04.png",
+      "Defense_Towers/tower_gatling_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "idle": {
+     "sheet": "Defense_Towers/tower_gatling_idle_sheet.png",
+     "frames": [
+      "Defense_Towers/tower_gatling_frames/idle_00.png",
+      "Defense_Towers/tower_gatling_frames/idle_01.png",
+      "Defense_Towers/tower_gatling_frames/idle_02.png",
+      "Defense_Towers/tower_gatling_frames/idle_03.png",
+      "Defense_Towers/tower_gatling_frames/idle_04.png",
+      "Defense_Towers/tower_gatling_frames/idle_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    78,
+    138
+   ],
+   "godot_spriteframes": "Defense_Towers/tower_gatling_frames.tres"
+  },
+  {
+   "id": "struct_wall",
+   "name": "Wall",
+   "category": "Base_Structures",
+   "role": "structure",
+   "file": "Base_Structures/struct_wall.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    71,
+    85,
+    184,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      77.0,
+      231.0
+     ],
+     [
+      77.0,
+      179.0
+     ],
+     [
+      171.0,
+      179.0
+     ],
+     [
+      177.0,
+      185.0
+     ],
+     [
+      177.0,
+      190.0
+     ],
+     [
+      175.0,
+      192.0
+     ],
+     [
+      171.0,
+      195.0
+     ],
+     [
+      100.0,
+      244.0
+     ],
+     [
+      95.0,
+      244.0
+     ],
+     [
+      90.0,
+      241.0
+     ],
+     [
+      82.0,
+      236.0
+     ]
+    ],
+    "hull": [
+     [
+      177.0,
+      91.0
+     ],
+     [
+      177.0,
+      190.0
+     ],
+     [
+      175.0,
+      192.0
+     ],
+     [
+      171.0,
+      195.0
+     ],
+     [
+      100.0,
+      244.0
+     ],
+     [
+      95.0,
+      244.0
+     ],
+     [
+      90.0,
+      241.0
+     ],
+     [
+      82.0,
+      236.0
+     ],
+     [
+      77.0,
+      231.0
+     ],
+     [
+      77.0,
+      129.0
+     ],
+     [
+      80.0,
+      126.0
+     ],
+     [
+      147.0,
+      91.0
+     ],
+     [
+      160.0,
+      87.0
+     ],
+     [
+      165.0,
+      87.0
+     ],
+     [
+      175.0,
+      89.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      125.7,
+      162.8
+     ],
+     "radius": 71.0
+    },
+    "rect": [
+     77,
+     87,
+     101,
+     158
+    ]
+   },
+   "godot_scene": "Base_Structures/struct_wall.tscn",
+   "godot_shape": "Base_Structures/struct_wall_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "struct_gate",
+   "name": "Gate",
+   "category": "Base_Structures",
+   "role": "structure",
+   "file": "Base_Structures/struct_gate.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    77,
+    99,
+    179,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      82.0,
+      191.0
+     ],
+     [
+      83.0,
+      184.0
+     ],
+     [
+      172.0,
+      184.0
+     ],
+     [
+      175.0,
+      187.0
+     ],
+     [
+      175.0,
+      226.0
+     ],
+     [
+      157.0,
+      244.0
+     ],
+     [
+      153.0,
+      244.0
+     ],
+     [
+      101.0,
+      223.0
+     ],
+     [
+      85.0,
+      215.0
+     ],
+     [
+      83.0,
+      213.0
+     ]
+    ],
+    "hull": [
+     [
+      80.0,
+      178.0
+     ],
+     [
+      88.0,
+      113.0
+     ],
+     [
+      94.0,
+      108.0
+     ],
+     [
+      101.0,
+      103.0
+     ],
+     [
+      106.0,
+      101.0
+     ],
+     [
+      115.0,
+      103.0
+     ],
+     [
+      167.0,
+      119.0
+     ],
+     [
+      171.0,
+      124.0
+     ],
+     [
+      175.0,
+      187.0
+     ],
+     [
+      175.0,
+      226.0
+     ],
+     [
+      157.0,
+      244.0
+     ],
+     [
+      153.0,
+      244.0
+     ],
+     [
+      101.0,
+      223.0
+     ],
+     [
+      85.0,
+      215.0
+     ],
+     [
+      83.0,
+      213.0
+     ],
+     [
+      80.0,
+      179.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      128.2,
+      171.0
+     ],
+     "radius": 62.8
+    },
+    "rect": [
+     80,
+     101,
+     96,
+     144
+    ]
+   },
+   "godot_scene": "Base_Structures/struct_gate.tscn",
+   "godot_shape": "Base_Structures/struct_gate_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "struct_bunker",
+   "name": "Bunker",
+   "category": "Base_Structures",
+   "role": "structure",
+   "file": "Base_Structures/struct_bunker.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    67,
+    73,
+    189,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      73.0,
+      173.0
+     ],
+     [
+      183.0,
+      173.0
+     ],
+     [
+      183.0,
+      214.0
+     ],
+     [
+      176.0,
+      221.0
+     ],
+     [
+      135.0,
+      243.0
+     ],
+     [
+      132.0,
+      244.0
+     ],
+     [
+      129.0,
+      243.0
+     ],
+     [
+      121.0,
+      239.0
+     ],
+     [
+      85.0,
+      219.0
+     ],
+     [
+      76.0,
+      213.0
+     ],
+     [
+      73.0,
+      210.0
+     ]
+    ],
+    "hull": [
+     [
+      73.0,
+      210.0
+     ],
+     [
+      73.0,
+      166.0
+     ],
+     [
+      75.0,
+      119.0
+     ],
+     [
+      78.0,
+      112.0
+     ],
+     [
+      98.0,
+      86.0
+     ],
+     [
+      105.0,
+      79.0
+     ],
+     [
+      117.0,
+      74.0
+     ],
+     [
+      133.0,
+      78.0
+     ],
+     [
+      172.0,
+      108.0
+     ],
+     [
+      179.0,
+      120.0
+     ],
+     [
+      183.0,
+      166.0
+     ],
+     [
+      183.0,
+      214.0
+     ],
+     [
+      176.0,
+      221.0
+     ],
+     [
+      132.0,
+      244.0
+     ],
+     [
+      121.0,
+      239.0
+     ],
+     [
+      85.0,
+      219.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      127.5,
+      160.7
+     ],
+     "radius": 69.9
+    },
+    "rect": [
+     73,
+     74,
+     111,
+     171
+    ]
+   },
+   "godot_scene": "Base_Structures/struct_bunker.tscn",
+   "godot_shape": "Base_Structures/struct_bunker_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Base_Structures/struct_bunker_fire_sheet.png",
+     "frames": [
+      "Base_Structures/struct_bunker_frames/fire_00.png",
+      "Base_Structures/struct_bunker_frames/fire_01.png",
+      "Base_Structures/struct_bunker_frames/fire_02.png",
+      "Base_Structures/struct_bunker_frames/fire_03.png",
+      "Base_Structures/struct_bunker_frames/fire_04.png",
+      "Base_Structures/struct_bunker_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    }
+   },
+   "muzzle": [
+    128,
+    120
+   ],
+   "godot_spriteframes": "Base_Structures/struct_bunker_frames.tres"
+  },
+  {
+   "id": "struct_shield_generator",
+   "name": "Shield Generator",
+   "category": "Base_Structures",
+   "role": "structure",
+   "file": "Base_Structures/struct_shield_generator.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    72,
+    59,
+    184,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      78.0,
+      167.0
+     ],
+     [
+      175.0,
+      167.0
+     ],
+     [
+      178.0,
+      177.0
+     ],
+     [
+      180.0,
+      198.0
+     ],
+     [
+      179.0,
+      216.0
+     ],
+     [
+      160.0,
+      235.0
+     ],
+     [
+      144.0,
+      241.0
+     ],
+     [
+      113.0,
+      242.0
+     ],
+     [
+      95.0,
+      235.0
+     ],
+     [
+      86.0,
+      229.0
+     ],
+     [
+      76.0,
+      218.0
+     ],
+     [
+      74.0,
+      197.0
+     ]
+    ],
+    "hull": [
+     [
+      75.0,
+      100.0
+     ],
+     [
+      86.0,
+      79.0
+     ],
+     [
+      97.0,
+      70.0
+     ],
+     [
+      114.0,
+      62.0
+     ],
+     [
+      128.0,
+      62.0
+     ],
+     [
+      151.0,
+      69.0
+     ],
+     [
+      165.0,
+      79.0
+     ],
+     [
+      176.0,
+      107.0
+     ],
+     [
+      180.0,
+      198.0
+     ],
+     [
+      179.0,
+      216.0
+     ],
+     [
+      160.0,
+      235.0
+     ],
+     [
+      144.0,
+      241.0
+     ],
+     [
+      113.0,
+      242.0
+     ],
+     [
+      95.0,
+      235.0
+     ],
+     [
+      76.0,
+      218.0
+     ],
+     [
+      74.0,
+      200.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      126.2,
+      153.4
+     ],
+     "radius": 73.8
+    },
+    "rect": [
+     74,
+     62,
+     107,
+     181
+    ]
+   },
+   "godot_scene": "Base_Structures/struct_shield_generator.tscn",
+   "godot_shape": "Base_Structures/struct_shield_generator_shape.tres",
+   "animations": {
+    "idle": {
+     "sheet": "Base_Structures/struct_shield_generator_idle_sheet.png",
+     "frames": [
+      "Base_Structures/struct_shield_generator_frames/idle_00.png",
+      "Base_Structures/struct_shield_generator_frames/idle_01.png",
+      "Base_Structures/struct_shield_generator_frames/idle_02.png",
+      "Base_Structures/struct_shield_generator_frames/idle_03.png",
+      "Base_Structures/struct_shield_generator_frames/idle_04.png",
+      "Base_Structures/struct_shield_generator_frames/idle_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Base_Structures/struct_shield_generator_frames.tres"
+  },
+  {
+   "id": "unit_tank",
+   "name": "Tank",
+   "category": "Military_Units",
+   "role": "unit",
+   "file": "Military_Units/unit_tank.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    39,
+    97,
+    216,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      213.0,
+      165.0
+     ],
+     [
+      214.0,
+      171.0
+     ],
+     [
+      207.0,
+      204.0
+     ],
+     [
+      202.0,
+      210.0
+     ],
+     [
+      183.0,
+      220.0
+     ],
+     [
+      136.0,
+      242.0
+     ],
+     [
+      126.0,
+      243.0
+     ],
+     [
+      52.0,
+      221.0
+     ],
+     [
+      46.0,
+      216.0
+     ],
+     [
+      41.0,
+      204.0
+     ],
+     [
+      40.0,
+      168.0
+     ],
+     [
+      42.0,
+      165.0
+     ]
+    ],
+    "hull": [
+     [
+      52.0,
+      221.0
+     ],
+     [
+      41.0,
+      204.0
+     ],
+     [
+      40.0,
+      168.0
+     ],
+     [
+      43.0,
+      164.0
+     ],
+     [
+      96.0,
+      119.0
+     ],
+     [
+      131.0,
+      100.0
+     ],
+     [
+      148.0,
+      100.0
+     ],
+     [
+      190.0,
+      109.0
+     ],
+     [
+      196.0,
+      118.0
+     ],
+     [
+      213.0,
+      165.0
+     ],
+     [
+      214.0,
+      171.0
+     ],
+     [
+      207.0,
+      204.0
+     ],
+     [
+      202.0,
+      210.0
+     ],
+     [
+      183.0,
+      220.0
+     ],
+     [
+      136.0,
+      242.0
+     ],
+     [
+      126.0,
+      243.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      130.3,
+      172.9
+     ],
+     "radius": 76.2
+    },
+    "rect": [
+     40,
+     100,
+     175,
+     144
+    ]
+   },
+   "godot_scene": "Military_Units/unit_tank.tscn",
+   "godot_shape": "Military_Units/unit_tank_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Military_Units/unit_tank_fire_sheet.png",
+     "frames": [
+      "Military_Units/unit_tank_frames/fire_00.png",
+      "Military_Units/unit_tank_frames/fire_01.png",
+      "Military_Units/unit_tank_frames/fire_02.png",
+      "Military_Units/unit_tank_frames/fire_03.png",
+      "Military_Units/unit_tank_frames/fire_04.png",
+      "Military_Units/unit_tank_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "move": {
+     "sheet": "Military_Units/unit_tank_move_sheet.png",
+     "frames": [
+      "Military_Units/unit_tank_frames/move_00.png",
+      "Military_Units/unit_tank_frames/move_01.png",
+      "Military_Units/unit_tank_frames/move_02.png",
+      "Military_Units/unit_tank_frames/move_03.png",
+      "Military_Units/unit_tank_frames/move_04.png",
+      "Military_Units/unit_tank_frames/move_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 12,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    46,
+    168
+   ],
+   "godot_spriteframes": "Military_Units/unit_tank_frames.tres"
+  },
+  {
+   "id": "unit_apc",
+   "name": "APC",
+   "category": "Military_Units",
+   "role": "unit",
+   "file": "Military_Units/unit_apc.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    45,
+    104,
+    210,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      51.0,
+      168.0
+     ],
+     [
+      206.0,
+      168.0
+     ],
+     [
+      207.0,
+      178.0
+     ],
+     [
+      204.0,
+      197.0
+     ],
+     [
+      194.0,
+      211.0
+     ],
+     [
+      138.0,
+      240.0
+     ],
+     [
+      131.0,
+      243.0
+     ],
+     [
+      119.0,
+      242.0
+     ],
+     [
+      69.0,
+      227.0
+     ],
+     [
+      59.0,
+      223.0
+     ],
+     [
+      52.0,
+      215.0
+     ],
+     [
+      46.0,
+      199.0
+     ]
+    ],
+    "hull": [
+     [
+      51.0,
+      166.0
+     ],
+     [
+      62.0,
+      148.0
+     ],
+     [
+      77.0,
+      134.0
+     ],
+     [
+      127.0,
+      106.0
+     ],
+     [
+      141.0,
+      106.0
+     ],
+     [
+      170.0,
+      112.0
+     ],
+     [
+      196.0,
+      122.0
+     ],
+     [
+      204.0,
+      149.0
+     ],
+     [
+      207.0,
+      178.0
+     ],
+     [
+      204.0,
+      197.0
+     ],
+     [
+      194.0,
+      211.0
+     ],
+     [
+      131.0,
+      243.0
+     ],
+     [
+      119.0,
+      242.0
+     ],
+     [
+      59.0,
+      223.0
+     ],
+     [
+      52.0,
+      215.0
+     ],
+     [
+      46.0,
+      199.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      129.6,
+      174.5
+     ],
+     "radius": 70.1
+    },
+    "rect": [
+     46,
+     106,
+     162,
+     138
+    ]
+   },
+   "godot_scene": "Military_Units/unit_apc.tscn",
+   "godot_shape": "Military_Units/unit_apc_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Military_Units/unit_apc_fire_sheet.png",
+     "frames": [
+      "Military_Units/unit_apc_frames/fire_00.png",
+      "Military_Units/unit_apc_frames/fire_01.png",
+      "Military_Units/unit_apc_frames/fire_02.png",
+      "Military_Units/unit_apc_frames/fire_03.png",
+      "Military_Units/unit_apc_frames/fire_04.png",
+      "Military_Units/unit_apc_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "move": {
+     "sheet": "Military_Units/unit_apc_move_sheet.png",
+     "frames": [
+      "Military_Units/unit_apc_frames/move_00.png",
+      "Military_Units/unit_apc_frames/move_01.png",
+      "Military_Units/unit_apc_frames/move_02.png",
+      "Military_Units/unit_apc_frames/move_03.png",
+      "Military_Units/unit_apc_frames/move_04.png",
+      "Military_Units/unit_apc_frames/move_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 12,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    128,
+    108
+   ],
+   "godot_spriteframes": "Military_Units/unit_apc_frames.tres"
+  },
+  {
+   "id": "unit_mech",
+   "name": "Mech",
+   "category": "Military_Units",
+   "role": "unit",
+   "file": "Military_Units/unit_mech.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    58,
+    52,
+    198,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      63.0,
+      140.0
+     ],
+     [
+      182.0,
+      140.0
+     ],
+     [
+      184.0,
+      142.0
+     ],
+     [
+      189.0,
+      200.0
+     ],
+     [
+      189.0,
+      213.0
+     ],
+     [
+      182.0,
+      231.0
+     ],
+     [
+      168.0,
+      244.0
+     ],
+     [
+      155.0,
+      244.0
+     ],
+     [
+      93.0,
+      231.0
+     ],
+     [
+      77.0,
+      227.0
+     ],
+     [
+      74.0,
+      223.0
+     ],
+     [
+      59.0,
+      151.0
+     ]
+    ],
+    "hull": [
+     [
+      64.0,
+      82.0
+     ],
+     [
+      75.0,
+      66.0
+     ],
+     [
+      90.0,
+      59.0
+     ],
+     [
+      133.0,
+      54.0
+     ],
+     [
+      182.0,
+      62.0
+     ],
+     [
+      188.0,
+      67.0
+     ],
+     [
+      194.0,
+      83.0
+     ],
+     [
+      194.0,
+      90.0
+     ],
+     [
+      189.0,
+      213.0
+     ],
+     [
+      182.0,
+      231.0
+     ],
+     [
+      168.0,
+      244.0
+     ],
+     [
+      155.0,
+      244.0
+     ],
+     [
+      93.0,
+      231.0
+     ],
+     [
+      77.0,
+      227.0
+     ],
+     [
+      74.0,
+      223.0
+     ],
+     [
+      59.0,
+      151.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      130.0,
+      141.7
+     ],
+     "radius": 87.3
+    },
+    "rect": [
+     59,
+     54,
+     136,
+     191
+    ]
+   },
+   "godot_scene": "Military_Units/unit_mech.tscn",
+   "godot_shape": "Military_Units/unit_mech_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Military_Units/unit_mech_fire_sheet.png",
+     "frames": [
+      "Military_Units/unit_mech_frames/fire_00.png",
+      "Military_Units/unit_mech_frames/fire_01.png",
+      "Military_Units/unit_mech_frames/fire_02.png",
+      "Military_Units/unit_mech_frames/fire_03.png",
+      "Military_Units/unit_mech_frames/fire_04.png",
+      "Military_Units/unit_mech_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "walk": {
+     "sheet": "Military_Units/unit_mech_walk_sheet.png",
+     "frames": [
+      "Military_Units/unit_mech_frames/walk_00.png",
+      "Military_Units/unit_mech_frames/walk_01.png",
+      "Military_Units/unit_mech_frames/walk_02.png",
+      "Military_Units/unit_mech_frames/walk_03.png",
+      "Military_Units/unit_mech_frames/walk_04.png",
+      "Military_Units/unit_mech_frames/walk_05.png",
+      "Military_Units/unit_mech_frames/walk_06.png",
+      "Military_Units/unit_mech_frames/walk_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 10,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    66,
+    122
+   ],
+   "godot_spriteframes": "Military_Units/unit_mech_frames.tres"
+  },
+  {
+   "id": "unit_artillery",
+   "name": "Artillery",
+   "category": "Military_Units",
+   "role": "unit",
+   "file": "Military_Units/unit_artillery.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    47,
+    85,
+    208,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      82.0,
+      158.0
+     ],
+     [
+      177.0,
+      158.0
+     ],
+     [
+      192.0,
+      171.0
+     ],
+     [
+      195.0,
+      184.0
+     ],
+     [
+      190.0,
+      202.0
+     ],
+     [
+      181.0,
+      216.0
+     ],
+     [
+      128.0,
+      244.0
+     ],
+     [
+      112.0,
+      241.0
+     ],
+     [
+      59.0,
+      224.0
+     ],
+     [
+      48.0,
+      213.0
+     ],
+     [
+      55.0,
+      179.0
+     ],
+     [
+      70.0,
+      164.0
+     ]
+    ],
+    "hull": [
+     [
+      67.0,
+      116.0
+     ],
+     [
+      74.0,
+      110.0
+     ],
+     [
+      87.0,
+      106.0
+     ],
+     [
+      199.0,
+      87.0
+     ],
+     [
+      204.0,
+      89.0
+     ],
+     [
+      204.0,
+      100.0
+     ],
+     [
+      195.0,
+      184.0
+     ],
+     [
+      190.0,
+      202.0
+     ],
+     [
+      181.0,
+      216.0
+     ],
+     [
+      163.0,
+      226.0
+     ],
+     [
+      128.0,
+      244.0
+     ],
+     [
+      112.0,
+      241.0
+     ],
+     [
+      73.0,
+      229.0
+     ],
+     [
+      59.0,
+      224.0
+     ],
+     [
+      48.0,
+      213.0
+     ],
+     [
+      51.0,
+      188.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      124.5,
+      171.7
+     ],
+     "radius": 91.8
+    },
+    "rect": [
+     48,
+     87,
+     157,
+     158
+    ]
+   },
+   "godot_scene": "Military_Units/unit_artillery.tscn",
+   "godot_shape": "Military_Units/unit_artillery_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Military_Units/unit_artillery_fire_sheet.png",
+     "frames": [
+      "Military_Units/unit_artillery_frames/fire_00.png",
+      "Military_Units/unit_artillery_frames/fire_01.png",
+      "Military_Units/unit_artillery_frames/fire_02.png",
+      "Military_Units/unit_artillery_frames/fire_03.png",
+      "Military_Units/unit_artillery_frames/fire_04.png",
+      "Military_Units/unit_artillery_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "move": {
+     "sheet": "Military_Units/unit_artillery_move_sheet.png",
+     "frames": [
+      "Military_Units/unit_artillery_frames/move_00.png",
+      "Military_Units/unit_artillery_frames/move_01.png",
+      "Military_Units/unit_artillery_frames/move_02.png",
+      "Military_Units/unit_artillery_frames/move_03.png",
+      "Military_Units/unit_artillery_frames/move_04.png",
+      "Military_Units/unit_artillery_frames/move_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 12,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    199,
+    92
+   ],
+   "godot_spriteframes": "Military_Units/unit_artillery_frames.tres"
+  },
+  {
+   "id": "unit_rocket_launcher",
+   "name": "Rocket Launcher",
+   "category": "Military_Units",
+   "role": "unit",
+   "file": "Military_Units/unit_rocket_launcher.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    61,
+    85,
+    195,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      64.0,
+      197.0
+     ],
+     [
+      77.0,
+      158.0
+     ],
+     [
+      165.0,
+      158.0
+     ],
+     [
+      176.0,
+      159.0
+     ],
+     [
+      185.0,
+      165.0
+     ],
+     [
+      192.0,
+      188.0
+     ],
+     [
+      188.0,
+      211.0
+     ],
+     [
+      181.0,
+      217.0
+     ],
+     [
+      130.0,
+      244.0
+     ],
+     [
+      98.0,
+      243.0
+     ],
+     [
+      69.0,
+      234.0
+     ],
+     [
+      64.0,
+      223.0
+     ]
+    ],
+    "hull": [
+     [
+      64.0,
+      197.0
+     ],
+     [
+      77.0,
+      154.0
+     ],
+     [
+      98.0,
+      123.0
+     ],
+     [
+      104.0,
+      118.0
+     ],
+     [
+      141.0,
+      94.0
+     ],
+     [
+      158.0,
+      86.0
+     ],
+     [
+      171.0,
+      94.0
+     ],
+     [
+      184.0,
+      122.0
+     ],
+     [
+      192.0,
+      188.0
+     ],
+     [
+      188.0,
+      211.0
+     ],
+     [
+      181.0,
+      217.0
+     ],
+     [
+      130.0,
+      244.0
+     ],
+     [
+      98.0,
+      243.0
+     ],
+     [
+      76.0,
+      238.0
+     ],
+     [
+      69.0,
+      234.0
+     ],
+     [
+      64.0,
+      223.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      129.7,
+      174.3
+     ],
+     "radius": 74.8
+    },
+    "rect": [
+     64,
+     86,
+     129,
+     159
+    ]
+   },
+   "godot_scene": "Military_Units/unit_rocket_launcher.tscn",
+   "godot_shape": "Military_Units/unit_rocket_launcher_shape.tres",
+   "animations": {
+    "fire": {
+     "sheet": "Military_Units/unit_rocket_launcher_fire_sheet.png",
+     "frames": [
+      "Military_Units/unit_rocket_launcher_frames/fire_00.png",
+      "Military_Units/unit_rocket_launcher_frames/fire_01.png",
+      "Military_Units/unit_rocket_launcher_frames/fire_02.png",
+      "Military_Units/unit_rocket_launcher_frames/fire_03.png",
+      "Military_Units/unit_rocket_launcher_frames/fire_04.png",
+      "Military_Units/unit_rocket_launcher_frames/fire_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 18,
+     "loop": false
+    },
+    "move": {
+     "sheet": "Military_Units/unit_rocket_launcher_move_sheet.png",
+     "frames": [
+      "Military_Units/unit_rocket_launcher_frames/move_00.png",
+      "Military_Units/unit_rocket_launcher_frames/move_01.png",
+      "Military_Units/unit_rocket_launcher_frames/move_02.png",
+      "Military_Units/unit_rocket_launcher_frames/move_03.png",
+      "Military_Units/unit_rocket_launcher_frames/move_04.png",
+      "Military_Units/unit_rocket_launcher_frames/move_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 12,
+     "loop": true
+    }
+   },
+   "muzzle": [
+    150,
+    112
+   ],
+   "godot_spriteframes": "Military_Units/unit_rocket_launcher_frames.tres"
+  },
+  {
+   "id": "unit_drone",
+   "name": "Drone",
+   "category": "Military_Units",
+   "role": "drone",
+   "file": "Military_Units/unit_drone.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    59,
+    111,
+    197,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      195.0,
+      138.0
+     ],
+     [
+      188.0,
+      197.0
+     ],
+     [
+      181.0,
+      205.0
+     ],
+     [
+      146.0,
+      232.0
+     ],
+     [
+      137.0,
+      238.0
+     ],
+     [
+      115.0,
+      244.0
+     ],
+     [
+      93.0,
+      227.0
+     ],
+     [
+      64.0,
+      191.0
+     ],
+     [
+      60.0,
+      133.0
+     ],
+     [
+      65.0,
+      121.0
+     ],
+     [
+      74.0,
+      115.0
+     ],
+     [
+      82.0,
+      113.0
+     ],
+     [
+      96.0,
+      113.0
+     ],
+     [
+      172.0,
+      118.0
+     ],
+     [
+      184.0,
+      122.0
+     ],
+     [
+      193.0,
+      130.0
+     ]
+    ],
+    "hull": [
+     [
+      195.0,
+      138.0
+     ],
+     [
+      188.0,
+      197.0
+     ],
+     [
+      181.0,
+      205.0
+     ],
+     [
+      146.0,
+      232.0
+     ],
+     [
+      137.0,
+      238.0
+     ],
+     [
+      115.0,
+      244.0
+     ],
+     [
+      93.0,
+      227.0
+     ],
+     [
+      64.0,
+      191.0
+     ],
+     [
+      60.0,
+      133.0
+     ],
+     [
+      65.0,
+      121.0
+     ],
+     [
+      74.0,
+      115.0
+     ],
+     [
+      82.0,
+      113.0
+     ],
+     [
+      96.0,
+      113.0
+     ],
+     [
+      172.0,
+      118.0
+     ],
+     [
+      184.0,
+      122.0
+     ],
+     [
+      193.0,
+      130.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      125.3,
+      171.4
+     ],
+     "radius": 63.5
+    },
+    "rect": [
+     60,
+     113,
+     136,
+     132
+    ]
+   },
+   "godot_scene": "Military_Units/unit_drone.tscn",
+   "godot_shape": "Military_Units/unit_drone_shape.tres",
+   "animations": {
+    "hover": {
+     "sheet": "Military_Units/unit_drone_hover_sheet.png",
+     "frames": [
+      "Military_Units/unit_drone_frames/hover_00.png",
+      "Military_Units/unit_drone_frames/hover_01.png",
+      "Military_Units/unit_drone_frames/hover_02.png",
+      "Military_Units/unit_drone_frames/hover_03.png",
+      "Military_Units/unit_drone_frames/hover_04.png",
+      "Military_Units/unit_drone_frames/hover_05.png",
+      "Military_Units/unit_drone_frames/hover_06.png",
+      "Military_Units/unit_drone_frames/hover_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 12,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Military_Units/unit_drone_frames.tres"
+  },
+  {
+   "id": "air_fighter_jet",
+   "name": "Fighter Jet",
+   "category": "Air_Support",
+   "role": "aircraft",
+   "file": "Air_Support/air_fighter_jet.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    46,
+    62,
+    209,
+    193
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      47.0,
+      185.0
+     ],
+     [
+      65.0,
+      97.0
+     ],
+     [
+      71.0,
+      94.0
+     ],
+     [
+      156.0,
+      64.0
+     ],
+     [
+      162.0,
+      63.0
+     ],
+     [
+      165.0,
+      63.0
+     ],
+     [
+      194.0,
+      77.0
+     ],
+     [
+      195.0,
+      78.0
+     ],
+     [
+      207.0,
+      166.0
+     ],
+     [
+      207.0,
+      170.0
+     ],
+     [
+      205.0,
+      172.0
+     ],
+     [
+      199.0,
+      175.0
+     ],
+     [
+      160.0,
+      188.0
+     ],
+     [
+      54.0,
+      191.0
+     ],
+     [
+      48.0,
+      190.0
+     ],
+     [
+      47.0,
+      189.0
+     ]
+    ],
+    "hull": [
+     [
+      47.0,
+      185.0
+     ],
+     [
+      65.0,
+      97.0
+     ],
+     [
+      71.0,
+      94.0
+     ],
+     [
+      156.0,
+      64.0
+     ],
+     [
+      162.0,
+      63.0
+     ],
+     [
+      165.0,
+      63.0
+     ],
+     [
+      194.0,
+      77.0
+     ],
+     [
+      195.0,
+      78.0
+     ],
+     [
+      207.0,
+      166.0
+     ],
+     [
+      207.0,
+      170.0
+     ],
+     [
+      205.0,
+      172.0
+     ],
+     [
+      199.0,
+      175.0
+     ],
+     [
+      160.0,
+      188.0
+     ],
+     [
+      54.0,
+      191.0
+     ],
+     [
+      48.0,
+      190.0
+     ],
+     [
+      47.0,
+      189.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      131.9,
+      135.8
+     ],
+     "radius": 80.1
+    },
+    "rect": [
+     47,
+     63,
+     161,
+     129
+    ]
+   },
+   "godot_scene": "Air_Support/air_fighter_jet.tscn",
+   "godot_shape": "Air_Support/air_fighter_jet_shape.tres",
+   "animations": {
+    "fly": {
+     "sheet": "Air_Support/air_fighter_jet_fly_sheet.png",
+     "frames": [
+      "Air_Support/air_fighter_jet_frames/fly_00.png",
+      "Air_Support/air_fighter_jet_frames/fly_01.png",
+      "Air_Support/air_fighter_jet_frames/fly_02.png",
+      "Air_Support/air_fighter_jet_frames/fly_03.png",
+      "Air_Support/air_fighter_jet_frames/fly_04.png",
+      "Air_Support/air_fighter_jet_frames/fly_05.png",
+      "Air_Support/air_fighter_jet_frames/fly_06.png",
+      "Air_Support/air_fighter_jet_frames/fly_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 12,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Air_Support/air_fighter_jet_frames.tres"
+  },
+  {
+   "id": "air_helicopter",
+   "name": "Helicopter",
+   "category": "Air_Support",
+   "role": "aircraft",
+   "file": "Air_Support/air_helicopter.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    58,
+    55,
+    198,
+    200
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      65.0,
+      184.0
+     ],
+     [
+      61.0,
+      97.0
+     ],
+     [
+      63.0,
+      64.0
+     ],
+     [
+      64.0,
+      63.0
+     ],
+     [
+      189.0,
+      57.0
+     ],
+     [
+      190.0,
+      58.0
+     ],
+     [
+      194.0,
+      91.0
+     ],
+     [
+      194.0,
+      92.0
+     ],
+     [
+      169.0,
+      178.0
+     ],
+     [
+      164.0,
+      188.0
+     ],
+     [
+      160.0,
+      192.0
+     ],
+     [
+      109.0,
+      198.0
+     ],
+     [
+      70.0,
+      198.0
+     ],
+     [
+      68.0,
+      197.0
+     ],
+     [
+      67.0,
+      196.0
+     ],
+     [
+      66.0,
+      194.0
+     ]
+    ],
+    "hull": [
+     [
+      65.0,
+      184.0
+     ],
+     [
+      61.0,
+      97.0
+     ],
+     [
+      63.0,
+      64.0
+     ],
+     [
+      64.0,
+      63.0
+     ],
+     [
+      189.0,
+      57.0
+     ],
+     [
+      190.0,
+      58.0
+     ],
+     [
+      194.0,
+      91.0
+     ],
+     [
+      194.0,
+      92.0
+     ],
+     [
+      169.0,
+      178.0
+     ],
+     [
+      164.0,
+      188.0
+     ],
+     [
+      160.0,
+      192.0
+     ],
+     [
+      109.0,
+      198.0
+     ],
+     [
+      70.0,
+      198.0
+     ],
+     [
+      68.0,
+      197.0
+     ],
+     [
+      67.0,
+      196.0
+     ],
+     [
+      66.0,
+      194.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      118.3,
+      137.7
+     ],
+     "radius": 85.9
+    },
+    "rect": [
+     61,
+     57,
+     134,
+     142
+    ]
+   },
+   "godot_scene": "Air_Support/air_helicopter.tscn",
+   "godot_shape": "Air_Support/air_helicopter_shape.tres",
+   "animations": {
+    "fly": {
+     "sheet": "Air_Support/air_helicopter_fly_sheet.png",
+     "frames": [
+      "Air_Support/air_helicopter_frames/fly_00.png",
+      "Air_Support/air_helicopter_frames/fly_01.png",
+      "Air_Support/air_helicopter_frames/fly_02.png",
+      "Air_Support/air_helicopter_frames/fly_03.png",
+      "Air_Support/air_helicopter_frames/fly_04.png",
+      "Air_Support/air_helicopter_frames/fly_05.png",
+      "Air_Support/air_helicopter_frames/fly_06.png",
+      "Air_Support/air_helicopter_frames/fly_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 12,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Air_Support/air_helicopter_frames.tres"
+  },
+  {
+   "id": "air_gunship",
+   "name": "Gunship",
+   "category": "Air_Support",
+   "role": "aircraft",
+   "file": "Air_Support/air_gunship.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    48,
+    49,
+    208,
+    206
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      51.0,
+      172.0
+     ],
+     [
+      51.0,
+      150.0
+     ],
+     [
+      52.0,
+      141.0
+     ],
+     [
+      66.0,
+      89.0
+     ],
+     [
+      111.0,
+      55.0
+     ],
+     [
+      120.0,
+      51.0
+     ],
+     [
+      127.0,
+      50.0
+     ],
+     [
+      203.0,
+      58.0
+     ],
+     [
+      204.0,
+      60.0
+     ],
+     [
+      198.0,
+      94.0
+     ],
+     [
+      182.0,
+      148.0
+     ],
+     [
+      177.0,
+      157.0
+     ],
+     [
+      166.0,
+      166.0
+     ],
+     [
+      107.0,
+      202.0
+     ],
+     [
+      98.0,
+      200.0
+     ],
+     [
+      67.0,
+      188.0
+     ]
+    ],
+    "hull": [
+     [
+      51.0,
+      172.0
+     ],
+     [
+      51.0,
+      150.0
+     ],
+     [
+      52.0,
+      141.0
+     ],
+     [
+      66.0,
+      89.0
+     ],
+     [
+      111.0,
+      55.0
+     ],
+     [
+      120.0,
+      51.0
+     ],
+     [
+      127.0,
+      50.0
+     ],
+     [
+      203.0,
+      58.0
+     ],
+     [
+      204.0,
+      60.0
+     ],
+     [
+      198.0,
+      94.0
+     ],
+     [
+      182.0,
+      148.0
+     ],
+     [
+      177.0,
+      157.0
+     ],
+     [
+      166.0,
+      166.0
+     ],
+     [
+      107.0,
+      202.0
+     ],
+     [
+      98.0,
+      200.0
+     ],
+     [
+      67.0,
+      188.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      118.5,
+      124.9
+     ],
+     "radius": 86.4
+    },
+    "rect": [
+     51,
+     50,
+     154,
+     153
+    ]
+   },
+   "godot_scene": "Air_Support/air_gunship.tscn",
+   "godot_shape": "Air_Support/air_gunship_shape.tres",
+   "animations": {
+    "fly": {
+     "sheet": "Air_Support/air_gunship_fly_sheet.png",
+     "frames": [
+      "Air_Support/air_gunship_frames/fly_00.png",
+      "Air_Support/air_gunship_frames/fly_01.png",
+      "Air_Support/air_gunship_frames/fly_02.png",
+      "Air_Support/air_gunship_frames/fly_03.png",
+      "Air_Support/air_gunship_frames/fly_04.png",
+      "Air_Support/air_gunship_frames/fly_05.png",
+      "Air_Support/air_gunship_frames/fly_06.png",
+      "Air_Support/air_gunship_frames/fly_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 12,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Air_Support/air_gunship_frames.tres"
+  },
+  {
+   "id": "air_bomber",
+   "name": "Bomber",
+   "category": "Air_Support",
+   "role": "aircraft",
+   "file": "Air_Support/air_bomber.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    44,
+    62,
+    212,
+    193
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      195.0,
+      191.0
+     ],
+     [
+      50.0,
+      190.0
+     ],
+     [
+      47.0,
+      188.0
+     ],
+     [
+      47.0,
+      180.0
+     ],
+     [
+      78.0,
+      85.0
+     ],
+     [
+      79.0,
+      83.0
+     ],
+     [
+      82.0,
+      80.0
+     ],
+     [
+      109.0,
+      65.0
+     ],
+     [
+      112.0,
+      64.0
+     ],
+     [
+      177.0,
+      63.0
+     ],
+     [
+      207.0,
+      71.0
+     ],
+     [
+      208.0,
+      72.0
+     ],
+     [
+      208.0,
+      180.0
+     ],
+     [
+      207.0,
+      182.0
+     ],
+     [
+      201.0,
+      189.0
+     ],
+     [
+      199.0,
+      191.0
+     ]
+    ],
+    "hull": [
+     [
+      195.0,
+      191.0
+     ],
+     [
+      50.0,
+      190.0
+     ],
+     [
+      47.0,
+      188.0
+     ],
+     [
+      47.0,
+      180.0
+     ],
+     [
+      78.0,
+      85.0
+     ],
+     [
+      79.0,
+      83.0
+     ],
+     [
+      82.0,
+      80.0
+     ],
+     [
+      109.0,
+      65.0
+     ],
+     [
+      112.0,
+      64.0
+     ],
+     [
+      177.0,
+      63.0
+     ],
+     [
+      207.0,
+      71.0
+     ],
+     [
+      208.0,
+      72.0
+     ],
+     [
+      208.0,
+      180.0
+     ],
+     [
+      207.0,
+      182.0
+     ],
+     [
+      201.0,
+      189.0
+     ],
+     [
+      199.0,
+      191.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      132.6,
+      134.2
+     ],
+     "radius": 80.9
+    },
+    "rect": [
+     47,
+     63,
+     162,
+     129
+    ]
+   },
+   "godot_scene": "Air_Support/air_bomber.tscn",
+   "godot_shape": "Air_Support/air_bomber_shape.tres",
+   "animations": {
+    "fly": {
+     "sheet": "Air_Support/air_bomber_fly_sheet.png",
+     "frames": [
+      "Air_Support/air_bomber_frames/fly_00.png",
+      "Air_Support/air_bomber_frames/fly_01.png",
+      "Air_Support/air_bomber_frames/fly_02.png",
+      "Air_Support/air_bomber_frames/fly_03.png",
+      "Air_Support/air_bomber_frames/fly_04.png",
+      "Air_Support/air_bomber_frames/fly_05.png",
+      "Air_Support/air_bomber_frames/fly_06.png",
+      "Air_Support/air_bomber_frames/fly_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 12,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Air_Support/air_bomber_frames.tres"
+  },
+  {
+   "id": "sp_airstrike",
+   "name": "Airstrike",
+   "category": "Special_Attacks",
+   "role": "ability",
+   "file": "Special_Attacks/sp_airstrike.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    37,
+    16,
+    219,
+    240
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      215.0,
+      20.0
+     ],
+     [
+      215.0,
+      123.0
+     ],
+     [
+      196.0,
+      200.0
+     ],
+     [
+      191.0,
+      210.0
+     ],
+     [
+      182.0,
+      219.0
+     ],
+     [
+      158.0,
+      231.0
+     ],
+     [
+      133.0,
+      234.0
+     ],
+     [
+      104.0,
+      237.0
+     ],
+     [
+      99.0,
+      237.0
+     ],
+     [
+      69.0,
+      230.0
+     ],
+     [
+      47.0,
+      215.0
+     ],
+     [
+      41.0,
+      108.0
+     ],
+     [
+      40.0,
+      50.0
+     ],
+     [
+      46.0,
+      47.0
+     ],
+     [
+      113.0,
+      28.0
+     ],
+     [
+      207.0,
+      17.0
+     ]
+    ],
+    "hull": [
+     [
+      215.0,
+      20.0
+     ],
+     [
+      215.0,
+      123.0
+     ],
+     [
+      196.0,
+      200.0
+     ],
+     [
+      191.0,
+      210.0
+     ],
+     [
+      182.0,
+      219.0
+     ],
+     [
+      158.0,
+      231.0
+     ],
+     [
+      133.0,
+      234.0
+     ],
+     [
+      104.0,
+      237.0
+     ],
+     [
+      99.0,
+      237.0
+     ],
+     [
+      69.0,
+      230.0
+     ],
+     [
+      47.0,
+      215.0
+     ],
+     [
+      41.0,
+      108.0
+     ],
+     [
+      40.0,
+      50.0
+     ],
+     [
+      46.0,
+      47.0
+     ],
+     [
+      113.0,
+      28.0
+     ],
+     [
+      207.0,
+      17.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      129.0,
+      128.2
+     ],
+     "radius": 85.9
+    },
+    "rect": [
+     40,
+     17,
+     176,
+     221
+    ]
+   },
+   "godot_scene": "Special_Attacks/sp_airstrike.tscn",
+   "godot_shape": "Special_Attacks/sp_airstrike_shape.tres",
+   "animations": {
+    "play": {
+     "sheet": "Special_Attacks/sp_airstrike_play_sheet.png",
+     "frames": [
+      "Special_Attacks/sp_airstrike_frames/play_00.png",
+      "Special_Attacks/sp_airstrike_frames/play_01.png",
+      "Special_Attacks/sp_airstrike_frames/play_02.png",
+      "Special_Attacks/sp_airstrike_frames/play_03.png",
+      "Special_Attacks/sp_airstrike_frames/play_04.png",
+      "Special_Attacks/sp_airstrike_frames/play_05.png",
+      "Special_Attacks/sp_airstrike_frames/play_06.png",
+      "Special_Attacks/sp_airstrike_frames/play_07.png",
+      "Special_Attacks/sp_airstrike_frames/play_08.png",
+      "Special_Attacks/sp_airstrike_frames/play_09.png",
+      "Special_Attacks/sp_airstrike_frames/play_10.png",
+      "Special_Attacks/sp_airstrike_frames/play_11.png"
+     ],
+     "frame_count": 12,
+     "fps": 14,
+     "loop": false
+    }
+   },
+   "godot_spriteframes": "Special_Attacks/sp_airstrike_frames.tres"
+  },
+  {
+   "id": "sp_missile_strike",
+   "name": "Missile Strike",
+   "category": "Special_Attacks",
+   "role": "ability",
+   "file": "Special_Attacks/sp_missile_strike.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    58,
+    26,
+    198,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      61.0,
+      215.0
+     ],
+     [
+      61.0,
+      119.0
+     ],
+     [
+      62.0,
+      115.0
+     ],
+     [
+      95.0,
+      57.0
+     ],
+     [
+      113.0,
+      43.0
+     ],
+     [
+      147.0,
+      27.0
+     ],
+     [
+      188.0,
+      46.0
+     ],
+     [
+      191.0,
+      56.0
+     ],
+     [
+      196.0,
+      196.0
+     ],
+     [
+      195.0,
+      213.0
+     ],
+     [
+      183.0,
+      231.0
+     ],
+     [
+      157.0,
+      242.0
+     ],
+     [
+      138.0,
+      244.0
+     ],
+     [
+      114.0,
+      244.0
+     ],
+     [
+      90.0,
+      240.0
+     ],
+     [
+      64.0,
+      225.0
+     ]
+    ],
+    "hull": [
+     [
+      61.0,
+      215.0
+     ],
+     [
+      61.0,
+      119.0
+     ],
+     [
+      62.0,
+      115.0
+     ],
+     [
+      95.0,
+      57.0
+     ],
+     [
+      113.0,
+      43.0
+     ],
+     [
+      147.0,
+      27.0
+     ],
+     [
+      188.0,
+      46.0
+     ],
+     [
+      191.0,
+      56.0
+     ],
+     [
+      196.0,
+      196.0
+     ],
+     [
+      195.0,
+      213.0
+     ],
+     [
+      183.0,
+      231.0
+     ],
+     [
+      157.0,
+      242.0
+     ],
+     [
+      138.0,
+      244.0
+     ],
+     [
+      114.0,
+      244.0
+     ],
+     [
+      90.0,
+      240.0
+     ],
+     [
+      64.0,
+      225.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      130.1,
+      149.4
+     ],
+     "radius": 76.6
+    },
+    "rect": [
+     61,
+     27,
+     136,
+     218
+    ]
+   },
+   "godot_scene": "Special_Attacks/sp_missile_strike.tscn",
+   "godot_shape": "Special_Attacks/sp_missile_strike_shape.tres",
+   "animations": {
+    "play": {
+     "sheet": "Special_Attacks/sp_missile_strike_play_sheet.png",
+     "frames": [
+      "Special_Attacks/sp_missile_strike_frames/play_00.png",
+      "Special_Attacks/sp_missile_strike_frames/play_01.png",
+      "Special_Attacks/sp_missile_strike_frames/play_02.png",
+      "Special_Attacks/sp_missile_strike_frames/play_03.png",
+      "Special_Attacks/sp_missile_strike_frames/play_04.png",
+      "Special_Attacks/sp_missile_strike_frames/play_05.png",
+      "Special_Attacks/sp_missile_strike_frames/play_06.png",
+      "Special_Attacks/sp_missile_strike_frames/play_07.png",
+      "Special_Attacks/sp_missile_strike_frames/play_08.png",
+      "Special_Attacks/sp_missile_strike_frames/play_09.png",
+      "Special_Attacks/sp_missile_strike_frames/play_10.png",
+      "Special_Attacks/sp_missile_strike_frames/play_11.png"
+     ],
+     "frame_count": 12,
+     "fps": 14,
+     "loop": false
+    }
+   },
+   "godot_spriteframes": "Special_Attacks/sp_missile_strike_frames.tres"
+  },
+  {
+   "id": "sp_orbital_strike",
+   "name": "Orbital Strike",
+   "category": "Special_Attacks",
+   "role": "ability",
+   "file": "Special_Attacks/sp_orbital_strike.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    59,
+    38,
+    196,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      180.0,
+      43.0
+     ],
+     [
+      192.0,
+      108.0
+     ],
+     [
+      192.0,
+      116.0
+     ],
+     [
+      188.0,
+      122.0
+     ],
+     [
+      102.0,
+      234.0
+     ],
+     [
+      94.0,
+      240.0
+     ],
+     [
+      82.0,
+      243.0
+     ],
+     [
+      76.0,
+      243.0
+     ],
+     [
+      68.0,
+      240.0
+     ],
+     [
+      63.0,
+      234.0
+     ],
+     [
+      62.0,
+      201.0
+     ],
+     [
+      84.0,
+      120.0
+     ],
+     [
+      93.0,
+      105.0
+     ],
+     [
+      133.0,
+      66.0
+     ],
+     [
+      156.0,
+      50.0
+     ],
+     [
+      174.0,
+      40.0
+     ]
+    ],
+    "hull": [
+     [
+      180.0,
+      43.0
+     ],
+     [
+      192.0,
+      108.0
+     ],
+     [
+      192.0,
+      116.0
+     ],
+     [
+      188.0,
+      122.0
+     ],
+     [
+      102.0,
+      234.0
+     ],
+     [
+      94.0,
+      240.0
+     ],
+     [
+      82.0,
+      243.0
+     ],
+     [
+      76.0,
+      243.0
+     ],
+     [
+      68.0,
+      240.0
+     ],
+     [
+      63.0,
+      234.0
+     ],
+     [
+      62.0,
+      201.0
+     ],
+     [
+      84.0,
+      120.0
+     ],
+     [
+      93.0,
+      105.0
+     ],
+     [
+      133.0,
+      66.0
+     ],
+     [
+      156.0,
+      50.0
+     ],
+     [
+      174.0,
+      40.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      119.5,
+      138.5
+     ],
+     "radius": 70.7
+    },
+    "rect": [
+     62,
+     40,
+     131,
+     204
+    ]
+   },
+   "godot_scene": "Special_Attacks/sp_orbital_strike.tscn",
+   "godot_shape": "Special_Attacks/sp_orbital_strike_shape.tres",
+   "animations": {
+    "play": {
+     "sheet": "Special_Attacks/sp_orbital_strike_play_sheet.png",
+     "frames": [
+      "Special_Attacks/sp_orbital_strike_frames/play_00.png",
+      "Special_Attacks/sp_orbital_strike_frames/play_01.png",
+      "Special_Attacks/sp_orbital_strike_frames/play_02.png",
+      "Special_Attacks/sp_orbital_strike_frames/play_03.png",
+      "Special_Attacks/sp_orbital_strike_frames/play_04.png",
+      "Special_Attacks/sp_orbital_strike_frames/play_05.png",
+      "Special_Attacks/sp_orbital_strike_frames/play_06.png",
+      "Special_Attacks/sp_orbital_strike_frames/play_07.png",
+      "Special_Attacks/sp_orbital_strike_frames/play_08.png",
+      "Special_Attacks/sp_orbital_strike_frames/play_09.png",
+      "Special_Attacks/sp_orbital_strike_frames/play_10.png",
+      "Special_Attacks/sp_orbital_strike_frames/play_11.png"
+     ],
+     "frame_count": 12,
+     "fps": 14,
+     "loop": false
+    }
+   },
+   "godot_spriteframes": "Special_Attacks/sp_orbital_strike_frames.tres"
+  },
+  {
+   "id": "sp_emp_blast",
+   "name": "EMP Blast",
+   "category": "Special_Attacks",
+   "role": "ability",
+   "file": "Special_Attacks/sp_emp_blast.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    36,
+    36,
+    220,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      46.0,
+      175.0
+     ],
+     [
+      109.0,
+      57.0
+     ],
+     [
+      111.0,
+      55.0
+     ],
+     [
+      178.0,
+      39.0
+     ],
+     [
+      184.0,
+      41.0
+     ],
+     [
+      217.0,
+      191.0
+     ],
+     [
+      218.0,
+      213.0
+     ],
+     [
+      208.0,
+      227.0
+     ],
+     [
+      185.0,
+      237.0
+     ],
+     [
+      141.0,
+      242.0
+     ],
+     [
+      111.0,
+      242.0
+     ],
+     [
+      91.0,
+      240.0
+     ],
+     [
+      63.0,
+      234.0
+     ],
+     [
+      43.0,
+      223.0
+     ],
+     [
+      39.0,
+      218.0
+     ],
+     [
+      39.0,
+      194.0
+     ]
+    ],
+    "hull": [
+     [
+      46.0,
+      175.0
+     ],
+     [
+      109.0,
+      57.0
+     ],
+     [
+      111.0,
+      55.0
+     ],
+     [
+      178.0,
+      39.0
+     ],
+     [
+      184.0,
+      41.0
+     ],
+     [
+      217.0,
+      191.0
+     ],
+     [
+      218.0,
+      213.0
+     ],
+     [
+      208.0,
+      227.0
+     ],
+     [
+      185.0,
+      237.0
+     ],
+     [
+      141.0,
+      242.0
+     ],
+     [
+      111.0,
+      242.0
+     ],
+     [
+      91.0,
+      240.0
+     ],
+     [
+      63.0,
+      234.0
+     ],
+     [
+      43.0,
+      223.0
+     ],
+     [
+      39.0,
+      218.0
+     ],
+     [
+      39.0,
+      194.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      133.5,
+      161.8
+     ],
+     "radius": 81.6
+    },
+    "rect": [
+     39,
+     39,
+     180,
+     204
+    ]
+   },
+   "godot_scene": "Special_Attacks/sp_emp_blast.tscn",
+   "godot_shape": "Special_Attacks/sp_emp_blast_shape.tres",
+   "animations": {
+    "play": {
+     "sheet": "Special_Attacks/sp_emp_blast_play_sheet.png",
+     "frames": [
+      "Special_Attacks/sp_emp_blast_frames/play_00.png",
+      "Special_Attacks/sp_emp_blast_frames/play_01.png",
+      "Special_Attacks/sp_emp_blast_frames/play_02.png",
+      "Special_Attacks/sp_emp_blast_frames/play_03.png",
+      "Special_Attacks/sp_emp_blast_frames/play_04.png",
+      "Special_Attacks/sp_emp_blast_frames/play_05.png",
+      "Special_Attacks/sp_emp_blast_frames/play_06.png",
+      "Special_Attacks/sp_emp_blast_frames/play_07.png",
+      "Special_Attacks/sp_emp_blast_frames/play_08.png",
+      "Special_Attacks/sp_emp_blast_frames/play_09.png",
+      "Special_Attacks/sp_emp_blast_frames/play_10.png",
+      "Special_Attacks/sp_emp_blast_frames/play_11.png"
+     ],
+     "frame_count": 12,
+     "fps": 14,
+     "loop": false
+    }
+   },
+   "godot_spriteframes": "Special_Attacks/sp_emp_blast_frames.tres"
+  },
+  {
+   "id": "sp_nuke",
+   "name": "Nuke",
+   "category": "Special_Attacks",
+   "role": "ability",
+   "file": "Special_Attacks/sp_nuke.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    34,
+    10,
+    221,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      43.0,
+      220.0
+     ],
+     [
+      37.0,
+      83.0
+     ],
+     [
+      38.0,
+      63.0
+     ],
+     [
+      65.0,
+      32.0
+     ],
+     [
+      95.0,
+      18.0
+     ],
+     [
+      124.0,
+      11.0
+     ],
+     [
+      164.0,
+      17.0
+     ],
+     [
+      192.0,
+      31.0
+     ],
+     [
+      216.0,
+      61.0
+     ],
+     [
+      219.0,
+      75.0
+     ],
+     [
+      212.0,
+      212.0
+     ],
+     [
+      199.0,
+      231.0
+     ],
+     [
+      163.0,
+      241.0
+     ],
+     [
+      114.0,
+      242.0
+     ],
+     [
+      85.0,
+      240.0
+     ],
+     [
+      53.0,
+      230.0
+     ]
+    ],
+    "hull": [
+     [
+      43.0,
+      220.0
+     ],
+     [
+      37.0,
+      83.0
+     ],
+     [
+      38.0,
+      63.0
+     ],
+     [
+      65.0,
+      32.0
+     ],
+     [
+      95.0,
+      18.0
+     ],
+     [
+      124.0,
+      11.0
+     ],
+     [
+      164.0,
+      17.0
+     ],
+     [
+      192.0,
+      31.0
+     ],
+     [
+      216.0,
+      61.0
+     ],
+     [
+      219.0,
+      75.0
+     ],
+     [
+      212.0,
+      212.0
+     ],
+     [
+      199.0,
+      231.0
+     ],
+     [
+      163.0,
+      241.0
+     ],
+     [
+      114.0,
+      242.0
+     ],
+     [
+      85.0,
+      240.0
+     ],
+     [
+      53.0,
+      230.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      127.9,
+      129.0
+     ],
+     "radius": 77.9
+    },
+    "rect": [
+     37,
+     11,
+     183,
+     232
+    ]
+   },
+   "godot_scene": "Special_Attacks/sp_nuke.tscn",
+   "godot_shape": "Special_Attacks/sp_nuke_shape.tres",
+   "animations": {
+    "play": {
+     "sheet": "Special_Attacks/sp_nuke_play_sheet.png",
+     "frames": [
+      "Special_Attacks/sp_nuke_frames/play_00.png",
+      "Special_Attacks/sp_nuke_frames/play_01.png",
+      "Special_Attacks/sp_nuke_frames/play_02.png",
+      "Special_Attacks/sp_nuke_frames/play_03.png",
+      "Special_Attacks/sp_nuke_frames/play_04.png",
+      "Special_Attacks/sp_nuke_frames/play_05.png",
+      "Special_Attacks/sp_nuke_frames/play_06.png",
+      "Special_Attacks/sp_nuke_frames/play_07.png",
+      "Special_Attacks/sp_nuke_frames/play_08.png",
+      "Special_Attacks/sp_nuke_frames/play_09.png",
+      "Special_Attacks/sp_nuke_frames/play_10.png",
+      "Special_Attacks/sp_nuke_frames/play_11.png"
+     ],
+     "frame_count": 12,
+     "fps": 14,
+     "loop": false
+    }
+   },
+   "godot_spriteframes": "Special_Attacks/sp_nuke_frames.tres"
+  },
+  {
+   "id": "sp_drone_swarm",
+   "name": "Drone Swarm",
+   "category": "Special_Attacks",
+   "role": "ability",
+   "file": "Special_Attacks/sp_drone_swarm.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    58,
+    27,
+    198,
+    229
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      61.0,
+      105.0
+     ],
+     [
+      75.0,
+      65.0
+     ],
+     [
+      79.0,
+      61.0
+     ],
+     [
+      116.0,
+      34.0
+     ],
+     [
+      129.0,
+      29.0
+     ],
+     [
+      136.0,
+      29.0
+     ],
+     [
+      180.0,
+      44.0
+     ],
+     [
+      193.0,
+      55.0
+     ],
+     [
+      194.0,
+      101.0
+     ],
+     [
+      186.0,
+      194.0
+     ],
+     [
+      179.0,
+      204.0
+     ],
+     [
+      147.0,
+      225.0
+     ],
+     [
+      125.0,
+      226.0
+     ],
+     [
+      90.0,
+      196.0
+     ],
+     [
+      74.0,
+      162.0
+     ],
+     [
+      62.0,
+      121.0
+     ]
+    ],
+    "hull": [
+     [
+      61.0,
+      105.0
+     ],
+     [
+      75.0,
+      65.0
+     ],
+     [
+      79.0,
+      61.0
+     ],
+     [
+      116.0,
+      34.0
+     ],
+     [
+      129.0,
+      29.0
+     ],
+     [
+      136.0,
+      29.0
+     ],
+     [
+      180.0,
+      44.0
+     ],
+     [
+      193.0,
+      55.0
+     ],
+     [
+      194.0,
+      101.0
+     ],
+     [
+      186.0,
+      194.0
+     ],
+     [
+      179.0,
+      204.0
+     ],
+     [
+      147.0,
+      225.0
+     ],
+     [
+      125.0,
+      226.0
+     ],
+     [
+      90.0,
+      196.0
+     ],
+     [
+      74.0,
+      162.0
+     ],
+     [
+      62.0,
+      121.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      131.1,
+      125.3
+     ],
+     "radius": 62.8
+    },
+    "rect": [
+     61,
+     29,
+     134,
+     198
+    ]
+   },
+   "godot_scene": "Special_Attacks/sp_drone_swarm.tscn",
+   "godot_shape": "Special_Attacks/sp_drone_swarm_shape.tres",
+   "animations": {
+    "hover": {
+     "sheet": "Special_Attacks/sp_drone_swarm_hover_sheet.png",
+     "frames": [
+      "Special_Attacks/sp_drone_swarm_frames/hover_00.png",
+      "Special_Attacks/sp_drone_swarm_frames/hover_01.png",
+      "Special_Attacks/sp_drone_swarm_frames/hover_02.png",
+      "Special_Attacks/sp_drone_swarm_frames/hover_03.png",
+      "Special_Attacks/sp_drone_swarm_frames/hover_04.png",
+      "Special_Attacks/sp_drone_swarm_frames/hover_05.png",
+      "Special_Attacks/sp_drone_swarm_frames/hover_06.png",
+      "Special_Attacks/sp_drone_swarm_frames/hover_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 12,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Special_Attacks/sp_drone_swarm_frames.tres"
+  },
+  {
+   "id": "sp_repair_drone",
+   "name": "Repair Drone",
+   "category": "Special_Attacks",
+   "role": "ability",
+   "file": "Special_Attacks/sp_repair_drone.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    82,
+    49,
+    174,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      84.0,
+      81.0
+     ],
+     [
+      87.0,
+      77.0
+     ],
+     [
+      107.0,
+      59.0
+     ],
+     [
+      113.0,
+      57.0
+     ],
+     [
+      132.0,
+      55.0
+     ],
+     [
+      157.0,
+      63.0
+     ],
+     [
+      169.0,
+      74.0
+     ],
+     [
+      170.0,
+      80.0
+     ],
+     [
+      171.0,
+      111.0
+     ],
+     [
+      170.0,
+      225.0
+     ],
+     [
+      166.0,
+      233.0
+     ],
+     [
+      148.0,
+      241.0
+     ],
+     [
+      114.0,
+      241.0
+     ],
+     [
+      102.0,
+      239.0
+     ],
+     [
+      86.0,
+      228.0
+     ],
+     [
+      83.0,
+      219.0
+     ]
+    ],
+    "hull": [
+     [
+      84.0,
+      81.0
+     ],
+     [
+      87.0,
+      77.0
+     ],
+     [
+      107.0,
+      59.0
+     ],
+     [
+      113.0,
+      57.0
+     ],
+     [
+      132.0,
+      55.0
+     ],
+     [
+      157.0,
+      63.0
+     ],
+     [
+      169.0,
+      74.0
+     ],
+     [
+      170.0,
+      80.0
+     ],
+     [
+      171.0,
+      111.0
+     ],
+     [
+      170.0,
+      225.0
+     ],
+     [
+      166.0,
+      233.0
+     ],
+     [
+      148.0,
+      241.0
+     ],
+     [
+      114.0,
+      241.0
+     ],
+     [
+      102.0,
+      239.0
+     ],
+     [
+      86.0,
+      228.0
+     ],
+     [
+      83.0,
+      219.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      127.8,
+      146.6
+     ],
+     "radius": 59.9
+    },
+    "rect": [
+     83,
+     55,
+     89,
+     187
+    ]
+   },
+   "godot_scene": "Special_Attacks/sp_repair_drone.tscn",
+   "godot_shape": "Special_Attacks/sp_repair_drone_shape.tres",
+   "animations": {
+    "hover": {
+     "sheet": "Special_Attacks/sp_repair_drone_hover_sheet.png",
+     "frames": [
+      "Special_Attacks/sp_repair_drone_frames/hover_00.png",
+      "Special_Attacks/sp_repair_drone_frames/hover_01.png",
+      "Special_Attacks/sp_repair_drone_frames/hover_02.png",
+      "Special_Attacks/sp_repair_drone_frames/hover_03.png",
+      "Special_Attacks/sp_repair_drone_frames/hover_04.png",
+      "Special_Attacks/sp_repair_drone_frames/hover_05.png",
+      "Special_Attacks/sp_repair_drone_frames/hover_06.png",
+      "Special_Attacks/sp_repair_drone_frames/hover_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 12,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Special_Attacks/sp_repair_drone_frames.tres"
+  },
+  {
+   "id": "sp_supply_drop",
+   "name": "Supply Drop",
+   "category": "Special_Attacks",
+   "role": "ability",
+   "file": "Special_Attacks/sp_supply_drop.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    69,
+    46,
+    187,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      70.0,
+      95.0
+     ],
+     [
+      70.0,
+      84.0
+     ],
+     [
+      77.0,
+      67.0
+     ],
+     [
+      86.0,
+      58.0
+     ],
+     [
+      104.0,
+      50.0
+     ],
+     [
+      125.0,
+      47.0
+     ],
+     [
+      145.0,
+      49.0
+     ],
+     [
+      162.0,
+      55.0
+     ],
+     [
+      180.0,
+      76.0
+     ],
+     [
+      184.0,
+      93.0
+     ],
+     [
+      172.0,
+      197.0
+     ],
+     [
+      166.0,
+      223.0
+     ],
+     [
+      154.0,
+      236.0
+     ],
+     [
+      137.0,
+      241.0
+     ],
+     [
+      105.0,
+      237.0
+     ],
+     [
+      92.0,
+      226.0
+     ]
+    ],
+    "hull": [
+     [
+      70.0,
+      95.0
+     ],
+     [
+      70.0,
+      84.0
+     ],
+     [
+      77.0,
+      67.0
+     ],
+     [
+      86.0,
+      58.0
+     ],
+     [
+      104.0,
+      50.0
+     ],
+     [
+      125.0,
+      47.0
+     ],
+     [
+      145.0,
+      49.0
+     ],
+     [
+      162.0,
+      55.0
+     ],
+     [
+      180.0,
+      76.0
+     ],
+     [
+      184.0,
+      93.0
+     ],
+     [
+      172.0,
+      197.0
+     ],
+     [
+      166.0,
+      223.0
+     ],
+     [
+      154.0,
+      236.0
+     ],
+     [
+      137.0,
+      241.0
+     ],
+     [
+      105.0,
+      237.0
+     ],
+     [
+      92.0,
+      226.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      128.2,
+      136.0
+     ],
+     "radius": 65.3
+    },
+    "rect": [
+     70,
+     47,
+     115,
+     195
+    ]
+   },
+   "godot_scene": "Special_Attacks/sp_supply_drop.tscn",
+   "godot_shape": "Special_Attacks/sp_supply_drop_shape.tres",
+   "animations": {
+    "play": {
+     "sheet": "Special_Attacks/sp_supply_drop_play_sheet.png",
+     "frames": [
+      "Special_Attacks/sp_supply_drop_frames/play_00.png",
+      "Special_Attacks/sp_supply_drop_frames/play_01.png",
+      "Special_Attacks/sp_supply_drop_frames/play_02.png",
+      "Special_Attacks/sp_supply_drop_frames/play_03.png",
+      "Special_Attacks/sp_supply_drop_frames/play_04.png",
+      "Special_Attacks/sp_supply_drop_frames/play_05.png",
+      "Special_Attacks/sp_supply_drop_frames/play_06.png",
+      "Special_Attacks/sp_supply_drop_frames/play_07.png",
+      "Special_Attacks/sp_supply_drop_frames/play_08.png",
+      "Special_Attacks/sp_supply_drop_frames/play_09.png",
+      "Special_Attacks/sp_supply_drop_frames/play_10.png",
+      "Special_Attacks/sp_supply_drop_frames/play_11.png"
+     ],
+     "frame_count": 12,
+     "fps": 14,
+     "loop": false
+    }
+   },
+   "godot_spriteframes": "Special_Attacks/sp_supply_drop_frames.tres"
+  },
+  {
+   "id": "fx_explosion",
+   "name": "Explosion",
+   "category": "Combat_Effects",
+   "role": "effect",
+   "file": "Combat_Effects/fx_explosion.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    69,
+    56,
+    187,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      76.0,
+      226.0
+     ],
+     [
+      72.0,
+      146.0
+     ],
+     [
+      74.0,
+      119.0
+     ],
+     [
+      82.0,
+      88.0
+     ],
+     [
+      91.0,
+      74.0
+     ],
+     [
+      112.0,
+      63.0
+     ],
+     [
+      138.0,
+      58.0
+     ],
+     [
+      179.0,
+      76.0
+     ],
+     [
+      180.0,
+      77.0
+     ],
+     [
+      182.0,
+      120.0
+     ],
+     [
+      181.0,
+      151.0
+     ],
+     [
+      158.0,
+      230.0
+     ],
+     [
+      157.0,
+      231.0
+     ],
+     [
+      113.0,
+      243.0
+     ],
+     [
+      100.0,
+      244.0
+     ],
+     [
+      83.0,
+      236.0
+     ]
+    ],
+    "hull": [
+     [
+      76.0,
+      226.0
+     ],
+     [
+      72.0,
+      146.0
+     ],
+     [
+      74.0,
+      119.0
+     ],
+     [
+      82.0,
+      88.0
+     ],
+     [
+      91.0,
+      74.0
+     ],
+     [
+      112.0,
+      63.0
+     ],
+     [
+      138.0,
+      58.0
+     ],
+     [
+      179.0,
+      76.0
+     ],
+     [
+      180.0,
+      77.0
+     ],
+     [
+      182.0,
+      120.0
+     ],
+     [
+      181.0,
+      151.0
+     ],
+     [
+      158.0,
+      230.0
+     ],
+     [
+      157.0,
+      231.0
+     ],
+     [
+      113.0,
+      243.0
+     ],
+     [
+      100.0,
+      244.0
+     ],
+     [
+      83.0,
+      236.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      122.9,
+      148.2
+     ],
+     "radius": 61.0
+    },
+    "rect": [
+     72,
+     58,
+     111,
+     187
+    ]
+   },
+   "godot_scene": "Combat_Effects/fx_explosion.tscn",
+   "godot_shape": "Combat_Effects/fx_explosion_shape.tres",
+   "animations": {
+    "explode": {
+     "sheet": "Combat_Effects/fx_explosion_explode_sheet.png",
+     "frames": [
+      "Combat_Effects/fx_explosion_frames/explode_00.png",
+      "Combat_Effects/fx_explosion_frames/explode_01.png",
+      "Combat_Effects/fx_explosion_frames/explode_02.png",
+      "Combat_Effects/fx_explosion_frames/explode_03.png",
+      "Combat_Effects/fx_explosion_frames/explode_04.png",
+      "Combat_Effects/fx_explosion_frames/explode_05.png",
+      "Combat_Effects/fx_explosion_frames/explode_06.png",
+      "Combat_Effects/fx_explosion_frames/explode_07.png",
+      "Combat_Effects/fx_explosion_frames/explode_08.png",
+      "Combat_Effects/fx_explosion_frames/explode_09.png",
+      "Combat_Effects/fx_explosion_frames/explode_10.png",
+      "Combat_Effects/fx_explosion_frames/explode_11.png"
+     ],
+     "frame_count": 12,
+     "fps": 20,
+     "loop": false
+    }
+   },
+   "godot_spriteframes": "Combat_Effects/fx_explosion_frames.tres"
+  },
+  {
+   "id": "fx_fire",
+   "name": "Fire",
+   "category": "Combat_Effects",
+   "role": "effect",
+   "file": "Combat_Effects/fx_fire.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    89,
+    133,
+    166,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      92.0,
+      161.0
+     ],
+     [
+      94.0,
+      145.0
+     ],
+     [
+      102.0,
+      140.0
+     ],
+     [
+      115.0,
+      137.0
+     ],
+     [
+      133.0,
+      136.0
+     ],
+     [
+      142.0,
+      145.0
+     ],
+     [
+      149.0,
+      159.0
+     ],
+     [
+      159.0,
+      191.0
+     ],
+     [
+      161.0,
+      221.0
+     ],
+     [
+      161.0,
+      230.0
+     ],
+     [
+      153.0,
+      239.0
+     ],
+     [
+      143.0,
+      242.0
+     ],
+     [
+      122.0,
+      242.0
+     ],
+     [
+      109.0,
+      238.0
+     ],
+     [
+      101.0,
+      233.0
+     ],
+     [
+      99.0,
+      230.0
+     ]
+    ],
+    "hull": [
+     [
+      92.0,
+      161.0
+     ],
+     [
+      94.0,
+      145.0
+     ],
+     [
+      102.0,
+      140.0
+     ],
+     [
+      115.0,
+      137.0
+     ],
+     [
+      133.0,
+      136.0
+     ],
+     [
+      142.0,
+      145.0
+     ],
+     [
+      149.0,
+      159.0
+     ],
+     [
+      159.0,
+      191.0
+     ],
+     [
+      161.0,
+      221.0
+     ],
+     [
+      161.0,
+      230.0
+     ],
+     [
+      153.0,
+      239.0
+     ],
+     [
+      143.0,
+      242.0
+     ],
+     [
+      122.0,
+      242.0
+     ],
+     [
+      109.0,
+      238.0
+     ],
+     [
+      101.0,
+      233.0
+     ],
+     [
+      99.0,
+      230.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      127.9,
+      192.5
+     ],
+     "radius": 36.4
+    },
+    "rect": [
+     92,
+     136,
+     70,
+     107
+    ]
+   },
+   "godot_scene": "Combat_Effects/fx_fire.tscn",
+   "godot_shape": "Combat_Effects/fx_fire_shape.tres",
+   "animations": {
+    "burn": {
+     "sheet": "Combat_Effects/fx_fire_burn_sheet.png",
+     "frames": [
+      "Combat_Effects/fx_fire_frames/burn_00.png",
+      "Combat_Effects/fx_fire_frames/burn_01.png",
+      "Combat_Effects/fx_fire_frames/burn_02.png",
+      "Combat_Effects/fx_fire_frames/burn_03.png",
+      "Combat_Effects/fx_fire_frames/burn_04.png",
+      "Combat_Effects/fx_fire_frames/burn_05.png",
+      "Combat_Effects/fx_fire_frames/burn_06.png",
+      "Combat_Effects/fx_fire_frames/burn_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 14,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Combat_Effects/fx_fire_frames.tres"
+  },
+  {
+   "id": "fx_smoke",
+   "name": "Smoke",
+   "category": "Combat_Effects",
+   "role": "effect",
+   "file": "Combat_Effects/fx_smoke.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    85,
+    39,
+    171,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      87.0,
+      110.0
+     ],
+     [
+      91.0,
+      61.0
+     ],
+     [
+      103.0,
+      47.0
+     ],
+     [
+      113.0,
+      42.0
+     ],
+     [
+      136.0,
+      46.0
+     ],
+     [
+      147.0,
+      57.0
+     ],
+     [
+      150.0,
+      65.0
+     ],
+     [
+      161.0,
+      139.0
+     ],
+     [
+      163.0,
+      168.0
+     ],
+     [
+      159.0,
+      224.0
+     ],
+     [
+      147.0,
+      238.0
+     ],
+     [
+      131.0,
+      238.0
+     ],
+     [
+      111.0,
+      227.0
+     ],
+     [
+      106.0,
+      220.0
+     ],
+     [
+      96.0,
+      191.0
+     ],
+     [
+      87.0,
+      136.0
+     ]
+    ],
+    "hull": [
+     [
+      87.0,
+      110.0
+     ],
+     [
+      91.0,
+      61.0
+     ],
+     [
+      103.0,
+      47.0
+     ],
+     [
+      113.0,
+      42.0
+     ],
+     [
+      136.0,
+      46.0
+     ],
+     [
+      147.0,
+      57.0
+     ],
+     [
+      150.0,
+      65.0
+     ],
+     [
+      161.0,
+      139.0
+     ],
+     [
+      163.0,
+      168.0
+     ],
+     [
+      159.0,
+      224.0
+     ],
+     [
+      147.0,
+      238.0
+     ],
+     [
+      131.0,
+      238.0
+     ],
+     [
+      111.0,
+      227.0
+     ],
+     [
+      106.0,
+      220.0
+     ],
+     [
+      96.0,
+      191.0
+     ],
+     [
+      87.0,
+      136.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      125.5,
+      138.4
+     ],
+     "radius": 63.2
+    },
+    "rect": [
+     87,
+     42,
+     77,
+     197
+    ]
+   },
+   "godot_scene": "Combat_Effects/fx_smoke.tscn",
+   "godot_shape": "Combat_Effects/fx_smoke_shape.tres",
+   "animations": {
+    "rise": {
+     "sheet": "Combat_Effects/fx_smoke_rise_sheet.png",
+     "frames": [
+      "Combat_Effects/fx_smoke_frames/rise_00.png",
+      "Combat_Effects/fx_smoke_frames/rise_01.png",
+      "Combat_Effects/fx_smoke_frames/rise_02.png",
+      "Combat_Effects/fx_smoke_frames/rise_03.png",
+      "Combat_Effects/fx_smoke_frames/rise_04.png",
+      "Combat_Effects/fx_smoke_frames/rise_05.png",
+      "Combat_Effects/fx_smoke_frames/rise_06.png",
+      "Combat_Effects/fx_smoke_frames/rise_07.png",
+      "Combat_Effects/fx_smoke_frames/rise_08.png",
+      "Combat_Effects/fx_smoke_frames/rise_09.png",
+      "Combat_Effects/fx_smoke_frames/rise_10.png",
+      "Combat_Effects/fx_smoke_frames/rise_11.png"
+     ],
+     "frame_count": 12,
+     "fps": 12,
+     "loop": false
+    }
+   },
+   "godot_spriteframes": "Combat_Effects/fx_smoke_frames.tres"
+  },
+  {
+   "id": "fx_energy_blast",
+   "name": "Energy Blast",
+   "category": "Combat_Effects",
+   "role": "effect",
+   "file": "Combat_Effects/fx_energy_blast.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    96,
+    35,
+    160,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      102.0,
+      111.0
+     ],
+     [
+      103.0,
+      97.0
+     ],
+     [
+      108.0,
+      70.0
+     ],
+     [
+      112.0,
+      56.0
+     ],
+     [
+      125.0,
+      40.0
+     ],
+     [
+      130.0,
+      38.0
+     ],
+     [
+      140.0,
+      46.0
+     ],
+     [
+      146.0,
+      55.0
+     ],
+     [
+      152.0,
+      77.0
+     ],
+     [
+      154.0,
+      93.0
+     ],
+     [
+      156.0,
+      217.0
+     ],
+     [
+      155.0,
+      232.0
+     ],
+     [
+      146.0,
+      239.0
+     ],
+     [
+      128.0,
+      243.0
+     ],
+     [
+      110.0,
+      240.0
+     ],
+     [
+      98.0,
+      231.0
+     ]
+    ],
+    "hull": [
+     [
+      102.0,
+      111.0
+     ],
+     [
+      103.0,
+      97.0
+     ],
+     [
+      108.0,
+      70.0
+     ],
+     [
+      112.0,
+      56.0
+     ],
+     [
+      125.0,
+      40.0
+     ],
+     [
+      130.0,
+      38.0
+     ],
+     [
+      140.0,
+      46.0
+     ],
+     [
+      146.0,
+      55.0
+     ],
+     [
+      152.0,
+      77.0
+     ],
+     [
+      154.0,
+      93.0
+     ],
+     [
+      156.0,
+      217.0
+     ],
+     [
+      155.0,
+      232.0
+     ],
+     [
+      146.0,
+      239.0
+     ],
+     [
+      128.0,
+      243.0
+     ],
+     [
+      110.0,
+      240.0
+     ],
+     [
+      98.0,
+      231.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      128.1,
+      148.6
+     ],
+     "radius": 68.6
+    },
+    "rect": [
+     98,
+     38,
+     59,
+     206
+    ]
+   },
+   "godot_scene": "Combat_Effects/fx_energy_blast.tscn",
+   "godot_shape": "Combat_Effects/fx_energy_blast_shape.tres",
+   "animations": {
+    "beam": {
+     "sheet": "Combat_Effects/fx_energy_blast_beam_sheet.png",
+     "frames": [
+      "Combat_Effects/fx_energy_blast_frames/beam_00.png",
+      "Combat_Effects/fx_energy_blast_frames/beam_01.png",
+      "Combat_Effects/fx_energy_blast_frames/beam_02.png",
+      "Combat_Effects/fx_energy_blast_frames/beam_03.png",
+      "Combat_Effects/fx_energy_blast_frames/beam_04.png",
+      "Combat_Effects/fx_energy_blast_frames/beam_05.png",
+      "Combat_Effects/fx_energy_blast_frames/beam_06.png",
+      "Combat_Effects/fx_energy_blast_frames/beam_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 16,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Combat_Effects/fx_energy_blast_frames.tres"
+  },
+  {
+   "id": "fx_missile_trail",
+   "name": "Missile Trail",
+   "category": "Combat_Effects",
+   "role": "effect",
+   "file": "Combat_Effects/fx_missile_trail.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    103,
+    10,
+    153,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      104.0,
+      219.0
+     ],
+     [
+      119.0,
+      48.0
+     ],
+     [
+      121.0,
+      40.0
+     ],
+     [
+      137.0,
+      14.0
+     ],
+     [
+      140.0,
+      13.0
+     ],
+     [
+      142.0,
+      22.0
+     ],
+     [
+      144.0,
+      43.0
+     ],
+     [
+      150.0,
+      223.0
+     ],
+     [
+      150.0,
+      228.0
+     ],
+     [
+      146.0,
+      235.0
+     ],
+     [
+      136.0,
+      242.0
+     ],
+     [
+      126.0,
+      243.0
+     ],
+     [
+      119.0,
+      242.0
+     ],
+     [
+      114.0,
+      240.0
+     ],
+     [
+      106.0,
+      231.0
+     ],
+     [
+      104.0,
+      225.0
+     ]
+    ],
+    "hull": [
+     [
+      104.0,
+      219.0
+     ],
+     [
+      119.0,
+      48.0
+     ],
+     [
+      121.0,
+      40.0
+     ],
+     [
+      137.0,
+      14.0
+     ],
+     [
+      140.0,
+      13.0
+     ],
+     [
+      142.0,
+      22.0
+     ],
+     [
+      144.0,
+      43.0
+     ],
+     [
+      150.0,
+      223.0
+     ],
+     [
+      150.0,
+      228.0
+     ],
+     [
+      146.0,
+      235.0
+     ],
+     [
+      136.0,
+      242.0
+     ],
+     [
+      126.0,
+      243.0
+     ],
+     [
+      119.0,
+      242.0
+     ],
+     [
+      114.0,
+      240.0
+     ],
+     [
+      106.0,
+      231.0
+     ],
+     [
+      104.0,
+      225.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      127.6,
+      147.0
+     ],
+     "radius": 84.0
+    },
+    "rect": [
+     104,
+     12,
+     47,
+     232
+    ]
+   },
+   "godot_scene": "Combat_Effects/fx_missile_trail.tscn",
+   "godot_shape": "Combat_Effects/fx_missile_trail_shape.tres",
+   "animations": {
+    "launch": {
+     "sheet": "Combat_Effects/fx_missile_trail_launch_sheet.png",
+     "frames": [
+      "Combat_Effects/fx_missile_trail_frames/launch_00.png",
+      "Combat_Effects/fx_missile_trail_frames/launch_01.png",
+      "Combat_Effects/fx_missile_trail_frames/launch_02.png",
+      "Combat_Effects/fx_missile_trail_frames/launch_03.png",
+      "Combat_Effects/fx_missile_trail_frames/launch_04.png",
+      "Combat_Effects/fx_missile_trail_frames/launch_05.png",
+      "Combat_Effects/fx_missile_trail_frames/launch_06.png",
+      "Combat_Effects/fx_missile_trail_frames/launch_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 14,
+     "loop": false
+    }
+   },
+   "godot_spriteframes": "Combat_Effects/fx_missile_trail_frames.tres"
+  },
+  {
+   "id": "ut_health_pack",
+   "name": "Health Pack",
+   "category": "Utility",
+   "role": "pickup",
+   "file": "Utility/ut_health_pack.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    69,
+    132,
+    187,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      184.0,
+      162.0
+     ],
+     [
+      184.0,
+      209.0
+     ],
+     [
+      178.0,
+      222.0
+     ],
+     [
+      138.0,
+      240.0
+     ],
+     [
+      118.0,
+      244.0
+     ],
+     [
+      101.0,
+      235.0
+     ],
+     [
+      81.0,
+      221.0
+     ],
+     [
+      71.0,
+      208.0
+     ],
+     [
+      70.0,
+      195.0
+     ],
+     [
+      70.0,
+      161.0
+     ],
+     [
+      77.0,
+      151.0
+     ],
+     [
+      92.0,
+      144.0
+     ],
+     [
+      128.0,
+      134.0
+     ],
+     [
+      135.0,
+      133.0
+     ],
+     [
+      164.0,
+      141.0
+     ],
+     [
+      182.0,
+      157.0
+     ]
+    ],
+    "hull": [
+     [
+      184.0,
+      162.0
+     ],
+     [
+      184.0,
+      209.0
+     ],
+     [
+      178.0,
+      222.0
+     ],
+     [
+      138.0,
+      240.0
+     ],
+     [
+      118.0,
+      244.0
+     ],
+     [
+      101.0,
+      235.0
+     ],
+     [
+      81.0,
+      221.0
+     ],
+     [
+      71.0,
+      208.0
+     ],
+     [
+      70.0,
+      195.0
+     ],
+     [
+      70.0,
+      161.0
+     ],
+     [
+      77.0,
+      151.0
+     ],
+     [
+      92.0,
+      144.0
+     ],
+     [
+      128.0,
+      134.0
+     ],
+     [
+      135.0,
+      133.0
+     ],
+     [
+      164.0,
+      141.0
+     ],
+     [
+      182.0,
+      157.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      127.8,
+      187.0
+     ],
+     "radius": 51.0
+    },
+    "rect": [
+     70,
+     133,
+     115,
+     112
+    ]
+   },
+   "godot_scene": "Utility/ut_health_pack.tscn",
+   "godot_shape": "Utility/ut_health_pack_shape.tres",
+   "animations": {
+    "idle": {
+     "sheet": "Utility/ut_health_pack_idle_sheet.png",
+     "frames": [
+      "Utility/ut_health_pack_frames/idle_00.png",
+      "Utility/ut_health_pack_frames/idle_01.png",
+      "Utility/ut_health_pack_frames/idle_02.png",
+      "Utility/ut_health_pack_frames/idle_03.png",
+      "Utility/ut_health_pack_frames/idle_04.png",
+      "Utility/ut_health_pack_frames/idle_05.png",
+      "Utility/ut_health_pack_frames/idle_06.png",
+      "Utility/ut_health_pack_frames/idle_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 10,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Utility/ut_health_pack_frames.tres"
+  },
+  {
+   "id": "ut_ammo_crate",
+   "name": "Ammo Crate",
+   "category": "Utility",
+   "role": "pickup",
+   "file": "Utility/ut_ammo_crate.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    70,
+    107,
+    185,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      168.0,
+      124.0
+     ],
+     [
+      182.0,
+      187.0
+     ],
+     [
+      180.0,
+      214.0
+     ],
+     [
+      169.0,
+      224.0
+     ],
+     [
+      131.0,
+      242.0
+     ],
+     [
+      119.0,
+      242.0
+     ],
+     [
+      89.0,
+      228.0
+     ],
+     [
+      75.0,
+      218.0
+     ],
+     [
+      71.0,
+      200.0
+     ],
+     [
+      71.0,
+      192.0
+     ],
+     [
+      76.0,
+      131.0
+     ],
+     [
+      79.0,
+      127.0
+     ],
+     [
+      109.0,
+      110.0
+     ],
+     [
+      126.0,
+      108.0
+     ],
+     [
+      146.0,
+      112.0
+     ],
+     [
+      165.0,
+      121.0
+     ]
+    ],
+    "hull": [
+     [
+      168.0,
+      124.0
+     ],
+     [
+      182.0,
+      187.0
+     ],
+     [
+      180.0,
+      214.0
+     ],
+     [
+      169.0,
+      224.0
+     ],
+     [
+      131.0,
+      242.0
+     ],
+     [
+      119.0,
+      242.0
+     ],
+     [
+      89.0,
+      228.0
+     ],
+     [
+      75.0,
+      218.0
+     ],
+     [
+      71.0,
+      200.0
+     ],
+     [
+      71.0,
+      192.0
+     ],
+     [
+      76.0,
+      131.0
+     ],
+     [
+      79.0,
+      127.0
+     ],
+     [
+      109.0,
+      110.0
+     ],
+     [
+      126.0,
+      108.0
+     ],
+     [
+      146.0,
+      112.0
+     ],
+     [
+      165.0,
+      121.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      125.5,
+      175.9
+     ],
+     "radius": 54.4
+    },
+    "rect": [
+     71,
+     108,
+     112,
+     135
+    ]
+   },
+   "godot_scene": "Utility/ut_ammo_crate.tscn",
+   "godot_shape": "Utility/ut_ammo_crate_shape.tres",
+   "animations": {
+    "idle": {
+     "sheet": "Utility/ut_ammo_crate_idle_sheet.png",
+     "frames": [
+      "Utility/ut_ammo_crate_frames/idle_00.png",
+      "Utility/ut_ammo_crate_frames/idle_01.png",
+      "Utility/ut_ammo_crate_frames/idle_02.png",
+      "Utility/ut_ammo_crate_frames/idle_03.png",
+      "Utility/ut_ammo_crate_frames/idle_04.png",
+      "Utility/ut_ammo_crate_frames/idle_05.png",
+      "Utility/ut_ammo_crate_frames/idle_06.png",
+      "Utility/ut_ammo_crate_frames/idle_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 10,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Utility/ut_ammo_crate_frames.tres"
+  },
+  {
+   "id": "ut_power_up",
+   "name": "Power Up",
+   "category": "Utility",
+   "role": "pickup",
+   "file": "Utility/ut_power_up.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    89,
+    120,
+    167,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      91.0,
+      135.0
+     ],
+     [
+      95.0,
+      131.0
+     ],
+     [
+      110.0,
+      124.0
+     ],
+     [
+      130.0,
+      121.0
+     ],
+     [
+      149.0,
+      126.0
+     ],
+     [
+      160.0,
+      133.0
+     ],
+     [
+      164.0,
+      137.0
+     ],
+     [
+      163.0,
+      229.0
+     ],
+     [
+      155.0,
+      238.0
+     ],
+     [
+      148.0,
+      242.0
+     ],
+     [
+      138.0,
+      244.0
+     ],
+     [
+      114.0,
+      244.0
+     ],
+     [
+      109.0,
+      243.0
+     ],
+     [
+      98.0,
+      237.0
+     ],
+     [
+      93.0,
+      232.0
+     ],
+     [
+      90.0,
+      218.0
+     ]
+    ],
+    "hull": [
+     [
+      91.0,
+      135.0
+     ],
+     [
+      95.0,
+      131.0
+     ],
+     [
+      110.0,
+      124.0
+     ],
+     [
+      130.0,
+      121.0
+     ],
+     [
+      149.0,
+      126.0
+     ],
+     [
+      160.0,
+      133.0
+     ],
+     [
+      164.0,
+      137.0
+     ],
+     [
+      163.0,
+      229.0
+     ],
+     [
+      155.0,
+      238.0
+     ],
+     [
+      148.0,
+      242.0
+     ],
+     [
+      138.0,
+      244.0
+     ],
+     [
+      114.0,
+      244.0
+     ],
+     [
+      109.0,
+      243.0
+     ],
+     [
+      98.0,
+      237.0
+     ],
+     [
+      93.0,
+      232.0
+     ],
+     [
+      90.0,
+      218.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      126.6,
+      183.4
+     ],
+     "radius": 50.0
+    },
+    "rect": [
+     90,
+     121,
+     75,
+     124
+    ]
+   },
+   "godot_scene": "Utility/ut_power_up.tscn",
+   "godot_shape": "Utility/ut_power_up_shape.tres",
+   "animations": {
+    "idle": {
+     "sheet": "Utility/ut_power_up_idle_sheet.png",
+     "frames": [
+      "Utility/ut_power_up_frames/idle_00.png",
+      "Utility/ut_power_up_frames/idle_01.png",
+      "Utility/ut_power_up_frames/idle_02.png",
+      "Utility/ut_power_up_frames/idle_03.png",
+      "Utility/ut_power_up_frames/idle_04.png",
+      "Utility/ut_power_up_frames/idle_05.png",
+      "Utility/ut_power_up_frames/idle_06.png",
+      "Utility/ut_power_up_frames/idle_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 10,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Utility/ut_power_up_frames.tres"
+  },
+  {
+   "id": "ut_radar",
+   "name": "Radar",
+   "category": "Utility",
+   "role": "structure",
+   "file": "Utility/ut_radar.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    74,
+    98,
+    181,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      161.0,
+      184.0
+     ],
+     [
+      163.0,
+      215.0
+     ],
+     [
+      163.0,
+      223.0
+     ],
+     [
+      157.0,
+      231.0
+     ],
+     [
+      138.0,
+      242.0
+     ],
+     [
+      131.0,
+      244.0
+     ],
+     [
+      116.0,
+      243.0
+     ],
+     [
+      96.0,
+      240.0
+     ],
+     [
+      90.0,
+      234.0
+     ],
+     [
+      88.0,
+      230.0
+     ],
+     [
+      75.0,
+      190.0
+     ],
+     [
+      78.0,
+      184.0
+     ]
+    ],
+    "hull": [
+     [
+      75.0,
+      187.0
+     ],
+     [
+      97.0,
+      113.0
+     ],
+     [
+      107.0,
+      101.0
+     ],
+     [
+      128.0,
+      99.0
+     ],
+     [
+      148.0,
+      109.0
+     ],
+     [
+      162.0,
+      123.0
+     ],
+     [
+      171.0,
+      136.0
+     ],
+     [
+      178.0,
+      157.0
+     ],
+     [
+      177.0,
+      168.0
+     ],
+     [
+      163.0,
+      223.0
+     ],
+     [
+      157.0,
+      231.0
+     ],
+     [
+      138.0,
+      242.0
+     ],
+     [
+      131.0,
+      244.0
+     ],
+     [
+      96.0,
+      240.0
+     ],
+     [
+      88.0,
+      230.0
+     ],
+     [
+      75.0,
+      190.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      126.8,
+      172.4
+     ],
+     "radius": 59.4
+    },
+    "rect": [
+     75,
+     99,
+     104,
+     146
+    ]
+   },
+   "godot_scene": "Utility/ut_radar.tscn",
+   "godot_shape": "Utility/ut_radar_shape.tres",
+   "animations": {
+    "idle": {
+     "sheet": "Utility/ut_radar_idle_sheet.png",
+     "frames": [
+      "Utility/ut_radar_frames/idle_00.png",
+      "Utility/ut_radar_frames/idle_01.png",
+      "Utility/ut_radar_frames/idle_02.png",
+      "Utility/ut_radar_frames/idle_03.png",
+      "Utility/ut_radar_frames/idle_04.png",
+      "Utility/ut_radar_frames/idle_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Utility/ut_radar_frames.tres"
+  },
+  {
+   "id": "ut_wall_repair",
+   "name": "Wall Repair",
+   "category": "Utility",
+   "role": "icon",
+   "file": "Utility/ut_wall_repair.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    70,
+    109,
+    186,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      73.0,
+      200.0
+     ],
+     [
+      128.0,
+      126.0
+     ],
+     [
+      146.0,
+      110.0
+     ],
+     [
+      159.0,
+      111.0
+     ],
+     [
+      179.0,
+      128.0
+     ],
+     [
+      184.0,
+      136.0
+     ],
+     [
+      184.0,
+      146.0
+     ],
+     [
+      181.0,
+      224.0
+     ],
+     [
+      173.0,
+      241.0
+     ],
+     [
+      167.0,
+      243.0
+     ],
+     [
+      146.0,
+      239.0
+     ],
+     [
+      108.0,
+      230.0
+     ],
+     [
+      86.0,
+      222.0
+     ],
+     [
+      81.0,
+      219.0
+     ],
+     [
+      76.0,
+      214.0
+     ],
+     [
+      73.0,
+      209.0
+     ]
+    ],
+    "hull": [
+     [
+      73.0,
+      200.0
+     ],
+     [
+      128.0,
+      126.0
+     ],
+     [
+      146.0,
+      110.0
+     ],
+     [
+      159.0,
+      111.0
+     ],
+     [
+      179.0,
+      128.0
+     ],
+     [
+      184.0,
+      136.0
+     ],
+     [
+      184.0,
+      146.0
+     ],
+     [
+      181.0,
+      224.0
+     ],
+     [
+      173.0,
+      241.0
+     ],
+     [
+      167.0,
+      243.0
+     ],
+     [
+      146.0,
+      239.0
+     ],
+     [
+      108.0,
+      230.0
+     ],
+     [
+      86.0,
+      222.0
+     ],
+     [
+      81.0,
+      219.0
+     ],
+     [
+      76.0,
+      214.0
+     ],
+     [
+      73.0,
+      209.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      132.2,
+      182.8
+     ],
+     "radius": 61.3
+    },
+    "rect": [
+     73,
+     110,
+     112,
+     134
+    ]
+   },
+   "godot_scene": "Utility/ut_wall_repair.tscn",
+   "godot_shape": "Utility/ut_wall_repair_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "ut_money_crate",
+   "name": "Money Crate",
+   "category": "Utility",
+   "role": "pickup",
+   "file": "Utility/ut_money_crate.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    60,
+    112,
+    195,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      62.0,
+      200.0
+     ],
+     [
+      72.0,
+      151.0
+     ],
+     [
+      87.0,
+      134.0
+     ],
+     [
+      102.0,
+      123.0
+     ],
+     [
+      129.0,
+      115.0
+     ],
+     [
+      144.0,
+      115.0
+     ],
+     [
+      163.0,
+      125.0
+     ],
+     [
+      184.0,
+      150.0
+     ],
+     [
+      192.0,
+      199.0
+     ],
+     [
+      191.0,
+      207.0
+     ],
+     [
+      175.0,
+      227.0
+     ],
+     [
+      137.0,
+      242.0
+     ],
+     [
+      128.0,
+      244.0
+     ],
+     [
+      121.0,
+      242.0
+     ],
+     [
+      84.0,
+      226.0
+     ],
+     [
+      67.0,
+      212.0
+     ]
+    ],
+    "hull": [
+     [
+      62.0,
+      200.0
+     ],
+     [
+      72.0,
+      151.0
+     ],
+     [
+      87.0,
+      134.0
+     ],
+     [
+      102.0,
+      123.0
+     ],
+     [
+      129.0,
+      115.0
+     ],
+     [
+      144.0,
+      115.0
+     ],
+     [
+      163.0,
+      125.0
+     ],
+     [
+      184.0,
+      150.0
+     ],
+     [
+      192.0,
+      199.0
+     ],
+     [
+      191.0,
+      207.0
+     ],
+     [
+      175.0,
+      227.0
+     ],
+     [
+      137.0,
+      242.0
+     ],
+     [
+      128.0,
+      244.0
+     ],
+     [
+      121.0,
+      242.0
+     ],
+     [
+      84.0,
+      226.0
+     ],
+     [
+      67.0,
+      212.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      128.2,
+      180.2
+     ],
+     "radius": 56.9
+    },
+    "rect": [
+     62,
+     114,
+     131,
+     131
+    ]
+   },
+   "godot_scene": "Utility/ut_money_crate.tscn",
+   "godot_shape": "Utility/ut_money_crate_shape.tres",
+   "animations": {
+    "idle": {
+     "sheet": "Utility/ut_money_crate_idle_sheet.png",
+     "frames": [
+      "Utility/ut_money_crate_frames/idle_00.png",
+      "Utility/ut_money_crate_frames/idle_01.png",
+      "Utility/ut_money_crate_frames/idle_02.png",
+      "Utility/ut_money_crate_frames/idle_03.png",
+      "Utility/ut_money_crate_frames/idle_04.png",
+      "Utility/ut_money_crate_frames/idle_05.png",
+      "Utility/ut_money_crate_frames/idle_06.png",
+      "Utility/ut_money_crate_frames/idle_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 10,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Utility/ut_money_crate_frames.tres"
+  },
+  {
+   "id": "ut_energy_core",
+   "name": "Energy Core",
+   "category": "Utility",
+   "role": "structure",
+   "file": "Utility/ut_energy_core.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    78,
+    109,
+    178,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      84.0,
+      188.0
+     ],
+     [
+      167.0,
+      188.0
+     ],
+     [
+      175.0,
+      211.0
+     ],
+     [
+      175.0,
+      227.0
+     ],
+     [
+      168.0,
+      235.0
+     ],
+     [
+      161.0,
+      239.0
+     ],
+     [
+      138.0,
+      244.0
+     ],
+     [
+      118.0,
+      244.0
+     ],
+     [
+      105.0,
+      242.0
+     ],
+     [
+      91.0,
+      238.0
+     ],
+     [
+      81.0,
+      226.0
+     ],
+     [
+      80.0,
+      210.0
+     ]
+    ],
+    "hull": [
+     [
+      176.0,
+      130.0
+     ],
+     [
+      175.0,
+      227.0
+     ],
+     [
+      168.0,
+      235.0
+     ],
+     [
+      161.0,
+      239.0
+     ],
+     [
+      138.0,
+      244.0
+     ],
+     [
+      118.0,
+      244.0
+     ],
+     [
+      91.0,
+      238.0
+     ],
+     [
+      81.0,
+      226.0
+     ],
+     [
+      80.0,
+      215.0
+     ],
+     [
+      80.0,
+      129.0
+     ],
+     [
+      82.0,
+      123.0
+     ],
+     [
+      92.0,
+      116.0
+     ],
+     [
+      107.0,
+      112.0
+     ],
+     [
+      126.0,
+      110.0
+     ],
+     [
+      158.0,
+      114.0
+     ],
+     [
+      170.0,
+      120.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      126.9,
+      176.9
+     ],
+     "radius": 57.1
+    },
+    "rect": [
+     80,
+     110,
+     97,
+     135
+    ]
+   },
+   "godot_scene": "Utility/ut_energy_core.tscn",
+   "godot_shape": "Utility/ut_energy_core_shape.tres",
+   "animations": {
+    "idle": {
+     "sheet": "Utility/ut_energy_core_idle_sheet.png",
+     "frames": [
+      "Utility/ut_energy_core_frames/idle_00.png",
+      "Utility/ut_energy_core_frames/idle_01.png",
+      "Utility/ut_energy_core_frames/idle_02.png",
+      "Utility/ut_energy_core_frames/idle_03.png",
+      "Utility/ut_energy_core_frames/idle_04.png",
+      "Utility/ut_energy_core_frames/idle_05.png"
+     ],
+     "frame_count": 6,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Utility/ut_energy_core_frames.tres"
+  },
+  {
+   "id": "ut_upgrade",
+   "name": "Upgrade",
+   "category": "Utility",
+   "role": "icon",
+   "file": "Utility/ut_upgrade.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    86,
+    121,
+    170,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      166.0,
+      158.0
+     ],
+     [
+      167.0,
+      224.0
+     ],
+     [
+      167.0,
+      233.0
+     ],
+     [
+      166.0,
+      240.0
+     ],
+     [
+      163.0,
+      243.0
+     ],
+     [
+      90.0,
+      242.0
+     ],
+     [
+      88.0,
+      239.0
+     ],
+     [
+      88.0,
+      221.0
+     ],
+     [
+      89.0,
+      159.0
+     ],
+     [
+      90.0,
+      156.0
+     ],
+     [
+      110.0,
+      136.0
+     ],
+     [
+      125.0,
+      123.0
+     ],
+     [
+      131.0,
+      124.0
+     ],
+     [
+      149.0,
+      138.0
+     ],
+     [
+      160.0,
+      149.0
+     ],
+     [
+      165.0,
+      155.0
+     ]
+    ],
+    "hull": [
+     [
+      166.0,
+      158.0
+     ],
+     [
+      167.0,
+      224.0
+     ],
+     [
+      167.0,
+      233.0
+     ],
+     [
+      166.0,
+      240.0
+     ],
+     [
+      163.0,
+      243.0
+     ],
+     [
+      90.0,
+      242.0
+     ],
+     [
+      88.0,
+      239.0
+     ],
+     [
+      88.0,
+      221.0
+     ],
+     [
+      89.0,
+      159.0
+     ],
+     [
+      90.0,
+      156.0
+     ],
+     [
+      110.0,
+      136.0
+     ],
+     [
+      125.0,
+      123.0
+     ],
+     [
+      131.0,
+      124.0
+     ],
+     [
+      149.0,
+      138.0
+     ],
+     [
+      160.0,
+      149.0
+     ],
+     [
+      165.0,
+      155.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      127.9,
+      186.1
+     ],
+     "radius": 54.0
+    },
+    "rect": [
+     88,
+     123,
+     80,
+     121
+    ]
+   },
+   "godot_scene": "Utility/ut_upgrade.tscn",
+   "godot_shape": "Utility/ut_upgrade_shape.tres",
+   "animations": {
+    "pulse": {
+     "sheet": "Utility/ut_upgrade_pulse_sheet.png",
+     "frames": [
+      "Utility/ut_upgrade_frames/pulse_00.png",
+      "Utility/ut_upgrade_frames/pulse_01.png",
+      "Utility/ut_upgrade_frames/pulse_02.png",
+      "Utility/ut_upgrade_frames/pulse_03.png",
+      "Utility/ut_upgrade_frames/pulse_04.png",
+      "Utility/ut_upgrade_frames/pulse_05.png",
+      "Utility/ut_upgrade_frames/pulse_06.png",
+      "Utility/ut_upgrade_frames/pulse_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 10,
+     "loop": true
+    }
+   },
+   "godot_spriteframes": "Utility/ut_upgrade_frames.tres"
+  },
+  {
+   "id": "tr_crater",
+   "name": "Crater",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_crater.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    67,
+    69,
+    189,
+    187
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      70.0,
+      153.0
+     ],
+     [
+      70.0,
+      109.0
+     ],
+     [
+      77.0,
+      97.0
+     ],
+     [
+      99.0,
+      75.0
+     ],
+     [
+      108.0,
+      70.0
+     ],
+     [
+      134.0,
+      71.0
+     ],
+     [
+      158.0,
+      82.0
+     ],
+     [
+      177.0,
+      98.0
+     ],
+     [
+      183.0,
+      110.0
+     ],
+     [
+      183.0,
+      148.0
+     ],
+     [
+      171.0,
+      172.0
+     ],
+     [
+      164.0,
+      179.0
+     ],
+     [
+      148.0,
+      183.0
+     ],
+     [
+      103.0,
+      183.0
+     ],
+     [
+      91.0,
+      179.0
+     ],
+     [
+      74.0,
+      165.0
+     ]
+    ],
+    "hull": [
+     [
+      70.0,
+      153.0
+     ],
+     [
+      70.0,
+      109.0
+     ],
+     [
+      77.0,
+      97.0
+     ],
+     [
+      99.0,
+      75.0
+     ],
+     [
+      108.0,
+      70.0
+     ],
+     [
+      134.0,
+      71.0
+     ],
+     [
+      158.0,
+      82.0
+     ],
+     [
+      177.0,
+      98.0
+     ],
+     [
+      183.0,
+      110.0
+     ],
+     [
+      183.0,
+      148.0
+     ],
+     [
+      171.0,
+      172.0
+     ],
+     [
+      164.0,
+      179.0
+     ],
+     [
+      148.0,
+      183.0
+     ],
+     [
+      103.0,
+      183.0
+     ],
+     [
+      91.0,
+      179.0
+     ],
+     [
+      74.0,
+      165.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      125.8,
+      129.6
+     ],
+     "radius": 50.2
+    },
+    "rect": [
+     70,
+     70,
+     114,
+     114
+    ]
+   },
+   "godot_scene": "Terrain/tr_crater.tscn",
+   "godot_shape": "Terrain/tr_crater_shape.tres",
+   "animations": {},
+   "zone": "slow"
+  },
+  {
+   "id": "tr_rubble",
+   "name": "Rubble",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_rubble.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    90,
+    129,
+    166,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      164.0,
+      203.0
+     ],
+     [
+      163.0,
+      235.0
+     ],
+     [
+      160.0,
+      239.0
+     ],
+     [
+      152.0,
+      244.0
+     ],
+     [
+      120.0,
+      244.0
+     ],
+     [
+      115.0,
+      243.0
+     ],
+     [
+      98.0,
+      237.0
+     ],
+     [
+      92.0,
+      233.0
+     ],
+     [
+      92.0,
+      218.0
+     ],
+     [
+      98.0,
+      198.0
+     ],
+     [
+      99.0,
+      197.0
+     ],
+     [
+      159.0,
+      197.0
+     ]
+    ],
+    "hull": [
+     [
+      164.0,
+      203.0
+     ],
+     [
+      163.0,
+      235.0
+     ],
+     [
+      160.0,
+      239.0
+     ],
+     [
+      152.0,
+      244.0
+     ],
+     [
+      120.0,
+      244.0
+     ],
+     [
+      98.0,
+      237.0
+     ],
+     [
+      92.0,
+      233.0
+     ],
+     [
+      92.0,
+      218.0
+     ],
+     [
+      99.0,
+      184.0
+     ],
+     [
+      112.0,
+      144.0
+     ],
+     [
+      128.0,
+      133.0
+     ],
+     [
+      135.0,
+      132.0
+     ],
+     [
+      149.0,
+      140.0
+     ],
+     [
+      153.0,
+      149.0
+     ],
+     [
+      159.0,
+      169.0
+     ],
+     [
+      161.0,
+      179.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      130.4,
+      194.0
+     ],
+     "radius": 49.7
+    },
+    "rect": [
+     92,
+     132,
+     73,
+     113
+    ]
+   },
+   "godot_scene": "Terrain/tr_rubble.tscn",
+   "godot_shape": "Terrain/tr_rubble_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "tr_trees",
+   "name": "Trees",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_trees.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    67,
+    98,
+    188,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      73.0,
+      231.0
+     ],
+     [
+      72.0,
+      183.0
+     ],
+     [
+      175.0,
+      183.0
+     ],
+     [
+      183.0,
+      194.0
+     ],
+     [
+      183.0,
+      198.0
+     ],
+     [
+      180.0,
+      220.0
+     ],
+     [
+      174.0,
+      229.0
+     ],
+     [
+      155.0,
+      240.0
+     ],
+     [
+      145.0,
+      241.0
+     ],
+     [
+      120.0,
+      242.0
+     ],
+     [
+      98.0,
+      241.0
+     ],
+     [
+      81.0,
+      237.0
+     ]
+    ],
+    "hull": [
+     [
+      73.0,
+      231.0
+     ],
+     [
+      69.0,
+      178.0
+     ],
+     [
+      78.0,
+      140.0
+     ],
+     [
+      85.0,
+      120.0
+     ],
+     [
+      94.0,
+      102.0
+     ],
+     [
+      97.0,
+      100.0
+     ],
+     [
+      153.0,
+      116.0
+     ],
+     [
+      164.0,
+      134.0
+     ],
+     [
+      173.0,
+      157.0
+     ],
+     [
+      183.0,
+      194.0
+     ],
+     [
+      180.0,
+      220.0
+     ],
+     [
+      174.0,
+      229.0
+     ],
+     [
+      155.0,
+      240.0
+     ],
+     [
+      120.0,
+      242.0
+     ],
+     [
+      98.0,
+      241.0
+     ],
+     [
+      81.0,
+      237.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      124.6,
+      181.7
+     ],
+     "radius": 69.2
+    },
+    "rect": [
+     69,
+     100,
+     115,
+     143
+    ]
+   },
+   "godot_scene": "Terrain/tr_trees.tscn",
+   "godot_shape": "Terrain/tr_trees_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "tr_rocks",
+   "name": "Rocks",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_rocks.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    96,
+    162,
+    160,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      98.0,
+      211.0
+     ],
+     [
+      99.0,
+      210.0
+     ],
+     [
+      151.0,
+      210.0
+     ],
+     [
+      149.0,
+      221.0
+     ],
+     [
+      147.0,
+      229.0
+     ],
+     [
+      140.0,
+      238.0
+     ],
+     [
+      131.0,
+      243.0
+     ],
+     [
+      127.0,
+      244.0
+     ],
+     [
+      124.0,
+      243.0
+     ],
+     [
+      113.0,
+      236.0
+     ],
+     [
+      111.0,
+      234.0
+     ],
+     [
+      103.0,
+      223.0
+     ]
+    ],
+    "hull": [
+     [
+      103.0,
+      223.0
+     ],
+     [
+      98.0,
+      211.0
+     ],
+     [
+      98.0,
+      208.0
+     ],
+     [
+      101.0,
+      191.0
+     ],
+     [
+      110.0,
+      172.0
+     ],
+     [
+      114.0,
+      168.0
+     ],
+     [
+      123.0,
+      164.0
+     ],
+     [
+      129.0,
+      163.0
+     ],
+     [
+      140.0,
+      169.0
+     ],
+     [
+      156.0,
+      195.0
+     ],
+     [
+      156.0,
+      201.0
+     ],
+     [
+      147.0,
+      229.0
+     ],
+     [
+      140.0,
+      238.0
+     ],
+     [
+      131.0,
+      243.0
+     ],
+     [
+      124.0,
+      243.0
+     ],
+     [
+      113.0,
+      236.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      126.5,
+      203.0
+     ],
+     "radius": 32.8
+    },
+    "rect": [
+     98,
+     163,
+     59,
+     82
+    ]
+   },
+   "godot_scene": "Terrain/tr_rocks.tscn",
+   "godot_shape": "Terrain/tr_rocks_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "tr_road",
+   "name": "Road",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_road.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    64,
+    67,
+    191,
+    188
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      163.0,
+      181.0
+     ],
+     [
+      71.0,
+      181.0
+     ],
+     [
+      69.0,
+      179.0
+     ],
+     [
+      69.0,
+      133.0
+     ],
+     [
+      115.0,
+      73.0
+     ],
+     [
+      119.0,
+      69.0
+     ],
+     [
+      121.0,
+      68.0
+     ],
+     [
+      124.0,
+      68.0
+     ],
+     [
+      148.0,
+      70.0
+     ],
+     [
+      182.0,
+      73.0
+     ],
+     [
+      184.0,
+      75.0
+     ],
+     [
+      184.0,
+      108.0
+     ],
+     [
+      180.0,
+      125.0
+     ],
+     [
+      172.0,
+      157.0
+     ],
+     [
+      166.0,
+      178.0
+     ]
+    ],
+    "hull": [
+     [
+      163.0,
+      181.0
+     ],
+     [
+      71.0,
+      181.0
+     ],
+     [
+      69.0,
+      179.0
+     ],
+     [
+      69.0,
+      133.0
+     ],
+     [
+      115.0,
+      73.0
+     ],
+     [
+      119.0,
+      69.0
+     ],
+     [
+      121.0,
+      68.0
+     ],
+     [
+      124.0,
+      68.0
+     ],
+     [
+      148.0,
+      70.0
+     ],
+     [
+      182.0,
+      73.0
+     ],
+     [
+      184.0,
+      75.0
+     ],
+     [
+      184.0,
+      108.0
+     ],
+     [
+      180.0,
+      125.0
+     ],
+     [
+      172.0,
+      157.0
+     ],
+     [
+      166.0,
+      178.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      131.7,
+      129.4
+     ],
+     "radius": 63.9
+    },
+    "rect": [
+     69,
+     68,
+     116,
+     114
+    ]
+   },
+   "godot_scene": "Terrain/tr_road.tscn",
+   "godot_shape": "Terrain/tr_road_shape.tres",
+   "animations": {},
+   "zone": "fast"
+  },
+  {
+   "id": "tr_water",
+   "name": "Water",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_water.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    74,
+    72,
+    182,
+    184
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      79.0,
+      139.0
+     ],
+     [
+      86.0,
+      105.0
+     ],
+     [
+      110.0,
+      81.0
+     ],
+     [
+      123.0,
+      73.0
+     ],
+     [
+      143.0,
+      73.0
+     ],
+     [
+      155.0,
+      76.0
+     ],
+     [
+      161.0,
+      81.0
+     ],
+     [
+      174.0,
+      102.0
+     ],
+     [
+      178.0,
+      112.0
+     ],
+     [
+      178.0,
+      144.0
+     ],
+     [
+      176.0,
+      156.0
+     ],
+     [
+      168.0,
+      167.0
+     ],
+     [
+      157.0,
+      175.0
+     ],
+     [
+      151.0,
+      177.0
+     ],
+     [
+      90.0,
+      177.0
+     ],
+     [
+      79.0,
+      172.0
+     ]
+    ],
+    "hull": [
+     [
+      79.0,
+      139.0
+     ],
+     [
+      86.0,
+      105.0
+     ],
+     [
+      110.0,
+      81.0
+     ],
+     [
+      123.0,
+      73.0
+     ],
+     [
+      143.0,
+      73.0
+     ],
+     [
+      155.0,
+      76.0
+     ],
+     [
+      161.0,
+      81.0
+     ],
+     [
+      174.0,
+      102.0
+     ],
+     [
+      178.0,
+      112.0
+     ],
+     [
+      178.0,
+      144.0
+     ],
+     [
+      176.0,
+      156.0
+     ],
+     [
+      168.0,
+      167.0
+     ],
+     [
+      157.0,
+      175.0
+     ],
+     [
+      151.0,
+      177.0
+     ],
+     [
+      90.0,
+      177.0
+     ],
+     [
+      79.0,
+      172.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      129.4,
+      129.4
+     ],
+     "radius": 52.8
+    },
+    "rect": [
+     79,
+     73,
+     100,
+     105
+    ]
+   },
+   "godot_scene": "Terrain/tr_water.tscn",
+   "godot_shape": "Terrain/tr_water_shape.tres",
+   "animations": {
+    "ripple": {
+     "sheet": "Terrain/tr_water_ripple_sheet.png",
+     "frames": [
+      "Terrain/tr_water_frames/ripple_00.png",
+      "Terrain/tr_water_frames/ripple_01.png",
+      "Terrain/tr_water_frames/ripple_02.png",
+      "Terrain/tr_water_frames/ripple_03.png",
+      "Terrain/tr_water_frames/ripple_04.png",
+      "Terrain/tr_water_frames/ripple_05.png",
+      "Terrain/tr_water_frames/ripple_06.png",
+      "Terrain/tr_water_frames/ripple_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "zone": "slow",
+   "godot_spriteframes": "Terrain/tr_water_frames.tres"
+  },
+  {
+   "id": "tr_bushes",
+   "name": "Bushes",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_bushes.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    65,
+    94,
+    190,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      77.0,
+      215.0
+     ],
+     [
+      69.0,
+      146.0
+     ],
+     [
+      75.0,
+      122.0
+     ],
+     [
+      87.0,
+      105.0
+     ],
+     [
+      110.0,
+      97.0
+     ],
+     [
+      132.0,
+      100.0
+     ],
+     [
+      150.0,
+      109.0
+     ],
+     [
+      167.0,
+      125.0
+     ],
+     [
+      173.0,
+      138.0
+     ],
+     [
+      187.0,
+      208.0
+     ],
+     [
+      182.0,
+      224.0
+     ],
+     [
+      162.0,
+      234.0
+     ],
+     [
+      143.0,
+      239.0
+     ],
+     [
+      121.0,
+      240.0
+     ],
+     [
+      102.0,
+      234.0
+     ],
+     [
+      87.0,
+      226.0
+     ]
+    ],
+    "hull": [
+     [
+      77.0,
+      215.0
+     ],
+     [
+      69.0,
+      146.0
+     ],
+     [
+      75.0,
+      122.0
+     ],
+     [
+      87.0,
+      105.0
+     ],
+     [
+      110.0,
+      97.0
+     ],
+     [
+      132.0,
+      100.0
+     ],
+     [
+      150.0,
+      109.0
+     ],
+     [
+      167.0,
+      125.0
+     ],
+     [
+      173.0,
+      138.0
+     ],
+     [
+      187.0,
+      208.0
+     ],
+     [
+      182.0,
+      224.0
+     ],
+     [
+      162.0,
+      234.0
+     ],
+     [
+      143.0,
+      239.0
+     ],
+     [
+      121.0,
+      240.0
+     ],
+     [
+      102.0,
+      234.0
+     ],
+     [
+      87.0,
+      226.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      124.9,
+      169.0
+     ],
+     "radius": 63.4
+    },
+    "rect": [
+     69,
+     97,
+     119,
+     144
+    ]
+   },
+   "godot_scene": "Terrain/tr_bushes.tscn",
+   "godot_shape": "Terrain/tr_bushes_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "tr_grass",
+   "name": "Grass Tuft",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_grass.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    81,
+    126,
+    175,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      101.0,
+      231.0
+     ],
+     [
+      85.0,
+      169.0
+     ],
+     [
+      93.0,
+      149.0
+     ],
+     [
+      102.0,
+      136.0
+     ],
+     [
+      103.0,
+      135.0
+     ],
+     [
+      122.0,
+      129.0
+     ],
+     [
+      156.0,
+      137.0
+     ],
+     [
+      157.0,
+      138.0
+     ],
+     [
+      164.0,
+      172.0
+     ],
+     [
+      170.0,
+      224.0
+     ],
+     [
+      167.0,
+      231.0
+     ],
+     [
+      164.0,
+      234.0
+     ],
+     [
+      152.0,
+      239.0
+     ],
+     [
+      140.0,
+      243.0
+     ],
+     [
+      114.0,
+      240.0
+     ],
+     [
+      104.0,
+      234.0
+     ]
+    ],
+    "hull": [
+     [
+      101.0,
+      231.0
+     ],
+     [
+      85.0,
+      169.0
+     ],
+     [
+      93.0,
+      149.0
+     ],
+     [
+      102.0,
+      136.0
+     ],
+     [
+      103.0,
+      135.0
+     ],
+     [
+      122.0,
+      129.0
+     ],
+     [
+      156.0,
+      137.0
+     ],
+     [
+      157.0,
+      138.0
+     ],
+     [
+      164.0,
+      172.0
+     ],
+     [
+      170.0,
+      224.0
+     ],
+     [
+      167.0,
+      231.0
+     ],
+     [
+      164.0,
+      234.0
+     ],
+     [
+      152.0,
+      239.0
+     ],
+     [
+      140.0,
+      243.0
+     ],
+     [
+      114.0,
+      240.0
+     ],
+     [
+      104.0,
+      234.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      128.3,
+      188.8
+     ],
+     "radius": 48.1
+    },
+    "rect": [
+     85,
+     129,
+     86,
+     115
+    ]
+   },
+   "godot_scene": "Terrain/tr_grass.tscn",
+   "godot_shape": "Terrain/tr_grass_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "tr_dirt_patch",
+   "name": "Dirt Patch",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_dirt_patch.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    76,
+    71,
+    180,
+    185
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      119.0,
+      180.0
+     ],
+     [
+      88.0,
+      151.0
+     ],
+     [
+      82.0,
+      141.0
+     ],
+     [
+      80.0,
+      133.0
+     ],
+     [
+      84.0,
+      109.0
+     ],
+     [
+      92.0,
+      85.0
+     ],
+     [
+      106.0,
+      76.0
+     ],
+     [
+      136.0,
+      75.0
+     ],
+     [
+      152.0,
+      76.0
+     ],
+     [
+      160.0,
+      80.0
+     ],
+     [
+      175.0,
+      100.0
+     ],
+     [
+      178.0,
+      111.0
+     ],
+     [
+      171.0,
+      148.0
+     ],
+     [
+      145.0,
+      170.0
+     ],
+     [
+      133.0,
+      178.0
+     ],
+     [
+      125.0,
+      181.0
+     ]
+    ],
+    "hull": [
+     [
+      119.0,
+      180.0
+     ],
+     [
+      88.0,
+      151.0
+     ],
+     [
+      82.0,
+      141.0
+     ],
+     [
+      80.0,
+      133.0
+     ],
+     [
+      84.0,
+      109.0
+     ],
+     [
+      92.0,
+      85.0
+     ],
+     [
+      106.0,
+      76.0
+     ],
+     [
+      136.0,
+      75.0
+     ],
+     [
+      152.0,
+      76.0
+     ],
+     [
+      160.0,
+      80.0
+     ],
+     [
+      175.0,
+      100.0
+     ],
+     [
+      178.0,
+      111.0
+     ],
+     [
+      171.0,
+      148.0
+     ],
+     [
+      145.0,
+      170.0
+     ],
+     [
+      133.0,
+      178.0
+     ],
+     [
+      125.0,
+      181.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      127.7,
+      123.1
+     ],
+     "radius": 46.6
+    },
+    "rect": [
+     80,
+     75,
+     99,
+     107
+    ]
+   },
+   "godot_scene": "Terrain/tr_dirt_patch.tscn",
+   "godot_shape": "Terrain/tr_dirt_patch_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "tr_mountain",
+   "name": "Rocky Outcrop",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_mountain.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    53,
+    113,
+    202,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      61.0,
+      190.0
+     ],
+     [
+      194.0,
+      190.0
+     ],
+     [
+      191.0,
+      196.0
+     ],
+     [
+      168.0,
+      235.0
+     ],
+     [
+      158.0,
+      241.0
+     ],
+     [
+      126.0,
+      244.0
+     ],
+     [
+      120.0,
+      244.0
+     ],
+     [
+      83.0,
+      239.0
+     ],
+     [
+      75.0,
+      237.0
+     ],
+     [
+      63.0,
+      228.0
+     ],
+     [
+      57.0,
+      211.0
+     ],
+     [
+      56.0,
+      199.0
+     ]
+    ],
+    "hull": [
+     [
+      66.0,
+      178.0
+     ],
+     [
+      90.0,
+      141.0
+     ],
+     [
+      96.0,
+      135.0
+     ],
+     [
+      123.0,
+      115.0
+     ],
+     [
+      130.0,
+      116.0
+     ],
+     [
+      142.0,
+      124.0
+     ],
+     [
+      190.0,
+      166.0
+     ],
+     [
+      200.0,
+      178.0
+     ],
+     [
+      199.0,
+      184.0
+     ],
+     [
+      168.0,
+      235.0
+     ],
+     [
+      158.0,
+      241.0
+     ],
+     [
+      120.0,
+      244.0
+     ],
+     [
+      75.0,
+      237.0
+     ],
+     [
+      63.0,
+      228.0
+     ],
+     [
+      57.0,
+      211.0
+     ],
+     [
+      57.0,
+      195.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      124.0,
+      186.6
+     ],
+     "radius": 61.2
+    },
+    "rect": [
+     56,
+     115,
+     145,
+     130
+    ]
+   },
+   "godot_scene": "Terrain/tr_mountain.tscn",
+   "godot_shape": "Terrain/tr_mountain_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "tr_metal_pad",
+   "name": "Metal Pad",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_metal_pad.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    51,
+    68,
+    204,
+    188
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      197.0,
+      95.0
+     ],
+     [
+      197.0,
+      121.0
+     ],
+     [
+      158.0,
+      176.0
+     ],
+     [
+      153.0,
+      182.0
+     ],
+     [
+      149.0,
+      186.0
+     ],
+     [
+      140.0,
+      183.0
+     ],
+     [
+      59.0,
+      152.0
+     ],
+     [
+      55.0,
+      150.0
+     ],
+     [
+      53.0,
+      148.0
+     ],
+     [
+      53.0,
+      134.0
+     ],
+     [
+      73.0,
+      111.0
+     ],
+     [
+      110.0,
+      74.0
+     ],
+     [
+      115.0,
+      70.0
+     ],
+     [
+      125.0,
+      70.0
+     ],
+     [
+      194.0,
+      92.0
+     ]
+    ],
+    "hull": [
+     [
+      197.0,
+      95.0
+     ],
+     [
+      197.0,
+      121.0
+     ],
+     [
+      158.0,
+      176.0
+     ],
+     [
+      153.0,
+      182.0
+     ],
+     [
+      149.0,
+      186.0
+     ],
+     [
+      140.0,
+      183.0
+     ],
+     [
+      59.0,
+      152.0
+     ],
+     [
+      55.0,
+      150.0
+     ],
+     [
+      53.0,
+      148.0
+     ],
+     [
+      53.0,
+      134.0
+     ],
+     [
+      73.0,
+      111.0
+     ],
+     [
+      110.0,
+      74.0
+     ],
+     [
+      115.0,
+      70.0
+     ],
+     [
+      125.0,
+      70.0
+     ],
+     [
+      194.0,
+      92.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      129.5,
+      125.4
+     ],
+     "radius": 63.8
+    },
+    "rect": [
+     53,
+     70,
+     145,
+     117
+    ]
+   },
+   "godot_scene": "Terrain/tr_metal_pad.tscn",
+   "godot_shape": "Terrain/tr_metal_pad_shape.tres",
+   "animations": {},
+   "zone": "build_pad"
+  },
+  {
+   "id": "tr_helipad",
+   "name": "Helipad",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_helipad.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    54,
+    70,
+    202,
+    185
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      195.0,
+      97.0
+     ],
+     [
+      195.0,
+      168.0
+     ],
+     [
+      193.0,
+      170.0
+     ],
+     [
+      155.0,
+      182.0
+     ],
+     [
+      151.0,
+      183.0
+     ],
+     [
+      70.0,
+      158.0
+     ],
+     [
+      63.0,
+      155.0
+     ],
+     [
+      60.0,
+      152.0
+     ],
+     [
+      60.0,
+      131.0
+     ],
+     [
+      79.0,
+      107.0
+     ],
+     [
+      108.0,
+      76.0
+     ],
+     [
+      113.0,
+      71.0
+     ],
+     [
+      116.0,
+      71.0
+     ],
+     [
+      126.0,
+      74.0
+     ],
+     [
+      191.0,
+      94.0
+     ],
+     [
+      193.0,
+      95.0
+     ]
+    ],
+    "hull": [
+     [
+      195.0,
+      97.0
+     ],
+     [
+      195.0,
+      168.0
+     ],
+     [
+      193.0,
+      170.0
+     ],
+     [
+      155.0,
+      182.0
+     ],
+     [
+      151.0,
+      183.0
+     ],
+     [
+      70.0,
+      158.0
+     ],
+     [
+      63.0,
+      155.0
+     ],
+     [
+      60.0,
+      152.0
+     ],
+     [
+      60.0,
+      131.0
+     ],
+     [
+      79.0,
+      107.0
+     ],
+     [
+      108.0,
+      76.0
+     ],
+     [
+      113.0,
+      71.0
+     ],
+     [
+      116.0,
+      71.0
+     ],
+     [
+      126.0,
+      74.0
+     ],
+     [
+      191.0,
+      94.0
+     ],
+     [
+      193.0,
+      95.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      130.7,
+      127.2
+     ],
+     "radius": 60.9
+    },
+    "rect": [
+     60,
+     71,
+     136,
+     113
+    ]
+   },
+   "godot_scene": "Terrain/tr_helipad.tscn",
+   "godot_shape": "Terrain/tr_helipad_shape.tres",
+   "animations": {},
+   "zone": "landing"
+  },
+  {
+   "id": "tr_dirt_tile",
+   "name": "Dirt Tile",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_dirt_tile.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    56,
+    64,
+    200,
+    191
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      193.0,
+      96.0
+     ],
+     [
+      193.0,
+      173.0
+     ],
+     [
+      191.0,
+      175.0
+     ],
+     [
+      122.0,
+      188.0
+     ],
+     [
+      113.0,
+      189.0
+     ],
+     [
+      106.0,
+      188.0
+     ],
+     [
+      68.0,
+      175.0
+     ],
+     [
+      62.0,
+      169.0
+     ],
+     [
+      62.0,
+      98.0
+     ],
+     [
+      74.0,
+      88.0
+     ],
+     [
+      91.0,
+      75.0
+     ],
+     [
+      101.0,
+      69.0
+     ],
+     [
+      106.0,
+      67.0
+     ],
+     [
+      114.0,
+      67.0
+     ],
+     [
+      149.0,
+      76.0
+     ],
+     [
+      184.0,
+      88.0
+     ]
+    ],
+    "hull": [
+     [
+      193.0,
+      96.0
+     ],
+     [
+      193.0,
+      173.0
+     ],
+     [
+      191.0,
+      175.0
+     ],
+     [
+      122.0,
+      188.0
+     ],
+     [
+      113.0,
+      189.0
+     ],
+     [
+      106.0,
+      188.0
+     ],
+     [
+      68.0,
+      175.0
+     ],
+     [
+      62.0,
+      169.0
+     ],
+     [
+      62.0,
+      98.0
+     ],
+     [
+      74.0,
+      88.0
+     ],
+     [
+      91.0,
+      75.0
+     ],
+     [
+      101.0,
+      69.0
+     ],
+     [
+      106.0,
+      67.0
+     ],
+     [
+      114.0,
+      67.0
+     ],
+     [
+      149.0,
+      76.0
+     ],
+     [
+      184.0,
+      88.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      123.3,
+      127.9
+     ],
+     "radius": 66.4
+    },
+    "rect": [
+     62,
+     67,
+     132,
+     123
+    ]
+   },
+   "godot_scene": "Terrain/tr_dirt_tile.tscn",
+   "godot_shape": "Terrain/tr_dirt_tile_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "tr_sand_tile",
+   "name": "Sand Tile",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_sand_tile.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    62,
+    66,
+    193,
+    190
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      68.0,
+      176.0
+     ],
+     [
+      68.0,
+      119.0
+     ],
+     [
+      74.0,
+      98.0
+     ],
+     [
+      92.0,
+      77.0
+     ],
+     [
+      108.0,
+      70.0
+     ],
+     [
+      119.0,
+      68.0
+     ],
+     [
+      167.0,
+      80.0
+     ],
+     [
+      183.0,
+      87.0
+     ],
+     [
+      187.0,
+      91.0
+     ],
+     [
+      187.0,
+      108.0
+     ],
+     [
+      178.0,
+      153.0
+     ],
+     [
+      162.0,
+      181.0
+     ],
+     [
+      152.0,
+      188.0
+     ],
+     [
+      124.0,
+      187.0
+     ],
+     [
+      93.0,
+      183.0
+     ],
+     [
+      71.0,
+      179.0
+     ]
+    ],
+    "hull": [
+     [
+      68.0,
+      176.0
+     ],
+     [
+      68.0,
+      119.0
+     ],
+     [
+      74.0,
+      98.0
+     ],
+     [
+      92.0,
+      77.0
+     ],
+     [
+      108.0,
+      70.0
+     ],
+     [
+      119.0,
+      68.0
+     ],
+     [
+      167.0,
+      80.0
+     ],
+     [
+      183.0,
+      87.0
+     ],
+     [
+      187.0,
+      91.0
+     ],
+     [
+      187.0,
+      108.0
+     ],
+     [
+      178.0,
+      153.0
+     ],
+     [
+      162.0,
+      181.0
+     ],
+     [
+      152.0,
+      188.0
+     ],
+     [
+      124.0,
+      187.0
+     ],
+     [
+      93.0,
+      183.0
+     ],
+     [
+      71.0,
+      179.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      125.0,
+      129.4
+     ],
+     "radius": 58.9
+    },
+    "rect": [
+     68,
+     68,
+     120,
+     121
+    ]
+   },
+   "godot_scene": "Terrain/tr_sand_tile.tscn",
+   "godot_shape": "Terrain/tr_sand_tile_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "tr_snow_tile",
+   "name": "Snow Tile",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_snow_tile.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    58,
+    64,
+    198,
+    192
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      64.0,
+      181.0
+     ],
+     [
+      64.0,
+      117.0
+     ],
+     [
+      65.0,
+      102.0
+     ],
+     [
+      71.0,
+      82.0
+     ],
+     [
+      83.0,
+      72.0
+     ],
+     [
+      95.0,
+      67.0
+     ],
+     [
+      118.0,
+      66.0
+     ],
+     [
+      169.0,
+      72.0
+     ],
+     [
+      181.0,
+      76.0
+     ],
+     [
+      193.0,
+      91.0
+     ],
+     [
+      193.0,
+      167.0
+     ],
+     [
+      188.0,
+      177.0
+     ],
+     [
+      177.0,
+      186.0
+     ],
+     [
+      142.0,
+      190.0
+     ],
+     [
+      79.0,
+      186.0
+     ],
+     [
+      68.0,
+      184.0
+     ]
+    ],
+    "hull": [
+     [
+      64.0,
+      181.0
+     ],
+     [
+      64.0,
+      117.0
+     ],
+     [
+      65.0,
+      102.0
+     ],
+     [
+      71.0,
+      82.0
+     ],
+     [
+      83.0,
+      72.0
+     ],
+     [
+      95.0,
+      67.0
+     ],
+     [
+      118.0,
+      66.0
+     ],
+     [
+      169.0,
+      72.0
+     ],
+     [
+      181.0,
+      76.0
+     ],
+     [
+      193.0,
+      91.0
+     ],
+     [
+      193.0,
+      167.0
+     ],
+     [
+      188.0,
+      177.0
+     ],
+     [
+      177.0,
+      186.0
+     ],
+     [
+      142.0,
+      190.0
+     ],
+     [
+      79.0,
+      186.0
+     ],
+     [
+      68.0,
+      184.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      128.3,
+      128.8
+     ],
+     "radius": 66.3
+    },
+    "rect": [
+     64,
+     66,
+     130,
+     125
+    ]
+   },
+   "godot_scene": "Terrain/tr_snow_tile.tscn",
+   "godot_shape": "Terrain/tr_snow_tile_shape.tres",
+   "animations": {},
+   "zone": "slow"
+  },
+  {
+   "id": "tr_pond",
+   "name": "Pond",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_pond.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    61,
+    67,
+    194,
+    189
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      62.0,
+      162.0
+     ],
+     [
+      68.0,
+      104.0
+     ],
+     [
+      80.0,
+      89.0
+     ],
+     [
+      92.0,
+      78.0
+     ],
+     [
+      109.0,
+      68.0
+     ],
+     [
+      159.0,
+      83.0
+     ],
+     [
+      178.0,
+      91.0
+     ],
+     [
+      184.0,
+      99.0
+     ],
+     [
+      189.0,
+      145.0
+     ],
+     [
+      188.0,
+      163.0
+     ],
+     [
+      181.0,
+      170.0
+     ],
+     [
+      166.0,
+      177.0
+     ],
+     [
+      133.0,
+      186.0
+     ],
+     [
+      121.0,
+      187.0
+     ],
+     [
+      72.0,
+      176.0
+     ],
+     [
+      62.0,
+      169.0
+     ]
+    ],
+    "hull": [
+     [
+      62.0,
+      162.0
+     ],
+     [
+      68.0,
+      104.0
+     ],
+     [
+      80.0,
+      89.0
+     ],
+     [
+      92.0,
+      78.0
+     ],
+     [
+      109.0,
+      68.0
+     ],
+     [
+      159.0,
+      83.0
+     ],
+     [
+      178.0,
+      91.0
+     ],
+     [
+      184.0,
+      99.0
+     ],
+     [
+      189.0,
+      145.0
+     ],
+     [
+      188.0,
+      163.0
+     ],
+     [
+      181.0,
+      170.0
+     ],
+     [
+      166.0,
+      177.0
+     ],
+     [
+      133.0,
+      186.0
+     ],
+     [
+      121.0,
+      187.0
+     ],
+     [
+      72.0,
+      176.0
+     ],
+     [
+      62.0,
+      169.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      125.8,
+      131.0
+     ],
+     "radius": 59.4
+    },
+    "rect": [
+     62,
+     68,
+     128,
+     120
+    ]
+   },
+   "godot_scene": "Terrain/tr_pond.tscn",
+   "godot_shape": "Terrain/tr_pond_shape.tres",
+   "animations": {
+    "ripple": {
+     "sheet": "Terrain/tr_pond_ripple_sheet.png",
+     "frames": [
+      "Terrain/tr_pond_frames/ripple_00.png",
+      "Terrain/tr_pond_frames/ripple_01.png",
+      "Terrain/tr_pond_frames/ripple_02.png",
+      "Terrain/tr_pond_frames/ripple_03.png",
+      "Terrain/tr_pond_frames/ripple_04.png",
+      "Terrain/tr_pond_frames/ripple_05.png",
+      "Terrain/tr_pond_frames/ripple_06.png",
+      "Terrain/tr_pond_frames/ripple_07.png"
+     ],
+     "frame_count": 8,
+     "fps": 8,
+     "loop": true
+    }
+   },
+   "zone": "slow",
+   "godot_spriteframes": "Terrain/tr_pond_frames.tres"
+  },
+  {
+   "id": "tr_sand_tile_2",
+   "name": "Sand Tile 2",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_sand_tile_2.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    67,
+    66,
+    188,
+    189
+   ],
+   "origin": [
+    128,
+    128
+   ],
+   "origin_kind": "center",
+   "collision": {
+    "polygon": [
+     [
+      181.0,
+      103.0
+     ],
+     [
+      181.0,
+      158.0
+     ],
+     [
+      175.0,
+      166.0
+     ],
+     [
+      152.0,
+      184.0
+     ],
+     [
+      118.0,
+      186.0
+     ],
+     [
+      98.0,
+      185.0
+     ],
+     [
+      84.0,
+      179.0
+     ],
+     [
+      78.0,
+      171.0
+     ],
+     [
+      72.0,
+      108.0
+     ],
+     [
+      72.0,
+      90.0
+     ],
+     [
+      81.0,
+      78.0
+     ],
+     [
+      88.0,
+      72.0
+     ],
+     [
+      107.0,
+      69.0
+     ],
+     [
+      142.0,
+      69.0
+     ],
+     [
+      156.0,
+      71.0
+     ],
+     [
+      172.0,
+      80.0
+     ]
+    ],
+    "hull": [
+     [
+      181.0,
+      103.0
+     ],
+     [
+      181.0,
+      158.0
+     ],
+     [
+      175.0,
+      166.0
+     ],
+     [
+      152.0,
+      184.0
+     ],
+     [
+      118.0,
+      186.0
+     ],
+     [
+      98.0,
+      185.0
+     ],
+     [
+      84.0,
+      179.0
+     ],
+     [
+      78.0,
+      171.0
+     ],
+     [
+      72.0,
+      108.0
+     ],
+     [
+      72.0,
+      90.0
+     ],
+     [
+      81.0,
+      78.0
+     ],
+     [
+      88.0,
+      72.0
+     ],
+     [
+      107.0,
+      69.0
+     ],
+     [
+      142.0,
+      69.0
+     ],
+     [
+      156.0,
+      71.0
+     ],
+     [
+      172.0,
+      80.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      126.7,
+      126.2
+     ],
+     "radius": 54.4
+    },
+    "rect": [
+     72,
+     69,
+     110,
+     118
+    ]
+   },
+   "godot_scene": "Terrain/tr_sand_tile_2.tscn",
+   "godot_shape": "Terrain/tr_sand_tile_2_shape.tres",
+   "animations": {}
+  },
+  {
+   "id": "tr_tree",
+   "name": "Tree",
+   "category": "Terrain",
+   "role": "terrain",
+   "file": "Terrain/tr_tree.png",
+   "size": [
+    256,
+    256
+   ],
+   "content_box": [
+    71,
+    105,
+    185,
+    246
+   ],
+   "origin": [
+    128,
+    246
+   ],
+   "origin_kind": "bottom_center",
+   "collision": {
+    "polygon": [
+     [
+      78.0,
+      187.0
+     ],
+     [
+      178.0,
+      187.0
+     ],
+     [
+      152.0,
+      231.0
+     ],
+     [
+      143.0,
+      241.0
+     ],
+     [
+      141.0,
+      242.0
+     ],
+     [
+      130.0,
+      243.0
+     ],
+     [
+      122.0,
+      243.0
+     ],
+     [
+      117.0,
+      242.0
+     ],
+     [
+      109.0,
+      238.0
+     ],
+     [
+      107.0,
+      236.0
+     ],
+     [
+      103.0,
+      230.0
+     ],
+     [
+      78.0,
+      189.0
+     ]
+    ],
+    "hull": [
+     [
+      176.0,
+      150.0
+     ],
+     [
+      180.0,
+      181.0
+     ],
+     [
+      179.0,
+      186.0
+     ],
+     [
+      152.0,
+      231.0
+     ],
+     [
+      141.0,
+      242.0
+     ],
+     [
+      122.0,
+      243.0
+     ],
+     [
+      109.0,
+      238.0
+     ],
+     [
+      103.0,
+      230.0
+     ],
+     [
+      78.0,
+      189.0
+     ],
+     [
+      74.0,
+      169.0
+     ],
+     [
+      82.0,
+      139.0
+     ],
+     [
+      99.0,
+      120.0
+     ],
+     [
+      118.0,
+      110.0
+     ],
+     [
+      141.0,
+      108.0
+     ],
+     [
+      153.0,
+      114.0
+     ],
+     [
+      163.0,
+      125.0
+     ]
+    ],
+    "circle": {
+     "center": [
+      125.4,
+      169.6
+     ],
+     "radius": 59.2
+    },
+    "rect": [
+     74,
+     108,
+     107,
+     136
+    ]
+   },
+   "godot_scene": "Terrain/tr_tree.tscn",
+   "godot_shape": "Terrain/tr_tree_shape.tres",
+   "animations": {}
+  }
+ ]
+}

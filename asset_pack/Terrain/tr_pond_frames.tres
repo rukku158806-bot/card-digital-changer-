@@ -1,0 +1,76 @@
+[gd_resource type="SpriteFrames" load_steps=11 format=3]
+
+[ext_resource type="Texture2D" path="res://asset_pack/Terrain/tr_pond_ripple_sheet.png" id="1_ripple"]
+[ext_resource type="Texture2D" path="res://asset_pack/Terrain/tr_pond.png" id="0_still"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ripple_0"]
+atlas = ExtResource("1_ripple")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ripple_1"]
+atlas = ExtResource("1_ripple")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ripple_2"]
+atlas = ExtResource("1_ripple")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ripple_3"]
+atlas = ExtResource("1_ripple")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ripple_4"]
+atlas = ExtResource("1_ripple")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ripple_5"]
+atlas = ExtResource("1_ripple")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ripple_6"]
+atlas = ExtResource("1_ripple")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ripple_7"]
+atlas = ExtResource("1_ripple")
+region = Rect2(1792, 0, 256, 256)
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("0_still")
+}],
+"loop": true,
+"name": &"default",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ripple_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ripple_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ripple_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ripple_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ripple_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ripple_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ripple_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ripple_7")
+}],
+"loop": true,
+"name": &"ripple",
+"speed": 8.0
+}]

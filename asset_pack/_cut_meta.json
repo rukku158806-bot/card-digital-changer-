@@ -1,0 +1,1344 @@
+{
+ "tower_gun": {
+  "folder": "Defense_Towers",
+  "name": "Gun Tower",
+  "src_box": [
+   15,
+   10,
+   152,
+   226
+  ],
+  "content_box": [
+   62,
+   56,
+   194,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tower_missile": {
+  "folder": "Defense_Towers",
+  "name": "Missile Tower",
+  "src_box": [
+   150,
+   10,
+   284,
+   226
+  ],
+  "content_box": [
+   64,
+   41,
+   191,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tower_laser": {
+  "folder": "Defense_Towers",
+  "name": "Laser Tower",
+  "src_box": [
+   284,
+   10,
+   421,
+   226
+  ],
+  "content_box": [
+   61,
+   37,
+   195,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tower_tesla": {
+  "folder": "Defense_Towers",
+  "name": "Tesla Tower",
+  "src_box": [
+   420,
+   10,
+   546,
+   226
+  ],
+  "content_box": [
+   67,
+   34,
+   189,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tower_cannon": {
+  "folder": "Defense_Towers",
+  "name": "Cannon Tower",
+  "src_box": [
+   545,
+   10,
+   677,
+   226
+  ],
+  "content_box": [
+   63,
+   49,
+   192,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tower_mortar": {
+  "folder": "Defense_Towers",
+  "name": "Mortar Tower",
+  "src_box": [
+   681,
+   10,
+   816,
+   226
+  ],
+  "content_box": [
+   62,
+   56,
+   193,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tower_sniper": {
+  "folder": "Defense_Towers",
+  "name": "Sniper Tower",
+  "src_box": [
+   815,
+   10,
+   950,
+   226
+  ],
+  "content_box": [
+   61,
+   59,
+   194,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tower_gatling": {
+  "folder": "Defense_Towers",
+  "name": "Gatling Tower",
+  "src_box": [
+   948,
+   10,
+   1086,
+   226
+  ],
+  "content_box": [
+   62,
+   51,
+   194,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "struct_wall": {
+  "folder": "Base_Structures",
+  "name": "Wall",
+  "src_box": [
+   1084,
+   10,
+   1197,
+   226
+  ],
+  "content_box": [
+   71,
+   85,
+   184,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "struct_gate": {
+  "folder": "Base_Structures",
+  "name": "Gate",
+  "src_box": [
+   1194,
+   10,
+   1297,
+   226
+  ],
+  "content_box": [
+   77,
+   99,
+   179,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "struct_bunker": {
+  "folder": "Base_Structures",
+  "name": "Bunker",
+  "src_box": [
+   1294,
+   10,
+   1417,
+   226
+  ],
+  "content_box": [
+   67,
+   73,
+   189,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "struct_shield_generator": {
+  "folder": "Base_Structures",
+  "name": "Shield Generator",
+  "src_box": [
+   1414,
+   4,
+   1532,
+   226
+  ],
+  "content_box": [
+   72,
+   59,
+   184,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "unit_tank": {
+  "folder": "Military_Units",
+  "name": "Tank",
+  "src_box": [
+   6,
+   240,
+   190,
+   410
+  ],
+  "content_box": [
+   39,
+   97,
+   216,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "unit_apc": {
+  "folder": "Military_Units",
+  "name": "APC",
+  "src_box": [
+   186,
+   240,
+   356,
+   410
+  ],
+  "content_box": [
+   45,
+   104,
+   210,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "unit_mech": {
+  "folder": "Military_Units",
+  "name": "Mech",
+  "src_box": [
+   354,
+   230,
+   497,
+   428
+  ],
+  "content_box": [
+   58,
+   52,
+   198,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "unit_artillery": {
+  "folder": "Military_Units",
+  "name": "Artillery",
+  "src_box": [
+   498,
+   240,
+   662,
+   410
+  ],
+  "content_box": [
+   47,
+   85,
+   208,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "unit_rocket_launcher": {
+  "folder": "Military_Units",
+  "name": "Rocket Launcher",
+  "src_box": [
+   654,
+   240,
+   792,
+   412
+  ],
+  "content_box": [
+   61,
+   85,
+   195,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "unit_drone": {
+  "folder": "Military_Units",
+  "name": "Drone",
+  "src_box": [
+   798,
+   250,
+   942,
+   400
+  ],
+  "content_box": [
+   59,
+   111,
+   197,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "air_fighter_jet": {
+  "folder": "Air_Support",
+  "name": "Fighter Jet",
+  "src_box": [
+   930,
+   252,
+   1099,
+   400
+  ],
+  "content_box": [
+   46,
+   62,
+   209,
+   193
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "air_helicopter": {
+  "folder": "Air_Support",
+  "name": "Helicopter",
+  "src_box": [
+   1096,
+   248,
+   1236,
+   402
+  ],
+  "content_box": [
+   58,
+   55,
+   198,
+   200
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "air_gunship": {
+  "folder": "Air_Support",
+  "name": "Gunship",
+  "src_box": [
+   1224,
+   248,
+   1386,
+   412
+  ],
+  "content_box": [
+   48,
+   49,
+   208,
+   206
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "air_bomber": {
+  "folder": "Air_Support",
+  "name": "Bomber",
+  "src_box": [
+   1364,
+   258,
+   1532,
+   400
+  ],
+  "content_box": [
+   44,
+   62,
+   212,
+   193
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "sp_airstrike": {
+  "folder": "Special_Attacks",
+  "name": "Airstrike",
+  "src_box": [
+   4,
+   432,
+   186,
+   668
+  ],
+  "content_box": [
+   37,
+   16,
+   219,
+   240
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "sp_missile_strike": {
+  "folder": "Special_Attacks",
+  "name": "Missile Strike",
+  "src_box": [
+   176,
+   432,
+   320,
+   668
+  ],
+  "content_box": [
+   58,
+   26,
+   198,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "sp_orbital_strike": {
+  "folder": "Special_Attacks",
+  "name": "Orbital Strike",
+  "src_box": [
+   310,
+   440,
+   447,
+   668
+  ],
+  "content_box": [
+   59,
+   38,
+   196,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "sp_emp_blast": {
+  "folder": "Special_Attacks",
+  "name": "EMP Blast",
+  "src_box": [
+   418,
+   446,
+   606,
+   668
+  ],
+  "content_box": [
+   36,
+   36,
+   220,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "sp_nuke": {
+  "folder": "Special_Attacks",
+  "name": "Nuke",
+  "src_box": [
+   602,
+   426,
+   800,
+   672
+  ],
+  "content_box": [
+   34,
+   10,
+   221,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 0.967
+ },
+ "sp_drone_swarm": {
+  "folder": "Special_Attacks",
+  "name": "Drone Swarm",
+  "src_box": [
+   794,
+   446,
+   934,
+   656
+  ],
+  "content_box": [
+   58,
+   27,
+   198,
+   229
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "sp_repair_drone": {
+  "folder": "Special_Attacks",
+  "name": "Repair Drone",
+  "src_box": [
+   936,
+   456,
+   1032,
+   668
+  ],
+  "content_box": [
+   82,
+   49,
+   174,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "sp_supply_drop": {
+  "folder": "Special_Attacks",
+  "name": "Supply Drop",
+  "src_box": [
+   1028,
+   456,
+   1150,
+   668
+  ],
+  "content_box": [
+   69,
+   46,
+   187,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "fx_explosion": {
+  "folder": "Combat_Effects",
+  "name": "Explosion",
+  "src_box": [
+   1148,
+   462,
+   1270,
+   670
+  ],
+  "content_box": [
+   69,
+   56,
+   187,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "fx_fire": {
+  "folder": "Combat_Effects",
+  "name": "Fire",
+  "src_box": [
+   1232,
+   556,
+   1309,
+   670
+  ],
+  "content_box": [
+   89,
+   133,
+   166,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "fx_smoke": {
+  "folder": "Combat_Effects",
+  "name": "Smoke",
+  "src_box": [
+   1306,
+   456,
+   1400,
+   670
+  ],
+  "content_box": [
+   85,
+   39,
+   171,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "fx_energy_blast": {
+  "folder": "Combat_Effects",
+  "name": "Energy Blast",
+  "src_box": [
+   1400,
+   446,
+   1474,
+   670
+  ],
+  "content_box": [
+   96,
+   35,
+   160,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "fx_missile_trail": {
+  "folder": "Combat_Effects",
+  "name": "Missile Trail",
+  "src_box": [
+   1474,
+   422,
+   1534,
+   670
+  ],
+  "content_box": [
+   103,
+   10,
+   153,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 0.971
+ },
+ "ut_health_pack": {
+  "folder": "Utility",
+  "name": "Health Pack",
+  "src_box": [
+   6,
+   690,
+   134,
+   816
+  ],
+  "content_box": [
+   69,
+   132,
+   187,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "ut_ammo_crate": {
+  "folder": "Utility",
+  "name": "Ammo Crate",
+  "src_box": [
+   134,
+   684,
+   258,
+   832
+  ],
+  "content_box": [
+   70,
+   107,
+   185,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "ut_power_up": {
+  "folder": "Utility",
+  "name": "Power Up",
+  "src_box": [
+   256,
+   686,
+   342,
+   824
+  ],
+  "content_box": [
+   89,
+   120,
+   167,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "ut_radar": {
+  "folder": "Utility",
+  "name": "Radar",
+  "src_box": [
+   342,
+   678,
+   460,
+   834
+  ],
+  "content_box": [
+   74,
+   98,
+   181,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "ut_wall_repair": {
+  "folder": "Utility",
+  "name": "Wall Repair",
+  "src_box": [
+   450,
+   696,
+   570,
+   838
+  ],
+  "content_box": [
+   70,
+   109,
+   186,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "ut_money_crate": {
+  "folder": "Utility",
+  "name": "Money Crate",
+  "src_box": [
+   566,
+   690,
+   706,
+   832
+  ],
+  "content_box": [
+   60,
+   112,
+   195,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "ut_energy_core": {
+  "folder": "Utility",
+  "name": "Energy Core",
+  "src_box": [
+   704,
+   680,
+   814,
+   826
+  ],
+  "content_box": [
+   78,
+   109,
+   178,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "ut_upgrade": {
+  "folder": "Utility",
+  "name": "Upgrade",
+  "src_box": [
+   822,
+   700,
+   918,
+   832
+  ],
+  "content_box": [
+   86,
+   121,
+   170,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_crater": {
+  "folder": "Terrain",
+  "name": "Crater",
+  "src_box": [
+   922,
+   706,
+   1048,
+   832
+  ],
+  "content_box": [
+   67,
+   69,
+   189,
+   187
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_rubble": {
+  "folder": "Terrain",
+  "name": "Rubble",
+  "src_box": [
+   1046,
+   692,
+   1128,
+   838
+  ],
+  "content_box": [
+   90,
+   129,
+   166,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_trees": {
+  "folder": "Terrain",
+  "name": "Trees",
+  "src_box": [
+   1124,
+   686,
+   1248,
+   838
+  ],
+  "content_box": [
+   67,
+   98,
+   188,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_rocks": {
+  "folder": "Terrain",
+  "name": "Rocks",
+  "src_box": [
+   1242,
+   716,
+   1308,
+   820
+  ],
+  "content_box": [
+   96,
+   162,
+   160,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_road": {
+  "folder": "Terrain",
+  "name": "Road",
+  "src_box": [
+   1300,
+   702,
+   1428,
+   830
+  ],
+  "content_box": [
+   64,
+   67,
+   191,
+   188
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_water": {
+  "folder": "Terrain",
+  "name": "Water",
+  "src_box": [
+   1422,
+   708,
+   1534,
+   826
+  ],
+  "content_box": [
+   74,
+   72,
+   182,
+   184
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_bushes": {
+  "folder": "Terrain",
+  "name": "Bushes",
+  "src_box": [
+   2,
+   846,
+   132,
+   1000
+  ],
+  "content_box": [
+   65,
+   94,
+   190,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_grass": {
+  "folder": "Terrain",
+  "name": "Grass Tuft",
+  "src_box": [
+   126,
+   860,
+   222,
+   990
+  ],
+  "content_box": [
+   81,
+   126,
+   175,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_dirt_patch": {
+  "folder": "Terrain",
+  "name": "Dirt Patch",
+  "src_box": [
+   216,
+   860,
+   330,
+   996
+  ],
+  "content_box": [
+   76,
+   71,
+   180,
+   185
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_mountain": {
+  "folder": "Terrain",
+  "name": "Rocky Outcrop",
+  "src_box": [
+   322,
+   846,
+   474,
+   1004
+  ],
+  "content_box": [
+   53,
+   113,
+   202,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_metal_pad": {
+  "folder": "Terrain",
+  "name": "Metal Pad",
+  "src_box": [
+   470,
+   862,
+   628,
+   994
+  ],
+  "content_box": [
+   51,
+   68,
+   204,
+   188
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_helipad": {
+  "folder": "Terrain",
+  "name": "Helipad",
+  "src_box": [
+   622,
+   860,
+   770,
+   994
+  ],
+  "content_box": [
+   54,
+   70,
+   202,
+   185
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_dirt_tile": {
+  "folder": "Terrain",
+  "name": "Dirt Tile",
+  "src_box": [
+   764,
+   864,
+   908,
+   1000
+  ],
+  "content_box": [
+   56,
+   64,
+   200,
+   191
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_sand_tile": {
+  "folder": "Terrain",
+  "name": "Sand Tile",
+  "src_box": [
+   902,
+   866,
+   1034,
+   1002
+  ],
+  "content_box": [
+   62,
+   66,
+   193,
+   190
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_snow_tile": {
+  "folder": "Terrain",
+  "name": "Snow Tile",
+  "src_box": [
+   1030,
+   862,
+   1172,
+   1004
+  ],
+  "content_box": [
+   58,
+   64,
+   198,
+   192
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_pond": {
+  "folder": "Terrain",
+  "name": "Pond",
+  "src_box": [
+   1168,
+   864,
+   1308,
+   1002
+  ],
+  "content_box": [
+   61,
+   67,
+   194,
+   189
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_sand_tile_2": {
+  "folder": "Terrain",
+  "name": "Sand Tile 2",
+  "src_box": [
+   1302,
+   862,
+   1424,
+   1004
+  ],
+  "content_box": [
+   67,
+   66,
+   188,
+   189
+  ],
+  "origin": [
+   128,
+   128
+  ],
+  "origin_kind": "center",
+  "scale_from_sheet": 1.0
+ },
+ "tr_tree": {
+  "folder": "Terrain",
+  "name": "Tree",
+  "src_box": [
+   1418,
+   844,
+   1536,
+   1000
+  ],
+  "content_box": [
+   71,
+   105,
+   185,
+   246
+  ],
+  "origin": [
+   128,
+   246
+  ],
+  "origin_kind": "bottom_center",
+  "scale_from_sheet": 1.0
+ }
+}

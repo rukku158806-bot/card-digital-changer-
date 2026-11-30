@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://asset_pack/Military_Units/unit_tank.png" id="1_tex"]
+[ext_resource type="SpriteFrames" path="res://asset_pack/Military_Units/unit_tank_frames.tres" id="2_frames"]
+
+[node name="UnitTank" type="CharacterBody2D"]
+metadata/asset_id = "unit_tank"
+metadata/category = "Military_Units"
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_frames")
+animation = &"default"
+autoplay = "default"
+centered = false
+offset = Vector2(-128, -246)
+
+[node name="Collision" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(85.0, -81.0, 86.0, -75.0, 79.0, -42.0, 74.0, -36.0, 55.0, -26.0, 8.0, -4.0, -2.0, -3.0, -76.0, -25.0, -82.0, -30.0, -87.0, -42.0, -88.0, -78.0, -86.0, -81.0)

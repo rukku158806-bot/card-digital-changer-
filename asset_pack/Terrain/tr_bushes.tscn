@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://asset_pack/Terrain/tr_bushes.png" id="1_tex"]
+
+[node name="TrBushes" type="Area2D"]
+metadata/asset_id = "tr_bushes"
+metadata/category = "Terrain"
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("1_tex")
+centered = false
+offset = Vector2(-128, -246)
+
+[node name="Collision" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-51.0, -31.0, -59.0, -100.0, -53.0, -124.0, -41.0, -141.0, -18.0, -149.0, 4.0, -146.0, 22.0, -137.0, 39.0, -121.0, 45.0, -108.0, 59.0, -38.0, 54.0, -22.0, 34.0, -12.0, 15.0, -7.0, -7.0, -6.0, -26.0, -12.0, -41.0, -20.0)

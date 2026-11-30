@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://asset_pack/Terrain/tr_grass.png" id="1_tex"]
+
+[node name="TrGrass" type="Area2D"]
+metadata/asset_id = "tr_grass"
+metadata/category = "Terrain"
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("1_tex")
+centered = false
+offset = Vector2(-128, -246)
+
+[node name="Collision" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(-27.0, -15.0, -43.0, -77.0, -35.0, -97.0, -26.0, -110.0, -25.0, -111.0, -6.0, -117.0, 28.0, -109.0, 29.0, -108.0, 36.0, -74.0, 42.0, -22.0, 39.0, -15.0, 36.0, -12.0, 24.0, -7.0, 12.0, -3.0, -14.0, -6.0, -24.0, -12.0)
