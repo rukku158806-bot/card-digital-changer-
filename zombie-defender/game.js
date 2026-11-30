@@ -173,7 +173,7 @@ function newGame(level) {
     g.loot.set(ck(x, y), Math.round((25 + R() * 35) * (1 + 0.2 * (level - 1))));
   }
   g.cam.x = g.hero.x; g.cam.y = g.hero.y;
-  g.banner = { text: 'LEVEL ' + level, sub: 'Expand your base, then start the wave', t: 2.4 };
+  g.banner = { text: 'LEVEL ' + level, sub: 'Tap + tiles to expand any time', t: 2.4 };
 }
 const inBuildArea = (x, y) => x >= 1 && y >= 1 && x < COLS - 1 && y < ROWS - 1;
 
@@ -277,7 +277,7 @@ function handleTap(wx, wy) {
     return;
   }
   if (isFrontier(cx, cy)) {
-    if (g.phase !== 'break') { floatText(wx, wy, 'Expand between waves', '#ffcc33'); return sfx('deny'); }
+    if (g.zombies.some(z => cellOf(z.x) === cx && cellOf(z.y) === cy)) { floatText(wx, wy, 'Zombies in the way!', '#ff6b6b'); return sfx('deny'); }
     const c = expandCost();
     if (!spend(c)) return floatText(wx, wy, 'Need ' + c + ' coins', '#ff6b6b');
     g.owned.add(key); rebuildFences(); sfx('build');
@@ -469,7 +469,7 @@ function update(dt) {
       g.coins += bonus; g.earned += bonus;
       if (g.wave >= g.cfg.waves) return levelWon();
       g.phase = 'break';
-      g.banner = { text: 'WAVE CLEARED', sub: '+' + bonus + ' coins · expand or build, then start', t: 2.4 };
+      g.banner = { text: 'WAVE CLEARED', sub: '+' + bonus + ' coins · get ready, then start', t: 2.4 };
     }
   }
 
@@ -744,7 +744,7 @@ function draw() {
   ctx.globalAlpha = 1;
 
   // loot crates & frontier (+) tiles
-  const building = g.phase === 'break';
+  const building = true, fighting = g.phase === 'wave';
   const ec = expandCost();
   for (const [k, v] of g.loot) {
     const [cx, cy] = k.split(',').map(Number);
@@ -768,6 +768,7 @@ function draw() {
         const x = nx * CELL, y = ny * CELL;
         if (!vis(x + 40, y + 40)) continue;
         const afford = g.coins >= ec;
+        if (fighting) ctx.globalAlpha = afford ? 0.6 : 0.3;
         ctx.fillStyle = afford ? 'rgba(63,208,255,' + (0.10 + 0.10 * pulse) + ')' : 'rgba(255,255,255,0.05)';
         ctx.fillRect(x + 4, y + 4, CELL - 8, CELL - 8);
         ctx.setLineDash([8, 6]); ctx.strokeStyle = afford ? 'rgba(63,208,255,0.8)' : 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
@@ -776,6 +777,7 @@ function draw() {
         ctx.font = 'bold 26px system-ui'; ctx.fillText('+', x + 40, y + 40);
         ctx.font = 'bold 14px system-ui'; ctx.fillStyle = afford ? '#ffcc33' : '#ff8a8a'; ctx.fillText(ec, x + 46, y + 62);
         coinIcon(x + 28, y + 57, 6);
+        ctx.globalAlpha = 1;
       }
     }
   }
