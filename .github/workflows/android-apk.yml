@@ -36,7 +36,13 @@ jobs:
 
       - name: Build APK
         working-directory: android
-        run: gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon
+        # Maven Central sometimes rate-limits shared runners (HTTP 429); retry with a pause
+        run: |
+          for i in 1 2 3; do
+            gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon && exit 0
+            echo "Build attempt $i failed, retrying in $((i * 45))s"; sleep $((i * 45))
+          done
+          exit 1
 
       - name: Rename APK
         run: cp android/app/build/outputs/apk/release/app-release.apk LastGateDefender-v1.0.${{ github.run_number }}.apk
