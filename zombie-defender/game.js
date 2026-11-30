@@ -153,6 +153,15 @@ function buildSprites() {
   SPR.mech = tinted(IMG.robot, '#2a6cff', 0.35);
   SPR.mech_hit = tinted(IMG.robot, '#ffffff', 0.7);
   SPR.engineer = tinted(IMG.soldier3, '#ff9a1a', 0.4);
+  const puff = (inner, outer) => {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+    const gr = x.createRadialGradient(26, 26, 4, 32, 32, 31);
+    gr.addColorStop(0, inner); gr.addColorStop(0.6, outer); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = gr; x.beginPath(); x.arc(32, 32, 31, 0, 6.283); x.fill();
+    return c;
+  };
+  SPR.puff = puff('rgba(215,215,220,0.95)', 'rgba(150,150,158,0.55)');
+  SPR.dust = puff('rgba(226,196,150,0.95)', 'rgba(170,130,85,0.55)');
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d');
   const gr = x.createRadialGradient(64, 64, 8, 64, 64, 62);
@@ -1029,14 +1038,16 @@ function stageUpdate(dt) {
   if (g.stage === 'land') {
     g.landT -= dt;
     if (g.landT <= 0) {
-      g.stage = 'establish'; g.shake = 16; buzz([60, 30, 120]); sfx('bigboom');
+      g.stage = 'establish'; g.liftT = 2.2; g.shake = 16; buzz([60, 30, 120]); sfx('bigboom');
       const hx = (HQX + 0.5) * CELL, hy = (HQY + 0.5) * CELL;
-      for (let i = 0; i < 22; i++) g.fx.push({ k: 'smoke', x: hx + rand(-90, 90), y: hy + rand(-60, 60), vx: rand(-90, 90), vy: rand(-50, 20), life: rand(0.8, 1.6), s: rand(0.5, 0.9) });
+      for (let i = 0; i < 28; i++) { const a = i / 28 * 6.283 + rand(-0.1, 0.1), sp = rand(120, 200); g.fx.push({ k: 'smoke', dust: true, x: hx + Math.cos(a) * 40, y: hy + 10 + Math.sin(a) * 26, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, life: rand(0.9, 1.5), s: rand(0.8, 1.2) }); }
+      g.fx.push({ k: 'ring', x: hx, y: hy + 10, t: 0, r: 220, c: '226,196,150' });
       cleanBlight(hx, hy, 260, 20);
       g.banner = { text: 'LEVEL ' + g.level + ' · TOUCHDOWN', sub: (g.landSub ? g.landSub + ' · ' : '') + 'Advised base size: ' + g.minTiles + '–' + g.maxTiles + ' tiles', t: 3.4 };
     }
     return;
   }
+  if (g.liftT > 0) g.liftT -= dt;
   // land income: every tile you hold makes coins (Creeper World collectors)
   g.incomeAcc += g.owned.size * (g.stage === 'establish' ? 0.22 : 0.1) * dt;
   if (g.incomeAcc >= 1) { const c = Math.floor(g.incomeAcc); g.incomeAcc -= c; g.coins += c; g.earned += c; }
@@ -2120,7 +2131,7 @@ function draw() {
     else if (f.k === 'smoke') {
       if (!vis(f.x, f.y)) continue;
       ctx.globalAlpha = Math.min(0.55, f.life * 0.8);
-      drawRot(IMG.k_explosionSmoke3, f.x, f.y, f.age || 0, f.s * (1 + (f.age || 0) * 0.8));
+      drawRot(f.dust ? SPR.dust : SPR.puff, f.x, f.y, 0, f.s * (1 + (f.age || 0) * 0.9));
     } else if (f.k === 'boom') {
       const dur = f.big ? 0.9 : 0.5, k = f.t / dur, frame = Math.min(4, Math.floor(k * 5));
       ctx.globalAlpha = 1 - k * 0.5;
@@ -2136,6 +2147,13 @@ function draw() {
   ctx.globalAlpha = 1;
 
   for (const a of g.air) drawAir(a);
+  if (g.liftT > 0) {      // the dropship takes off again and flies away
+    const k = 1 - g.liftT / 2.2, hx = (HQX + 0.5) * CELL, hy = (HQY + 0.5) * CELL;
+    ctx.fillStyle = 'rgba(0,0,0,' + 0.3 * (1 - k) + ')'; ctx.beginPath(); ctx.ellipse(hx + 10 + k * 200, hy + 20, 110 * (1 - k * 0.6), 44 * (1 - k * 0.6), 0, 0, 6.283); ctx.fill();
+    ctx.save(); ctx.globalAlpha = Math.max(0, 1 - k * k);
+    drawArt('air_gunship', hx + k * k * 420, hy - 30 - k * k * 650, 330 * (1 - 0.35 * k), { anim: 'fly', frame: artFrame('air_gunship', 'fly', g.time) });
+    ctx.restore();
+  }
   if (g.stage === 'land') {
     const k = Math.max(0, g.landT / 2.6), hx = (HQX + 0.5) * CELL, hy = (HQY + 0.5) * CELL;
     ctx.fillStyle = 'rgba(0,0,0,' + (0.45 - 0.3 * k) + ')'; ctx.beginPath(); ctx.ellipse(hx + 10, hy + 20, 120 - 60 * k, 50 - 25 * k, 0, 0, 6.283); ctx.fill();
