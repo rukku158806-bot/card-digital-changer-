@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p android/app/src/main/assets/www
           cp -r zombie-defender/index.html zombie-defender/game.js zombie-defender/assets \
-                zombie-defender/icons zombie-defender/manifest.webmanifest zombie-defender/icon-192.png \
+                zombie-defender/icons zombie-defender/art zombie-defender/manifest.webmanifest zombie-defender/icon-192.png \
                 android/app/src/main/assets/www/
 
       - name: Build APK

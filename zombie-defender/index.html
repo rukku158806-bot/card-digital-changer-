@@ -74,8 +74,9 @@
 
 <div class="screen show" id="menu">
   <h1>LAST GATE<br><span>DEFENDER</span></h1>
-  <p>Zombies from every side. Start alone, grow your fenced base between waves, recruit a squad and build turrets.</p>
+  <p>Zombies from every side. Start alone, grow your fenced base, build towers and call in air strikes. Your base carries over from level to level.</p>
   <button class="btn" id="playBtn">Play</button>
+  <button class="btn alt" id="freshBtn" hidden style="min-width:160px;padding:10px 16px;font-size:15px">Start a new base</button>
   <div id="levels"></div>
   <div class="row"><button class="btn alt" id="soundBtn" style="min-width:140px">Sound: On</button><button class="btn alt" id="helpBtn" style="min-width:140px">How to play</button></div>
   <div class="credit">Art: Kenney.nl (CC0) · Works offline</div>
@@ -112,6 +113,7 @@
   <button class="btn alt" id="loseMenuBtn">Main menu</button>
 </div>
 
+<script src="art/art.js"></script>
 <script src="game.js"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
