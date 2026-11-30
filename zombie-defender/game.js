@@ -44,6 +44,7 @@ const DEF = {
   artillery:{ cat: 'unit', name: 'Artillery', icon: 'unit_artillery', cost: 170, hp: 170, range: 580, minRange: 100, dmg: 11, rate: 0.32, splash: 85, speed: 0, r: 20, desc: 'Long-range shells. Stays put.' },
   rocket:   { cat: 'unit', name: 'Rocket Launcher', icon: 'unit_rocket', cost: 190, hp: 200, range: 470, dmg: 3.5, rate: 0.2, splash: 40, salvo: 6, speed: 35, r: 20, desc: 'Salvo of 6 homing rockets.' },
   engineer: { cat: 'unit', name: 'Engineer', icon: 'unit_engineer', cost: 75, hp: 90, speed: 110, r: 13, max: 4, desc: 'Repairs walls, buildings and units, rebuilds broken walls, and upgrades walls between waves.' },
+  bus:      { cat: 'unit', name: 'Plough Bus', icon: 'unit_bus', cost: 160, hp: 520, range: 260, dmg: 45, rate: 1.6, speed: 150, r: 30, desc: 'Rams zombies with its plough and knocks them flying.' },
   drone:    { cat: 'unit', name: 'Combat Drone', icon: 'unit_drone', cost: 90, hp: 70, range: 220, dmg: 0.7, rate: 5, speed: 170, r: 14, fly: true, desc: 'Flies. Zombies can\'t reach it.' },
 };
 const ABIL = {
@@ -266,7 +267,7 @@ function newGame(level) {
     owned: new Set(), fences: new Map(), structs: new Map(), loot: new Map(),
     hero: { x: (HQX + 0.5) * CELL, y: (HQY + 1.5) * CELL, ang: -Math.PI / 2, cd: 0, flash: 0, hp: 100, max: 100, hurtT: 0, dead: false, respawnT: 0 },
     soldiers: [], zombies: [], bullets: [], lobs: [], missiles: [], units: [], air: [], fires: [], bolts: [], tracers: [], pickups: [],
-    fx: [], decals: [], texts: [], coinsFx: [], alerts: [],
+    fx: [], decals: [], corpses: [], steps: [], stepT: 0, texts: [], coinsFx: [], alerts: [],
     power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, shake: 0, flash: 0, banner: null, time: 0, boss: null,
     cam: { x: 0, y: 0 }, joy: null, squadMode: save.squadMode || 'guard', engAuto: save.engAuto !== false, abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
   };
@@ -468,6 +469,7 @@ function handleTap(wx, wy) {
     const c = expandCost();
     if (!spend(c)) return floatText(wx, wy, 'Need ' + c + ' coins', '#ff6b6b');
     g.owned.add(key); rebuildFences(); sfx('build');
+    g.fx.push({ k: 'star', x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, t: 0, life: 1 });
     const loot = g.loot.get(key);
     if (loot) {
       g.loot.delete(key); g.coins += loot; g.earned += loot;
@@ -630,6 +632,7 @@ function hurt(z, dmg, src) {
 function spawnCoinFx(wx, wy, delay = 0) { g.coinsFx.push({ wx, wy, t: -delay }); }
 function kill(z) {
   g.kills++;
+  if (!z.nest) { g.corpses.push({ x: z.x, y: z.y, t: 0, flip: Math.cos(z.ang) > 0, sc: z.sc, boss: z.type === 'boss' }); if (g.corpses.length > 40) g.corpses.shift(); }
   const c = Math.round(z.coin * (1 + 0.1 * (g.level - 1)));
   g.coins += c; g.earned += c;
   g.decals.push({ x: z.x, y: z.y, a: rand(0, 6.28), s: z.sc * rand(0.6, 0.9), img: z.type === 'brute' || z.type === 'spitter' ? 'green' : (Math.random() < 0.5 ? 'blood' : 'blood2'), life: 12 });
@@ -828,6 +831,7 @@ function updateEngineer(u, dt) {
 }
 function updateUnit(u, dt) {
   if (u.type === 'engineer') return updateEngineer(u, dt);
+  if (u.type === 'bus') return updateBus(u, dt);
   const d = DEF[u.type], m = lv(u);
   u.cd -= dt; u.flash -= dt; u.t += dt; u.recoil = Math.max(0, (u.recoil || 0) - dt * 4); u.hitT = (u.hitT || 0) - dt; u.fireT = Math.max(0, u.fireT - dt);
   if (u.life !== undefined) { u.life -= dt; if (u.life <= 0) { u.hp = 0; u.expired = true; return; } }
@@ -1040,7 +1044,7 @@ function seedBlight() {
     const i = bIdx(n.x + Math.cos(a) * r, n.y + Math.sin(a) * r); bDepth[i] = Math.min(10, bDepth[i] + (1 - r / 230) * 2.2);
   }
 }
-const ASSAULT_LOCKED = new Set(['tank', 'apc', 'mech', 'artillery', 'rocket', 'drone', 'bunker']);
+const ASSAULT_LOCKED = new Set(['bus', 'tank', 'apc', 'mech', 'artillery', 'rocket', 'drone', 'bunker']);
 const lockedNow = type => g.stage !== 'assault' && ASSAULT_LOCKED.has(type);
 function stageUpdate(dt) {
   if (g.stage === 'land') {
@@ -1196,6 +1200,17 @@ function drawBlight() {
 function drawNest(n) {
   const p = 0.5 + 0.5 * Math.sin(n.t * 3), x = n.x, y = n.y, hit = n.hitT > 0;
   ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x + 6, y + 18, 56, 22, 0, 0, 6.283); ctx.fill();
+  if (gmOk('nest')) {
+    const w = 120 * (1 + 0.04 * Math.sin(n.t * 3));
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; circle(x, y - 14, 30 + p * 12, 'rgba(190,90,255,' + (0.15 + 0.15 * p) + ')'); ctx.restore();
+    if (hit) { ctx.save(); ctx.filter = 'brightness(1.8)'; }
+    drawGm('nest', x, y + 26, w);
+    if (hit) ctx.restore();
+    if (Math.random() < 0.03) g.fx.push({ k: 'fog', x: x + rand(-30, 30), y: y - 20, vx: rand(-14, 14), vy: rand(-16, -6), life: 2.4, s: rand(0.25, 0.4) });
+    hpBar(x, y - 64, 70, n.hp / n.max);
+    ctx.fillStyle = '#d6a8ff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('NEST', x, y - 70);
+    return;
+  }
   ctx.save(); ctx.translate(x, y);
   ctx.fillStyle = hit ? '#e8d0ff' : '#3b1450';
   ctx.beginPath();
@@ -1300,7 +1315,10 @@ function update(dt) {
   if (!h.dead && (Math.abs(h.vx) > 1 || Math.abs(h.vy) > 1)) { const sl = hb > 0.5 ? 0.6 : 1; h.x = clamp(h.x + h.vx * dt * sl, 16, WW - 16); h.y = clamp(h.y + h.vy * dt * sl, 16, WH - 16); }
   const hs = heroStats();
   h.cd -= dt; h.flash -= dt;
+  { const sp = Math.hypot(h.vx || 0, h.vy || 0);
+    if (!h.dead && sp > 60) { g.stepT -= dt; if (g.stepT <= 0) { g.stepT = 0.2; g.steps.push({ x: h.x, y: h.y + 12, a: Math.atan2(h.vy, h.vx), life: 3 }); if (g.steps.length > 30) g.steps.shift(); if (sp > 150 && Math.random() < 0.5) g.fx.push({ k: 'smoke', dust: true, x: h.x - h.vx * 0.05, y: h.y + 12, vx: -h.vx * 0.2, vy: -h.vy * 0.2 - 10, life: 0.5, s: 0.18 }); } } }
   const ht = h.dead ? null : pickTarget(h.x, h.y, hs.range);
+  h.tgt = ht;
   if (ht) { if (h.cd <= 0) { fire(h, ht, hs.dmg, '#7fe8ff', 0.04, 28); h.cd = 1 / hs.rate; } }
   else if (g.joy) { const jx = g.joy.x - g.joy.ox, jy = g.joy.y - g.joy.oy; if (Math.hypot(jx, jy) > 6) h.ang = Math.atan2(jy, jx); }
 
@@ -1462,10 +1480,10 @@ function update(dt) {
   }
 
   for (const f of g.fx) {
-    if (f.k === 'p' || f.k === 'smoke') { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 0.92; f.vy *= 0.92; f.life -= dt; f.age = (f.age || 0) + dt; }
-    else if (f.k === 'boom' || f.k === 'ring') { f.t += dt; if (f.t > (f.big ? 0.9 : 0.5)) f.life = -1; }
+    if (f.k === 'p' || f.k === 'smoke' || f.k === 'fog') { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 0.92; f.vy *= 0.92; f.life -= dt; f.age = (f.age || 0) + dt; }
+    else if (f.k === 'boom' || f.k === 'ring' || f.k === 'star') { f.t += dt; if (f.t > (f.k === 'star' ? 0.7 : f.big ? 0.9 : 0.5)) f.life = -1; }
   }
-  g.fx = g.fx.filter(f => (f.k === 'p' || f.k === 'smoke') ? f.life > 0 : f.life !== -1);
+  g.fx = g.fx.filter(f => (f.k === 'p' || f.k === 'smoke' || f.k === 'fog') ? f.life > 0 : f.life !== -1);
   if (g.fx.length > 700) g.fx.splice(0, g.fx.length - 700);
   for (const b of g.bolts) b.t -= dt;
   g.bolts = g.bolts.filter(b => b.t > 0);
@@ -1474,6 +1492,10 @@ function update(dt) {
   for (const c of g.coinsFx) { c.t += dt; if (c.t > 0.6 && !c.done) { c.done = true; sfx('coin'); } }
   g.coinsFx = g.coinsFx.filter(c => !c.done);
   for (const d of g.decals) d.life -= dt;
+  for (const c of g.corpses) { c.t += dt; if (c.t < 1) c.x += (c.flip ? 1 : -1) * 14 * dt; }
+  g.corpses = g.corpses.filter(c => c.t < 2.2);
+  for (const st of g.steps) st.life -= dt;
+  g.steps = g.steps.filter(st => st.life > 0);
   g.decals = g.decals.filter(d => d.life > 0);
   for (const t of g.texts) t.t += dt;
   g.texts = g.texts.filter(t => t.t < 1.3);
@@ -1618,6 +1640,16 @@ function buildChars() {
 }
 // feet at (x, fy); w = drawn width of the 64px frame in world units
 // walking sprite sheets (from the Gemini sheet): 4 rows = SE, SW, NE, NW; 4 frames each; 80x104 cells, feet near the bottom
+const GM = {};
+for (const k of ['crawler', 'nest', 'bus', 'star', 'fog', 'flag_blue', 'target', 'dust', 'steps']) { const im = new Image(); im.src = artSrc('gm_' + k); GM[k] = im; }
+const gmOk = k => GM[k] && GM[k].complete && GM[k].naturalWidth;
+// draw a Gemini sprite with its bottom-centre at (x, fy), w wide
+function drawGm(k, x, fy, w, flip, alpha) {
+  if (!gmOk(k)) return;
+  const im = GM[k], h = w * im.naturalHeight / im.naturalWidth;
+  ctx.save(); if (alpha != null) ctx.globalAlpha *= alpha; ctx.translate(x, fy); if (flip) ctx.scale(-1, 1);
+  ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
+}
 const CHSHEET_TYPES = ['walker', 'runner', 'brute', 'spitter', 'boss', 'hero', 'soldier1', 'soldier2', 'soldier3', 'soldier4'];
 const CHSHEET = {};
 for (const k of CHSHEET_TYPES) { const im = new Image(); im.src = artSrc('ch_' + k); CHSHEET[k] = { img: im, hit: null }; }
@@ -1826,7 +1858,7 @@ const LOOK = {
   wall: { k: 'struct_wall', face: 0, w: 150 }, gate: { k: 'struct_gate', face: 0, w: 150 }, bunker: { k: 'struct_bunker', face: 1, w: 150 },
   shield: { k: 'struct_shield_generator', face: 0, w: 150 }, radar: { k: 'ut_radar', face: 1, w: 150 }, core: { k: 'ut_energy_core', face: 0, w: 140 },
   tank: { k: 'unit_tank', face: -1, w: 112 }, apc: { k: 'unit_apc', face: -1, w: 106 }, mech: { k: 'unit_mech', face: -1, w: 112 },
-  artillery: { k: 'unit_artillery', face: 1, w: 112 }, rocket: { k: 'unit_rocket_launcher', face: -1, w: 108 }, drone: { k: 'unit_drone', face: 1, w: 84 },
+  artillery: { k: 'unit_artillery', face: 1, w: 112 }, rocket: { k: 'unit_rocket_launcher', face: -1, w: 108 }, drone: { k: 'unit_drone', face: 1, w: 84 }, bus: { k: 'unit_apc', face: -1, w: 132 },
 };
 const ART_FS = 192;
 function artFrame(k, an, t) {
@@ -2014,8 +2046,47 @@ function drawEngineer(u) {
   if (u.hp < u.max) hpBar(u.x, u.y - (u.working && u.job && u.job.kind === 'upgrade' ? 44 : 32), 30, u.hp / u.max);
   ctx.fillStyle = '#ffcc33'; ctx.font = 'bold 10px system-ui'; ctx.textAlign = 'center'; ctx.fillText('★'.repeat(u.lvl), u.x, u.y + 24);
 }
+// Plough Bus: charges the nearest zombie near its post, rams it, backs off, repeats
+function updateBus(u, dt) {
+  const d = DEF.bus, m = lv(u);
+  u.t += dt; u.cd -= dt; u.hitT = (u.hitT || 0) - dt;
+  const t = pickTarget(u.hx, u.hy, d.range * m.range);
+  let tx, ty, sp = d.speed;
+  if (t && u.cd <= 0) { tx = t.x; ty = t.y; u.pt = null; }
+  else if (t) { const a = Math.atan2(u.y - t.y, u.x - t.x); tx = u.x + Math.cos(a) * 60; ty = u.y + Math.sin(a) * 60; sp *= 0.5; }   // reverse for the next run
+  else {
+    if (!u.pt || Math.hypot(u.pt.x - u.x, u.pt.y - u.y) < 10) { const a = Math.random() * 6.283, r = rand(40, 120); u.pt = { x: u.hx + Math.cos(a) * r, y: u.hy + Math.sin(a) * r * 0.7 }; if (!inBase(u.pt.x, u.pt.y)) u.pt = { x: u.hx, y: u.hy }; }
+    tx = u.pt.x; ty = u.pt.y; sp *= 0.35;
+  }
+  const dx = tx - u.x, dy = ty - u.y, dist = Math.hypot(dx, dy);
+  if (dist > 4) {
+    const st = Math.min(dist, sp * dt * (inPond(u.x, u.y) ? 0.6 : 1));
+    u.x = clamp(u.x + dx / dist * st, 20, WW - 20); u.y = clamp(u.y + dy / dist * st, 20, WH - 20);
+    u.moving = true; u.roll = (u.roll || 0) + st / 6;
+    if (Math.abs(dx) > 2 && !(t && u.cd > 0)) u.flip = dx > 0;
+    if (Math.random() < dt * 5) g.fx.push({ k: 'smoke', dust: true, x: u.x + (u.flip ? -1 : 1) * 40, y: u.y + 6, vx: 0, vy: -10, life: 0.6, s: 0.3 });
+  } else u.moving = false;
+  if (u.cd <= 0) {
+    let hitAny = false;
+    for (const z of g.zombies) {
+      if (z.hp <= 0 || Math.hypot(z.x - u.x, z.y - u.y) > 46 + z.r) continue;
+      const a = Math.atan2(z.y - u.y, z.x - u.x), kb = z.type === 'boss' ? 20 : z.type === 'brute' ? 45 : 90;
+      moveZombie(z, Math.cos(a) * kb, Math.sin(a) * kb); z.stun = Math.max(z.stun || 0, 0.6);
+      hurt(z, d.dmg * m.dmg, u); hitAny = true;
+    }
+    if (hitAny) { u.cd = 1 / d.rate; sfx('hit'); buzz(20); g.fx.push({ k: 'ring', x: u.x, y: u.y, t: 0, r: 50, c: '255,204,51' }); }
+  }
+}
 function drawUnit(u) {
   if (u.type === 'engineer') return drawEngineer(u);
+  if (u.type === 'bus') {
+    const w = 132 * (1 + 0.04 * (u.lvl - 1)), fy = u.y + 26, bob = u.moving ? Math.abs(Math.sin(u.t * 14)) * 1.5 : 0;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(u.x + 3, fy - 8, w * 0.36, w * 0.1, 0, 0, 6.283); ctx.fill();
+    drawGm('bus', u.x + (u.hitT > 0 ? Math.sin(g.time * 50) * 1.5 : 0), fy - bob, w, u.flip);
+    if (u.hp < u.max) hpBar(u.x, fy - w * 0.72, 40, u.hp / u.max);
+    ctx.fillStyle = '#3fd0ff'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('★'.repeat(u.lvl), u.x, fy + 12);
+    return;
+  }
   const d = DEF[u.type], look = LOOK[u.type], fy = unitFoot(u);
   const w = look.w * (u.temp ? 0.75 : 1) * (1 + 0.04 * (u.lvl - 1));
   let anim = null, frame = 0;
@@ -2156,6 +2227,14 @@ function draw() {
     else drawRot(SPR[d.img], d.x, d.y, d.a, d.s);
   }
   ctx.globalAlpha = 1;
+  for (const st of g.steps) { if (!vis(st.x, st.y)) continue; ctx.save(); ctx.globalAlpha = Math.min(0.5, st.life / 3); ctx.translate(st.x, st.y); ctx.rotate(st.a + Math.PI * 0.75); if (gmOk('steps')) ctx.drawImage(GM.steps, -10, -9, 20, 18); ctx.restore(); }
+  for (const c of g.corpses) {
+    if (!vis(c.x, c.y)) continue;
+    const a = c.t < 1.4 ? 1 : 1 - (c.t - 1.4) / 0.8, w = 64 * c.sc * (c.boss ? 1.1 : 1);
+    if (c.boss) { ctx.save(); ctx.filter = 'hue-rotate(200deg) brightness(0.8)'; }
+    drawGm('crawler', c.x, c.y + 14, w, c.flip, Math.max(0, a));
+    if (c.boss) ctx.restore();
+  }
 
   for (const f of g.fires) {
     if (!vis(f.x, f.y)) continue;
@@ -2246,8 +2325,17 @@ function draw() {
     if (hs.hp < hs.max) hpBar(hs.x, fy - 66, 44, hs.hp / hs.max);
   }
   };
+  if (hs.tgt && hs.tgt.hp > 0 && !hs.dead && gmOk('target')) {
+    const t = hs.tgt, r = 22 * (t.sc || 1.5);
+    ctx.save(); ctx.globalAlpha = 0.75; ctx.translate(t.x, t.y + (t.r || 20) * 0.45); ctx.scale(1, 0.55); ctx.rotate(g.time * 1.5);
+    ctx.drawImage(GM.target, -r, -r * 0.81, r * 2, r * 1.62); ctx.restore();
+  }
   const items = [];
   items.push([(HQY + 1) * CELL - 6, drawHQ]);
+  if (g.squadMode !== 'follow' && g.soldiers.length && g.stage !== 'land') {
+    const posts = guardPosts();
+    for (const sd of g.soldiers) { const pp = posts[sd.idx]; if (!pp || sd.bunker || !vis(pp[0], pp[1])) continue; if (Math.hypot(sd.x - pp[0], sd.y - pp[1]) < 30) continue; items.push([pp[1] + 8, () => drawGm('flag_blue', pp[0] + 10, pp[1] + 12, 26, false, 0.85)]); }
+  }
   for (const s of g.structs.values()) if (vis(s.x, s.y)) items.push([structFoot(s), () => drawStruct(s)]);
   for (const n of g.nests || []) if (vis(n.x, n.y, 60)) items.push([n.y + 20, () => drawNest(n)]);
   for (const f of g.fences.values()) if (f.tier > 1 && f.hp > 0 && vis(f.mx, f.my)) items.push([(f.horiz ? f.y1 : f.y2) + 6, () => drawSteelWall(f)]);
@@ -2294,7 +2382,15 @@ function draw() {
 
   for (const f of g.fx) {
     if (f.k === 'p') { ctx.globalAlpha = Math.min(1, f.life * 4); ctx.fillStyle = f.c; ctx.fillRect(f.x - f.s / 2, f.y - f.s / 2, f.s, f.s); }
-    else if (f.k === 'smoke') {
+    else if (f.k === 'fog') {
+      if (!vis(f.x, f.y)) continue;
+      ctx.globalAlpha = Math.min(0.45, f.life * 0.3);
+      const w = 130 * f.s * (1 + (f.age || 0) * 0.5); drawGm('fog', f.x, f.y + w * 0.4, w);
+    } else if (f.k === 'star') {
+      const k = f.t / 0.7; ctx.globalAlpha = 1 - k * k;
+      ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(k * 0.6); ctx.scale(0.4 + k, 0.4 + k);
+      if (gmOk('star')) ctx.drawImage(GM.star, -48, -48, 96, 96); ctx.restore();
+    } else if (f.k === 'smoke') {
       if (!vis(f.x, f.y)) continue;
       ctx.globalAlpha = Math.min(0.55, f.life * 0.8);
       drawRot(f.dust ? SPR.dust : SPR.puff, f.x, f.y, 0, f.s * (1 + (f.age || 0) * 0.9));
