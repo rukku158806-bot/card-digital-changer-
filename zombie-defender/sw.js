@@ -1,5 +1,5 @@
 // Caches everything on first visit so the game runs with no internet.
-const CACHE = 'lastgate-v11';
+const CACHE = 'lastgate-v12';
 const FILES = [
   "./",
   "index.html",
@@ -94,6 +94,7 @@ const FILES = [
   "icons/struct_shield.png",
   "icons/struct_wall.png",
   "icons/tower_cannon.png",
+  "icons/tower_cleanser.png",
   "icons/tower_gatling.png",
   "icons/tower_gun.png",
   "icons/tower_laser.png",

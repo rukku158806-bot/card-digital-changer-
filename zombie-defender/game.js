@@ -26,6 +26,7 @@ const DEF = {
   gun:      { cat: 'tower', name: 'Gun Tower', icon: 'tower_gun', cost: 60, hp: 220, range: 320, dmg: 1, rate: 4.5, desc: 'Machine gun. Upgrades into a Gatling Tower, then adds rockets.' },
   gatling:  { cat: 'legacy', name: 'Gatling Tower', icon: 'tower_gatling', cost: 110, hp: 240, range: 290, dmg: 0.6, rate: 18, desc: 'Spins up into a bullet storm.' },
   missile:  { cat: 'tower', name: 'Missile Tower', icon: 'tower_missile', cost: 150, hp: 220, range: 440, dmg: 6, rate: 0.7, splash: 50, desc: 'Homing missiles with splash.' },
+  cleanser: { cat: 'tower', name: 'Cleanser', icon: 'tower_cleanser', cost: 90, hp: 260, range: 170, desc: 'Sprays foam that dissolves blight around it.' },
   laser:    { cat: 'tower', name: 'Laser Tower', icon: 'tower_laser', cost: 160, hp: 200, range: 330, dmg: 7, dps: true, desc: 'Constant beam. Melts big zombies.' },
   tesla:    { cat: 'tower', name: 'Tesla Tower', icon: 'tower_tesla', cost: 170, hp: 220, range: 250, dmg: 4, rate: 1, chain: 4, desc: 'Lightning jumps between zombies.' },
   cannon:   { cat: 'tower', name: 'Cannon Tower', icon: 'tower_cannon', cost: 130, hp: 280, range: 350, dmg: 8, rate: 0.65, splash: 60, desc: 'Heavy shells with splash.' },
@@ -262,6 +263,7 @@ function newGame(level) {
   };
   for (let x = HQX - 1; x <= HQX + 1; x++) for (let y = HQY - 1; y <= HQY + 2; y++) g.owned.add(ck(x, y));
   rebuildFences();
+  resetBlight(); placeNests(level);
   const R = rng(level * 7919 + 13);
   let tries = 0;
   while (g.loot.size < 9 && tries++ < 400) {
@@ -450,6 +452,7 @@ function handleTap(wx, wy) {
   }
   if (isFrontier(cx, cy)) {
     if (g.zombies.some(z => cellOf(z.x) === cx && cellOf(z.y) === cy)) { floatText(wx, wy, 'Zombies in the way!', '#ff6b6b'); return sfx('deny'); }
+    if (blightAt((cx + 0.5) * CELL, (cy + 0.5) * CELL) > 1.5) { floatText(wx, wy, 'Clear the blight first!', '#c070ff'); return sfx('deny'); }
     const c = expandCost();
     if (!spend(c)) return floatText(wx, wy, 'Need ' + c + ' coins', '#ff6b6b');
     g.owned.add(key); rebuildFences(); sfx('build');
@@ -577,6 +580,7 @@ function pickTarget(x, y, range, minRange = 0, toughest = false) {
     else score = -Math.sqrt(d2) + (inBase(z.x, z.y) ? 260 : 0) + (z.atk || z.atkS ? 80 : 0) + (z.type === 'boss' ? 40 : 0);
     if (score > bestScore) { bestScore = score; best = z; }
   }
+  if (!best && g.nests) for (const n of g.nests) { const d2 = (n.x - x) ** 2 + (n.y - y) ** 2; if (d2 <= (range + n.r) ** 2 && d2 >= m2) { best = n; break; } }
   return best;
 }
 function fire(src, target, dmg, color, spread = 0.05, muzzle = 26, ox = 0) {
@@ -608,6 +612,7 @@ function hurt(z, dmg, src) {
   const d = Math.min(z.hp, dmg);
   z.hp -= dmg; z.hitT = 0.07;
   if (src && src.dmgDone !== undefined) src.dmgDone += d;
+  if (z.nest) { if (z.hp <= 0) nestDestroyed(z); return; }
   if (z.hp <= 0) kill(z);
 }
 function spawnCoinFx(wx, wy, delay = 0) { g.coinsFx.push({ wx, wy, t: -delay }); }
@@ -635,10 +640,12 @@ function explode(x, y, dmg, r, src, o = {}) {
   g.shake = Math.max(g.shake, o.visual ? 10 : Math.min(14, 3 + r / 20));
   sfx(r > 200 ? 'bigboom' : 'boom');
   if (o.visual) return;
+  cleanBlight(x, y, r, 1.5 + dmg * 0.25);
   for (const z of g.zombies) {
     const d2 = (z.x - x) ** 2 + (z.y - y) ** 2;
     if (d2 < (r + z.r) ** 2) hurt(z, dmg * (1 - 0.5 * Math.sqrt(d2) / (r + z.r)), src);
   }
+  for (const n of g.nests || []) { const d2 = (n.x - x) ** 2 + (n.y - y) ** 2; if (d2 < (r + n.r) ** 2) hurt(n, dmg * 0.6, src); }
 }
 function floatText(x, y, text, color) { g.texts.push({ x, y, text, color, t: 0 }); }
 function dropPickup(type, x, y, v) { g.pickups.push({ type, x: x + rand(-8, 8), y: y + rand(-8, 8), t: 0, v: v || 0 }); }
@@ -673,7 +680,8 @@ function updateStruct(s, dt) {
   s.beam = null;
   if (isGatling(s)) s.spin = t ? Math.min(1, (s.spin || 0) + dt * 0.7) : Math.max(0, (s.spin || 0) - dt * 0.8);
   s.spinA = (s.spinA || 0) + dt * (2 + (s.spin || 0) * 30);
-  if (!t) return;
+  if (s.type === 'cleanser') return;
+  if (!t) { shootBlight(s, dt, range); return; }
   s.ang = lerpAngle(s.ang, Math.atan2(t.y - s.y, t.x - s.x), dt * 12);
   if (s.type === 'gun') s.mz = gunMuzzle(s);
   else {
@@ -978,6 +986,192 @@ function updateAir(dt) {
   g.air = g.air.filter(a => !a.done);
 }
 
+// ---------- Blight & Nests (Creeper World-style spreading goo) ----------
+// The map is split into 20px cells; each holds a blight depth that flows to lower neighbours like a fluid.
+// Intact walls hold it back up to their height; anything deeper spills over and eats the wall.
+const BC = 20, BGW = Math.ceil(WW / BC), BGH = Math.ceil(WH / BC);
+const WALL_HOLD = [0, 2.2, 4.5, 7];           // blight depth each fence level holds back
+let bDepth = new Float32Array(BGW * BGH), bNext = new Float32Array(BGW * BGH);
+let bCanvas = null, bCtx = null, bImg = null;
+const bIdx = (x, y) => clamp(Math.floor(y / BC), 0, BGH - 1) * BGW + clamp(Math.floor(x / BC), 0, BGW - 1);
+const blightAt = (x, y) => bDepth[bIdx(x, y)];
+function resetBlight() { bDepth.fill(0); bNext.fill(0); g.blightT = 0; g.bTarget = null; }
+function wallBetween(ax, ay, bx, by) {
+  // fence on the 80px-cell boundary between two blight cells, if any
+  if (ax !== bx) { const ex = Math.max(ax, bx) * BC; if (ex % CELL) return null; return g.fences.get((ex / CELL) + ',' + Math.floor(ay * BC / CELL) + ',W') || null; }
+  const ey = Math.max(ay, by) * BC; if (ey % CELL) return null; return g.fences.get(Math.floor(ax * BC / CELL) + ',' + (ey / CELL) + ',N') || null;
+}
+function placeNests(level) {
+  g.nests = [];
+  const n = Math.min(4, 1 + Math.floor(level / 2));
+  const R = rng(level * 104729 + 7), hx = (HQX + 0.5) * CELL, hy = (HQY + 0.5) * CELL;
+  let tries = 0;
+  while (g.nests.length < n && tries++ < 300) {
+    const a = R() * Math.PI * 2, d = 560 + R() * 220;
+    const x = clamp(hx + Math.cos(a) * d, 90, WW - 90), y = clamp(hy + Math.sin(a) * d, 90, WH - 90);
+    if (inPond(x, y) || g.nests.some(o => Math.hypot(o.x - x, o.y - y) < 380)) continue;
+    const hp = 650 * g.cfg.hpMul;
+    g.nests.push({ nest: true, x, y, r: 42, hp, max: hp, hitT: 0, emit: 2.6 + 0.55 * level, spawnT: 6 + R() * 4, t: R() * 6 });
+  }
+}
+function nestDestroyed(n) {
+  n.hp = 0; g.shake = 18; buzz([80, 40, 160]);
+  explode(n.x, n.y, 0, 150, null, { visual: true, crater: true });
+  const reward = 80 + 30 * g.level; g.coins += reward; g.earned += reward;
+  floatText(n.x, n.y - 50, 'NEST DESTROYED  +' + reward, '#ffcc33');
+  for (let i = 0; i < 8; i++) spawnCoinFx(n.x + rand(-40, 40), n.y + rand(-40, 40), i * 0.05);
+  g.nests = g.nests.filter(o => o.hp > 0);
+  if (!g.nests.length) { g.banner = { text: 'ALL NESTS DESTROYED', sub: 'The blight is broken. Level cleared!', t: 3 }; g.nestWin = 1.6; }
+}
+function cleanBlight(x, y, r, amount) {
+  const c0 = Math.floor((x - r) / BC), c1 = Math.floor((x + r) / BC), r0 = Math.floor((y - r) / BC), r1 = Math.floor((y + r) / BC);
+  for (let cy = Math.max(0, r0); cy <= Math.min(BGH - 1, r1); cy++) for (let cx = Math.max(0, c0); cx <= Math.min(BGW - 1, c1); cx++) {
+    const d = Math.hypot((cx + 0.5) * BC - x, (cy + 0.5) * BC - y); if (d > r) continue;
+    const i = cy * BGW + cx; bDepth[i] = Math.max(0, bDepth[i] - amount * (1 - 0.5 * d / r));
+  }
+}
+function updateBlight(dt) {
+  if (!g.nests) return;
+  for (const n of g.nests) { n.t += dt; n.hitT -= dt; }
+  g.blightT += dt;
+  if (g.blightT < 0.1) return;
+  const step = g.blightT; g.blightT = 0;
+  // nests ooze (slower between waves)
+  const rate = g.phase === 'wave' ? 1 : 0.35;
+  for (const n of g.nests) {
+    const i = bIdx(n.x, n.y); bDepth[i] = Math.min(14, bDepth[i] + n.emit * rate * step * 10);
+    // nests also send out a few zombies during waves
+    if (g.phase === 'wave') { n.spawnT -= step; if (n.spawnT <= 0) { n.spawnT = Math.max(3, 9 - g.level * 0.5); spawnZombie(Math.random() < 0.25 ? 'runner' : 'walker', 0, { x: n.x + rand(-30, 30), y: n.y + rand(-30, 30) }).fromNest = true; } }
+  }
+  // flow: each cell shares with its right and lower neighbour
+  bNext.set(bDepth);
+  const K = 0.22;
+  const wallLoad = new Map();
+  for (let y = 0; y < BGH; y++) for (let x = 0; x < BGW; x++) {
+    const i = y * BGW + x, d = bDepth[i];
+    for (let k = 0; k < 2; k++) {
+      const nx = x + (k === 0 ? 1 : 0), ny = y + (k === 1 ? 1 : 0);
+      if (nx >= BGW || ny >= BGH) continue;
+      const j = ny * BGW + nx, e = bDepth[j];
+      if (d < 0.02 && e < 0.02) continue;
+      let flow = (d - e) * K;
+      const f = wallBetween(x, y, nx, ny);
+      if (f && f.hp > 0) {
+        const hold = WALL_HOLD[f.tier || 1];
+        const hi = Math.max(d, e), lo = Math.min(d, e);
+        flow = Math.max(0, hi - hold - lo) * K * (d > e ? 1 : -1);
+        if (hi > 0.3) wallLoad.set(f, Math.max(wallLoad.get(f) || 0, hi));
+      }
+      bNext[i] -= flow; bNext[j] += flow;
+    }
+  }
+  for (let i = 0; i < bNext.length; i++) { let v = bNext[i] * 0.9985 - 0.0008; bDepth[i] = v > 0 ? Math.min(14, v) : 0; }
+  // blight eats walls it presses against, buildings it covers, and the HQ
+  for (const [f, depth] of wallLoad) { f.hp -= depth * 2.2 * step * shieldMul(f.mx, f.my); f.hitT = Math.max(f.hitT, 0.2); if (f.hp <= 0) { f.hp = 0; g.alerts.push({ x: f.mx, y: f.my, t: 3 }); } }
+  for (const s of g.structs.values()) { const d = blightAt(s.x, s.y); if (d > 0.4) { s.hp -= d * 4 * step * shieldMul(s.x, s.y); s.hitT = 0.2; if (s.hp <= 0 && g.structs.get(ck(s.cx, s.cy)) === s) destroyStruct(s); } }
+  const hq = blightAt((HQX + 0.5) * CELL, (HQY + 0.5) * CELL);
+  if (hq > 1) { g.hqBlight = (g.hqBlight || 0) + step; if (g.hqBlight > 5) { g.hqBlight = 0; g.base.hp -= 1; g.shake = 10; sfx('base'); buzz(80); floatText((HQX + 0.5) * CELL, (HQY + 0.5) * CELL - 40, '-1 HQ (blight)', '#c070ff'); } }
+  else g.hqBlight = 0;
+  // cleanser towers spray foam that dissolves blight
+  for (const s of g.structs.values()) if (s.type === 'cleanser') {
+    const R = DEF.cleanser.range * lv(s).range;
+    cleanBlight(s.x, s.y, R, (4 + 3 * s.lvl) * step * coreBoost(s.x, s.y));
+  }
+  for (const f of g.fires) cleanBlight(f.x, f.y, f.r, 3 * step);
+  // where to aim if there are no zombies: the deepest nearby blight (cached)
+  g.bPeak = null;
+}
+// deepest blight cell within range of (x, y), sampled on a coarse grid
+function blightTarget(x, y, range) {
+  let best = null, bd = 0.8;
+  const c0 = Math.max(0, Math.floor((x - range) / BC)), c1 = Math.min(BGW - 1, Math.floor((x + range) / BC));
+  const r0 = Math.max(0, Math.floor((y - range) / BC)), r1 = Math.min(BGH - 1, Math.floor((y + range) / BC));
+  for (let cy = r0; cy <= r1; cy += 2) for (let cx = c0; cx <= c1; cx += 2) {
+    const d = bDepth[cy * BGW + cx]; if (d <= bd) continue;
+    const px = (cx + 0.5) * BC, py = (cy + 0.5) * BC;
+    const dist = Math.hypot(px - x, py - y); if (dist > range) continue;
+    const w = d + (inBase(px, py) ? 3 : 0) - dist / 300;
+    if (w > bd) { bd = w; best = { x: px, y: py, depth: d, blight: true }; }
+  }
+  return best;
+}
+// towers with nothing to shoot fire at the blight instead
+function shootBlight(s, dt, range) {
+  s.bScanT = (s.bScanT || 0) - dt;
+  if (s.bScanT <= 0) { s.bPt = blightTarget(s.x, s.y, range); s.bScanT = 0.4; }
+  const p = s.bPt; if (!p) return;
+  s.ang = lerpAngle(s.ang, Math.atan2(p.y - s.y, p.x - s.x), dt * 10);
+  if (s.type === 'gun') s.mz = gunMuzzle(s);
+  else if (LOOK[s.type]) { const lk = lookOf(s); s.flip = lookFlip(lk, p.x - s.x); s.mz = muzzleAt(lk.k, s.x, structFoot(s), lk.w, s.flip); }
+  const from = s.mz || { x: s.x, y: s.y - 40 };
+  if (s.type === 'laser') { s.beam = p; cleanBlight(p.x, p.y, 34, 9 * dt * lv(s).dmg); return; }
+  if (s.cd > 0) return;
+  const d = DEF[s.type];
+  if (s.type === 'cannon' || s.type === 'mortar' || s.type === 'missile') {
+    lob(s, p.x, p.y, s.type === 'mortar' ? 1.2 : 0.5, 0, d.splash || 60, s.type === 'mortar' ? 'mortar' : 'shell', { arc: s.type === 'mortar' ? 150 : 14 });
+    s.cd = 1 / (d.rate || 1); s.recoil = 1; return;
+  }
+  if (s.type === 'tesla') { g.bolts.push({ pts: [[from.x, from.y], [p.x, p.y]], t: 0.15 }); cleanBlight(p.x, p.y, 50, 2.5 * lv(s).dmg); s.cd = 1 / d.rate; s.fireT = 0.33; return; }
+  g.tracers.push({ x1: from.x, y1: from.y, x2: p.x + rand(-8, 8), y2: p.y + rand(-8, 8), t: 0.07, c: '255,226,122', w: 2 });
+  cleanBlight(p.x, p.y, 24, s.type === 'sniper' ? 3 : 0.6 * lv(s).dmg);
+  s.cd = isGatling(s) ? 1 / 10 : 1 / (d.rate || 4); s.fireT = 0.33;
+  if (Math.random() < 0.3) g.fx.push({ k: 'p', x: p.x, y: p.y, vx: rand(-50, 50), vy: rand(-60, -10), life: 0.25, c: '#b86cff', s: 3 });
+}
+function drawBlight() {
+  if (!bCanvas) { bCanvas = document.createElement('canvas'); bCanvas.width = BGW; bCanvas.height = BGH; bCtx = bCanvas.getContext('2d'); bImg = bCtx.createImageData(BGW, BGH); }
+  const px = bImg.data, tw = g.time;
+  for (let i = 0; i < bDepth.length; i++) {
+    const d = bDepth[i], o = i * 4;
+    if (d < 0.08) { px[o + 3] = 0; continue; }
+    // thin film is dark violet, deep pools turn toxic green at the centre, with a slow wet shimmer
+    const k = Math.min(1, d / 7), shim = 0.5 + 0.5 * Math.sin(tw * 2.2 + (i % BGW) * 0.45 + Math.floor(i / BGW) * 0.3);
+    const deep = Math.max(0, (d - 3.5) / 6);
+    px[o] = 92 + 50 * k + 30 * shim - 60 * deep; px[o + 1] = 22 + 40 * shim * k + 170 * deep; px[o + 2] = 140 + 70 * k - 80 * deep;
+    px[o + 3] = Math.min(238, 150 + d * 30);
+  }
+  bCtx.putImageData(bImg, 0, 0);
+  ctx.save(); ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = 0.45; ctx.drawImage(bCanvas, 4, 6, BGW * BC, BGH * BC);       // shadow under the goo
+  ctx.globalAlpha = 1; ctx.drawImage(bCanvas, 0, 0, BGW * BC, BGH * BC);
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.18; ctx.drawImage(bCanvas, -3, -4, BGW * BC, BGH * BC);   // glossy highlight
+  ctx.restore();
+}
+function drawNest(n) {
+  const p = 0.5 + 0.5 * Math.sin(n.t * 3), x = n.x, y = n.y, hit = n.hitT > 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x + 6, y + 18, 56, 22, 0, 0, 6.283); ctx.fill();
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = hit ? '#e8d0ff' : '#3b1450';
+  ctx.beginPath();
+  for (let i = 0; i <= 16; i++) { const a = i / 16 * 6.283, r = 46 + Math.sin(a * 5 + n.t * 2) * 6; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.7 - 6); }
+  ctx.fill();
+  ctx.strokeStyle = '#7a2ea0'; ctx.lineWidth = 4;
+  for (let i = 0; i < 6; i++) { const a = i * 1.047 + 0.3; ctx.beginPath(); ctx.moveTo(0, -10); ctx.quadraticCurveTo(Math.cos(a) * 22, Math.sin(a) * 14 - 14, Math.cos(a) * 42, Math.sin(a) * 28 - 6); ctx.stroke(); }
+  ctx.globalCompositeOperation = 'lighter';
+  circle(0, -12, 16 + p * 8, 'rgba(160,255,80,' + (0.35 + 0.3 * p) + ')');
+  circle(0, -12, 8, '#d6ff8a');
+  ctx.restore();
+  hpBar(x, y - 64, 70, n.hp / n.max);
+  ctx.fillStyle = '#d6a8ff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('NEST', x, y - 70);
+}
+// coded Cleanser tower: tank of foam with a spray nozzle
+function drawCleanser(s) {
+  const x = s.x, fy = structFoot(s), R = DEF.cleanser.range * lv(s).range;
+  ctx.setLineDash([5, 9]); circle(x, s.y, R, 'rgba(160,240,255,0.04)', 'rgba(160,240,255,0.35)', 2); ctx.setLineDash([]);
+  ctx.save(); ctx.translate(x, fy);
+  ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(4, -4, 36, 14, 0, 0, 6.283); ctx.fill();
+  octagon(0, -10, 34, 15); ctx.fillStyle = '#2a3142'; ctx.fill(); ctx.strokeStyle = '#d9a93a'; ctx.lineWidth = 2; ctx.stroke();
+  const tank = ctx.createLinearGradient(-18, 0, 18, 0); tank.addColorStop(0, '#9ad8e8'); tank.addColorStop(0.5, '#e8fbff'); tank.addColorStop(1, '#6fb6c8');
+  ctx.fillStyle = tank; ctx.fillRect(-18, -60, 36, 46); ctx.beginPath(); ctx.ellipse(0, -60, 18, 7, 0, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#2a3142'; ctx.lineWidth = 2; ctx.strokeRect(-18, -60, 36, 46);
+  ctx.fillStyle = '#3fd0ff'; ctx.fillRect(-18, -40, 36, 5);
+  const a = g.time * 1.2 + x, nx = Math.cos(a) * 26, ny = Math.sin(a) * 12;
+  ctx.strokeStyle = '#4a5568'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, -66); ctx.lineTo(nx, -70 + ny); ctx.stroke();
+  ctx.restore();
+  if (Math.random() < 0.6) { const ang = g.time * 1.2 + x; g.fx.push({ k: 'p', x: x + Math.cos(ang) * 26, y: fy - 70 + Math.sin(ang) * 12, vx: Math.cos(ang) * 120, vy: Math.sin(ang) * 70 + 20, life: 0.8, c: Math.random() < 0.5 ? '#e8fbff' : '#9ad8e8', s: 4 }); }
+  ctx.fillStyle = '#3fd0ff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('★'.repeat(s.lvl), x, fy + 12);
+  if (s.hp < s.max) hpBar(x, fy - 84, 44, s.hp / s.max);
+}
+
 // ---------- update ----------
 function update(dt) {
   g.time += dt;
@@ -1031,6 +1225,11 @@ function update(dt) {
   for (const p of g.pickups) p.t += dt;
   g.pickups = g.pickups.filter(p => !p.got && p.t < 25);
 
+  // blight hurts and slows people standing in it
+  const hb = h.dead ? 0 : blightAt(h.x, h.y);
+  if (hb > 0.5) { h.hp -= hb * 3 * dt; h.hurtT = 0; if (h.hp <= 0 && !h.dead) heroDown(); }
+  for (const sd of g.soldiers) { const d = blightAt(sd.x, sd.y); if (d > 0.5 && !sd.inside) { sd.hp -= d * 3 * dt; sd.hurtT = 0; } }
+  for (const u of g.units) { if (DEF[u.type].fly) continue; const d = blightAt(u.x, u.y); if (d > 0.5) { u.hp -= d * 2.5 * dt; u.hitT = 0.1; } }
   // analog stick with a little acceleration so the hero starts and stops smoothly
   let wantX = 0, wantY = 0;
   if (g.joy && !h.dead) {
@@ -1039,7 +1238,7 @@ function update(dt) {
   }
   const acc = Math.min(1, dt * (wantX || wantY ? 14 : 18));
   h.vx = (h.vx || 0) + (wantX - (h.vx || 0)) * acc; h.vy = (h.vy || 0) + (wantY - (h.vy || 0)) * acc;
-  if (!h.dead && (Math.abs(h.vx) > 1 || Math.abs(h.vy) > 1)) { h.x = clamp(h.x + h.vx * dt, 16, WW - 16); h.y = clamp(h.y + h.vy * dt, 16, WH - 16); }
+  if (!h.dead && (Math.abs(h.vx) > 1 || Math.abs(h.vy) > 1)) { const sl = hb > 0.5 ? 0.6 : 1; h.x = clamp(h.x + h.vx * dt * sl, 16, WW - 16); h.y = clamp(h.y + h.vy * dt * sl, 16, WH - 16); }
   const hs = heroStats();
   h.cd -= dt; h.flash -= dt;
   const ht = h.dead ? null : pickTarget(h.x, h.y, hs.range);
@@ -1070,11 +1269,14 @@ function update(dt) {
   for (const u of g.units) if (u.hp <= 0) destroyUnit(u);
   g.units = g.units.filter(u => u.hp > 0);
   updateAir(dt);
+  updateBlight(dt);
+  if (g.nestWin) { g.nestWin -= dt; if (g.nestWin <= 0) { g.nestWin = 0; g.coins += 150; return levelWon(); } }
 
+  const shootables = g.nests && g.nests.length ? g.zombies.concat(g.nests) : g.zombies;
   for (const b of g.bullets) {
     b.px = b.x; b.py = b.y;
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-    for (const z of g.zombies) {
+    for (const z of shootables) {
       if (z.hp <= 0) continue;
       const r = z.r;
       const ex = b.x - b.px, ey = b.y - b.py, fx = b.px - z.x, fy = b.py - z.y;
@@ -1144,7 +1346,7 @@ function update(dt) {
     }
     const tx = tgt ? tgt.x : hqx + z.ox, ty = tgt ? tgt.y : hqy + z.oy;
     const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1;
-    const sp = z.sp * (z.hitT > 0 ? 0.55 : 1) * (inPond(z.x, z.y) ? 0.5 : 1) * dt;
+    const sp = z.sp * (z.hitT > 0 ? 0.55 : 1) * (inPond(z.x, z.y) ? 0.5 : 1) * (blightAt(z.x, z.y) > 0.5 ? 1.3 : 1) * dt;
     const side = Math.sin(z.wob) * 0.25;
     const vx = (dx / d) - (dy / d) * side, vy = (dy / d) + (dx / d) * side;
     moveZombie(z, vx * sp, vy * sp);
@@ -1560,6 +1762,7 @@ function drawGunTower(s) {
 }
 function drawStruct(s) {
   if (s.type === 'gun') return drawGunTower(s);
+  if (s.type === 'cleanser') return drawCleanser(s);
   const look = lookOf(s), x = s.x, fy = structFoot(s);
   let anim = null, frame = 0;
   if (s.fireT > 0 && ART[look.k].anims.fire) { anim = 'fire'; frame = Math.floor((0.33 - s.fireT) / 0.33 * ART[look.k].anims.fire.n); }
@@ -1723,6 +1926,7 @@ function draw() {
     ctx.strokeStyle = 'rgba(0,0,0,0.06)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, CELL - 1, CELL - 1);
   }
 
+  drawBlight();
   for (const d of g.decals) {
     if (!vis(d.x, d.y)) continue;
     ctx.globalAlpha = Math.min(1, d.life / 3) * 0.88;
@@ -1828,6 +2032,7 @@ function draw() {
   };
   const items = [];
   for (const s of g.structs.values()) if (vis(s.x, s.y)) items.push([structFoot(s), () => drawStruct(s)]);
+  for (const n of g.nests || []) if (vis(n.x, n.y, 60)) items.push([n.y + 20, () => drawNest(n)]);
   for (const f of g.fences.values()) if (f.tier > 1 && f.hp > 0 && vis(f.mx, f.my)) items.push([(f.horiz ? f.y1 : f.y2) + 6, () => drawSteelWall(f)]);
   for (const z of g.zombies) if (vis(z.x, z.y)) items.push([z.y + z.r * 0.4, () => drawZombie(z)]);
   for (const u of g.units) if (!DEF[u.type].fly && vis(u.x, u.y)) items.push([unitFoot(u), () => drawUnit(u)]);
@@ -1935,6 +2140,14 @@ function drawOffscreenAlerts() {
     ctx.restore();
   }
   ctx.globalAlpha = 1;
+  for (const n of g.nests || []) {
+    const s = worldToScreen(n.x, n.y);
+    if (s.x > 0 && s.x < W && s.y > HUD_H && s.y < H - BAR_H) continue;
+    const ax = clamp(s.x, 18, W - 18), ay = clamp(s.y, top, bot);
+    ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(s.y - ay, s.x - ax));
+    ctx.fillStyle = '#b36bff'; ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-7, -9); ctx.lineTo(-7, 9); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
   const hq = worldToScreen((HQX + 0.5) * CELL, (HQY + 0.5) * CELL);
   if (hq.x < 0 || hq.x > W || hq.y < HUD_H || hq.y > H - BAR_H) {
     const ax = clamp(hq.x, 24, W - 24), ay = clamp(hq.y, top + 10, bot - 10);
@@ -1974,6 +2187,7 @@ function drawHUD() {
   if (g.buff.power > 0) { ctx.fillStyle = '#3fd0ff'; ctx.fillText('💥x2 ' + Math.ceil(g.buff.power), bx, 30); }
   ctx.textAlign = 'right'; ctx.font = 'bold 20px system-ui';
   ctx.fillStyle = '#ff6b6b'; ctx.fillText('☠ ' + g.kills, W - 150, 34);
+  if (g.nests) { ctx.font = 'bold 13px system-ui'; ctx.fillStyle = '#c99bff'; ctx.fillText(g.nests.length ? '☣ ' + g.nests.length + ' nest' + (g.nests.length > 1 ? 's' : '') : '☣ clear', W - 150, 54); ctx.font = 'bold 20px system-ui'; }
   roundRect(W - 132, 12, 120, 38, 10); ctx.fillStyle = 'rgba(255,204,51,0.15)'; ctx.fill();
   coinIcon(W - 112, 31, 12);
   ctx.fillStyle = '#ffcc33'; ctx.fillText(Math.floor(g.coins), W - 22, 39);
@@ -2115,6 +2329,7 @@ function statRows(o) {
     rows.push(['Wall upgrades', 'Between waves, −20% cost, keeps ' + ENG_RESERVE + ' coins spare']);
     if (o.built) rows.push(['Walls upgraded', o.built]);
   }
+  if (o.type === 'cleanser') rows.push(['Clears blight', (4 + 3 * o.lvl) + ' depth/s in range']);
   if (o.type === 'core') rows.push(['Tower fire rate', '+' + Math.round((0.2 + 0.05 * o.lvl) * 100) + '% nearby']);
   if (o.type === 'bunker') {
     const ss = soldierStats();
@@ -2361,7 +2576,7 @@ function frame(t) {
 
 if (TEST) {
   window.__lg = {
-    get g() { return g; }, DEF, ABIL, startLevel, rebuildFences, newSoldier, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
+    get g() { return g; }, DEF, ABIL, startLevel, rebuildFences, newSoldier, blightAt, cleanBlight, placeNests, get bDepth() { return bDepth; }, BC, BGW, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
     step(sec) { for (let i = 0; i < sec * 30; i++) update(1 / 30); },
   };
 }
