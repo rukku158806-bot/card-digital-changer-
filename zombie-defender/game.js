@@ -893,6 +893,13 @@ $('retryBtn').onclick = () => startLevel(g.level);
 $('loseMenuBtn').onclick = toMenu;
 function toMenu() { state = 'menu'; buildLevels(); $('playBtn').textContent = 'Play level ' + save.unlocked; show('menu'); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+// Android Back button (called by the app wrapper). Returns true when the game handled it.
+window.androidBack = () => {
+  if (state === 'play') { pause(); return true; }
+  if (state === 'paused') { state = 'play'; show(null); return true; }
+  if (state === 'menu' && !document.getElementById('help').classList.contains('show')) return false;
+  toMenu(); return true;
+};
 
 // ---------- loop ----------
 let last = 0;

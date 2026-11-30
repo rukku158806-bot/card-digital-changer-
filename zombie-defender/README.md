@@ -15,3 +15,6 @@ You can also copy the folder to the phone and open `index.html`. The game runs t
 
 ## Credits
 Art by Kenney (www.kenney.nl), CC0. Sounds are generated in code.
+
+## Android APK
+`android/` is a small WebView app that bundles this folder and runs fully offline. GitHub Actions (`.github/workflows/android-apk.yml`) builds it on every push and publishes the `.apk` as a pre-release on the repo's **Releases** page. On the phone: download the `.apk`, open it, and allow "Install unknown apps" when asked.

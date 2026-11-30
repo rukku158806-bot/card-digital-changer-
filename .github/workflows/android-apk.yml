@@ -1,0 +1,58 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ccr-168cb65e-wuv2ex, main]
+    paths: ['zombie-defender/**', 'android/**', '.github/workflows/android-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Bundle the game into the app
+        run: |
+          mkdir -p android/app/src/main/assets/www
+          cp -r zombie-defender/index.html zombie-defender/game.js zombie-defender/assets \
+                zombie-defender/manifest.webmanifest zombie-defender/icon-192.png \
+                android/app/src/main/assets/www/
+
+      - name: Build APK
+        working-directory: android
+        run: gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk LastGateDefender-v1.0.${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LastGateDefender-apk
+          path: LastGateDefender-*.apk
+
+      - name: Publish as a GitHub release (easy phone download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-v1.0.${{ github.run_number }}
+          name: Last Gate Defender v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          body: |
+            Android APK built from ${{ github.sha }}.
+            On your phone: download the .apk below, open it, and allow "Install unknown apps" for your browser when asked.
+          files: LastGateDefender-*.apk

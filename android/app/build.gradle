@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+def vc = (project.findProperty('versionCode') ?: '1') as int
+
+android {
+    namespace 'com.lastgate.defender'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.lastgate.defender'
+        minSdk 21
+        targetSdk 34
+        versionCode vc
+        versionName "1.0.${vc}"
+    }
+    signingConfigs {
+        // Fixed key kept in the repo so every new build installs over the old one.
+        // Fine for sideloading; make a private key before publishing to Google Play.
+        shared {
+            storeFile file('lastgate.keystore')
+            storePassword 'lastgate'
+            keyAlias 'lastgate'
+            keyPassword 'lastgate'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.shared
+        }
+        debug { signingConfig signingConfigs.shared }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
