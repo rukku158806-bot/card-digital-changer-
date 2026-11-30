@@ -32,7 +32,7 @@ const DEF = {
   mortar:   { cat: 'tower', name: 'Mortar Tower', icon: 'tower_mortar', cost: 180, hp: 240, range: 640, minRange: 130, dmg: 12, rate: 0.4, splash: 95, desc: 'Huge range and blasts. Can\'t hit close.' },
   sniper:   { cat: 'tower', name: 'Sniper Tower', icon: 'tower_sniper', cost: 140, hp: 200, range: 700, dmg: 30, rate: 0.45, desc: 'Picks off the toughest zombie.' },
   wall:     { cat: 'legacy', name: 'Wall', icon: 'struct_wall', cost: 25, hp: 600, desc: 'Tough block zombies must break.' },
-  gate:     { cat: 'base', name: 'Gate', icon: 'struct_gate', cost: 45, hp: 450, regen: 6, desc: 'Armoured barrier your team walks through. Upgrade it to make it repair itself.' },
+  gate:     { cat: 'legacy', name: 'Gate', icon: 'struct_gate', cost: 45, hp: 450, regen: 6, desc: 'Armoured barrier your team walks through. Upgrade it to make it repair itself.' },
   bunker:   { cat: 'base', name: 'Bunker', icon: 'struct_bunker', cost: 160, hp: 1000, range: 300, dmg: 0.9, rate: 6, desc: 'Fortified gun nest, lots of health.' },
   shield:   { cat: 'base', name: 'Shield Generator', icon: 'struct_shield', cost: 200, hp: 320, radius: 210, desc: 'Halves damage to fences and buildings nearby.' },
   radar:    { cat: 'base', name: 'Radar', icon: 'ut_radar', cost: 120, hp: 200, radius: 260, desc: 'Towers nearby get +25% range.' },
@@ -256,7 +256,7 @@ function newGame(level) {
     soldiers: [], zombies: [], bullets: [], lobs: [], missiles: [], units: [], air: [], fires: [], bolts: [], tracers: [], pickups: [],
     fx: [], decals: [], texts: [], coinsFx: [], alerts: [],
     power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, shake: 0, flash: 0, banner: null, time: 0, boss: null,
-    cam: { x: 0, y: 0 }, joy: null, abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
+    cam: { x: 0, y: 0 }, joy: null, squadMode: save.squadMode || 'guard', abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
   };
   for (let x = HQX - 1; x <= HQX + 1; x++) for (let y = HQY - 1; y <= HQY + 2; y++) g.owned.add(ck(x, y));
   rebuildFences();
@@ -653,9 +653,12 @@ function updateStruct(s, dt) {
   s.spinA = (s.spinA || 0) + dt * (2 + (s.spin || 0) * 30);
   if (!t) return;
   s.ang = lerpAngle(s.ang, Math.atan2(t.y - s.y, t.x - s.x), dt * 12);
-  const lk = lookOf(s);
-  if (Math.abs(t.x - s.x) > 8) s.flip = lookFlip(lk, t.x - s.x);
-  s.mz = muzzleAt(lk.k, s.x, structFoot(s), lk.w, s.flip);
+  if (s.type === 'gun') s.mz = gunMuzzle(s);
+  else {
+    const lk = lookOf(s);
+    if (Math.abs(t.x - s.x) > 8) s.flip = lookFlip(lk, t.x - s.x);
+    s.mz = muzzleAt(lk.k, s.x, structFoot(s), lk.w, s.flip);
+  }
   const dmg = d.dmg * m.dmg;
   switch (s.type) {
     case 'gun':
@@ -955,9 +958,13 @@ function update(dt) {
   else if (g.joy) { const jx = g.joy.x - g.joy.ox, jy = g.joy.y - g.joy.oy; if (Math.hypot(jx, jy) > 6) h.ang = Math.atan2(jy, jx); }
 
   const ss = soldierStats();
+  const posts = g.squadMode === 'follow' ? null : guardPosts();
   for (const s of g.soldiers) {
-    const off = FORMATION[s.idx];
-    s.x += (h.x + off[0] - s.x) * Math.min(1, dt * 5); s.y += (h.y + off[1] - s.y) * Math.min(1, dt * 5);
+    let tx, ty;
+    if (posts) { [tx, ty] = posts[s.idx]; }
+    else { const off = FORMATION[s.idx]; tx = h.x + off[0]; ty = h.y + off[1]; }
+    const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy), step = Math.min(d, 210 * dt);
+    if (d > 1) { s.x += dx / d * step; s.y += dy / d * step; }
     s.cd -= dt; s.flash -= dt;
     const t = pickTarget(s.x, s.y, ss.range);
     if (t && s.cd <= 0) { fire(s, t, ss.dmg, '#ffe27a', 0.07, 26); s.cd = 1 / ss.rate * rand(0.9, 1.1); }
@@ -1121,6 +1128,32 @@ function update(dt) {
 
   if (g.base.hp <= 0) levelLost();
 }
+// guard posts: soldiers rush to wall sections being hit, the rest ring the HQ inside the base
+function guardPosts() {
+  const n = g.soldiers.length, posts = new Array(n), free = g.soldiers.map(s => s.idx);
+  const hqx = (HQX + 0.5) * CELL, hqy = (HQY + 0.5) * CELL;
+  const hot = [...g.fences.values()].filter(f => f.hitT > -2).sort((a, b) => a.hp / a.max - b.hp / b.max);
+  for (const f of hot) {
+    if (!free.length) break;
+    let ix = f.mx, iy = f.my;
+    if (f.horiz) iy += inBase(f.mx, f.my - 20) ? -34 : 34; else ix += inBase(f.mx - 20, f.my) ? -34 : 34;
+    for (const side of [-16, 16]) {
+      if (!free.length) break;
+      let bi = 0, bd = Infinity;
+      free.forEach((idx, k) => { const s = g.soldiers[idx], dd = Math.hypot(s.x - ix, s.y - iy); if (dd < bd) { bd = dd; bi = k; } });
+      const idx = free.splice(bi, 1)[0];
+      posts[idx] = f.horiz ? [ix + side, iy] : [ix, iy + side];
+    }
+  }
+  free.forEach((idx, k) => {
+    const a = (k / Math.max(1, free.length)) * Math.PI * 2 + 0.5;
+    let px = hqx + Math.cos(a) * 95, py = hqy + 40 + Math.sin(a) * 80;
+    for (let i = 0; i < 10 && !inBase(px, py); i++) { px += (hqx - px) * 0.25; py += (hqy - py) * 0.25; }
+    posts[idx] = [px, py];
+  });
+  return posts;
+}
+const squadRect = () => ({ x: 14, y: H - BAR_H - 250, w: 134, h: 40 });
 function heroDown() {
   const h = g.hero;
   h.dead = true; h.respawnT = 5; h.hp = 0;
@@ -1328,7 +1361,94 @@ function drawStructUnder(s) {
   }
   ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(s.x + 4, structFoot(s) - 8, 36, 16, 0, 0, 6.283); ctx.fill();
 }
+// ---- Gun Tower drawn in code (crisp at any zoom, turret turns all the way round) ----
+const GUN_HEAD = 66;   // turret height above the foot
+const gunBarrelLen = s => s.lvl >= 2 ? 40 : 36;
+function gunMuzzle(s) {
+  const a = s.ang, L = gunBarrelLen(s) + 6;
+  return { x: s.x + Math.cos(a) * L, y: structFoot(s) - GUN_HEAD + Math.sin(a) * L * 0.82 };
+}
+function octagon(cx, cy, rx, ry) {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; ctx.lineTo(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); }
+  ctx.closePath();
+}
+function drawGunTower(s) {
+  const x = s.x, fy = structFoot(s), lvl = s.lvl, a = s.ang, ca = Math.cos(a), sa = Math.sin(a) * 0.82;
+  const pulse = 0.6 + 0.4 * Math.sin(g.time * 4 + x);
+  const shake = s.hitT > 0 ? Math.sin(g.time * 50) * 1.5 : 0;
+  ctx.save(); ctx.translate(x + shake, fy); ctx.lineJoin = 'round';
+  // ground shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(4, -4, 40, 15, 0, 0, 6.283); ctx.fill();
+  // plinth: front band, then the octagonal top
+  octagon(0, -8, 38, 17); ctx.fillStyle = '#1c2230'; ctx.fill();
+  ctx.fillStyle = '#2a3142'; ctx.fillRect(-36, -22, 72, 14);
+  octagon(0, -22, 38, 17); const top = ctx.createLinearGradient(0, -39, 0, -5); top.addColorStop(0, '#6b7790'); top.addColorStop(1, '#3a4356'); ctx.fillStyle = top; ctx.fill();
+  ctx.strokeStyle = '#d9a93a'; ctx.lineWidth = 2; ctx.stroke();
+  for (const bx of [-24, 0, 24]) { ctx.fillStyle = 'rgba(63,208,255,' + pulse + ')'; ctx.fillRect(bx - 4, -18, 8, 6); }
+  ctx.fillStyle = '#e0b040'; ctx.fillRect(-30, -10, 6, 3); ctx.fillRect(24, -10, 6, 3);
+  // column
+  const col = ctx.createLinearGradient(-14, 0, 14, 0); col.addColorStop(0, '#2b3242'); col.addColorStop(0.5, '#556179'); col.addColorStop(1, '#232a38');
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-17, -28); ctx.lineTo(-12, -GUN_HEAD + 6); ctx.lineTo(12, -GUN_HEAD + 6); ctx.lineTo(17, -28); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#141820'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = 'rgba(63,208,255,' + (0.5 + 0.5 * pulse) + ')'; ctx.fillRect(-2, -GUN_HEAD + 12, 4, 26);
+  ctx.fillStyle = '#e0b040'; ctx.fillRect(-14, -34, 28, 3);
+  // turret: barrels behind the head when aiming away from the camera
+  const hy = -GUN_HEAD, rec = (s.recoil || 0) * 4 + (s.fireT > 0.2 ? 3 : 0);
+  const drawBarrels = () => {
+    const L = gunBarrelLen(s), ex = ca * (L - rec), ey = sa * (L - rec);
+    ctx.save(); ctx.translate(0, hy); ctx.lineCap = 'round';
+    const nx = -sa, ny = ca * 0.82; // across-the-barrel direction (squashed)
+    if (lvl === 1) {
+      for (const o of [-5, 5]) {
+        ctx.strokeStyle = '#1a1f2a'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(nx * o, ny * o); ctx.lineTo(ex + nx * o, ey + ny * o); ctx.stroke();
+        ctx.strokeStyle = '#4f5b72'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(nx * o, ny * o); ctx.lineTo(ex + nx * o, ey + ny * o); ctx.stroke();
+        ctx.fillStyle = '#3fd0ff'; ctx.beginPath(); ctx.arc(ex + nx * o, ey + ny * o, 3.2, 0, 6.283); ctx.fill();
+      }
+    } else {
+      // six barrels spinning: draw a sleeve, then barrel lines offset by the spin angle
+      ctx.strokeStyle = '#141820'; ctx.lineWidth = 17; ctx.beginPath(); ctx.moveTo(ca * 6, sa * 6); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.strokeStyle = '#2f3748'; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(ca * 6, sa * 6); ctx.lineTo(ex, ey); ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const ph = (s.spinA || 0) + i * Math.PI / 3, o = Math.sin(ph) * 5.5, front = Math.cos(ph) > 0;
+        ctx.strokeStyle = front ? '#8fa0bd' : '#4a556b'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(ca * 10 + nx * o, sa * 10 + ny * o); ctx.lineTo(ex + nx * o, ey + ny * o); ctx.stroke();
+      }
+      for (const t of [0.35, 0.8]) { ctx.strokeStyle = '#e0b040'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ca * L * t + nx * 8, sa * L * t + ny * 8); ctx.lineTo(ca * L * t - nx * 8, sa * L * t - ny * 8); ctx.stroke(); }
+      ctx.fillStyle = '#0d1016'; ctx.beginPath(); ctx.ellipse(ex, ey, 6, 6 * (0.6 + 0.4 * Math.abs(ca)), a, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = '#3fd0ff'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    if (lvl >= 3) for (const o of [-15, 15]) {
+      const px = nx * o, py = ny * o - 4;
+      ctx.fillStyle = '#2f3748'; ctx.fillRect(px - 6, py - 6, 12, 12); ctx.strokeStyle = '#e0b040'; ctx.lineWidth = 1.5; ctx.strokeRect(px - 6, py - 6, 12, 12);
+      ctx.fillStyle = '#ff4d3a'; for (const d of [-3, 3]) { ctx.beginPath(); ctx.arc(px + ca * 7 + d * 0.6, py + sa * 7 + d * 0.4, 2.4, 0, 6.283); ctx.fill(); }
+    }
+    ctx.restore();
+  };
+  if (sa < 0) drawBarrels();
+  // head
+  const head = ctx.createRadialGradient(-6, hy - 8, 2, 0, hy, 22);
+  head.addColorStop(0, '#8b97ad'); head.addColorStop(1, '#2a3142');
+  ctx.fillStyle = head; ctx.beginPath(); ctx.ellipse(0, hy, 20, 15, 0, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#141820'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = '#e0b040'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, hy + 2, 20, 15, 0, 0.2, Math.PI - 0.2); ctx.stroke();
+  ctx.fillStyle = 'rgba(63,208,255,' + (0.6 + 0.4 * pulse) + ')'; ctx.beginPath(); ctx.ellipse(ca * 9, hy + sa * 9 - 3, 5, 3.5, 0, 0, 6.283); ctx.fill();
+  // armour plates on both sides of the head turn with the aim
+  for (const side of [-1, 1]) {
+    const px = -sa * 17 * side, py = ca * 0.82 * 17 * side * 0.6 + hy;
+    ctx.fillStyle = '#3a4356'; ctx.beginPath(); ctx.ellipse(px, py, 8, 10, a, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = '#e0b040'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = 'rgba(63,208,255,' + (0.5 + 0.5 * pulse) + ')'; ctx.beginPath(); ctx.arc(px, py, 2.4, 0, 6.283); ctx.fill();
+  }
+  if (sa >= 0) drawBarrels();
+  ctx.restore();
+  if (s.fireT > 0.22 && s.mz) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; circle(s.mz.x, s.mz.y, 9 + Math.random() * 5, 'rgba(255,220,120,0.85)'); circle(s.mz.x, s.mz.y, 16, 'rgba(255,170,60,0.35)'); ctx.restore(); }
+  ctx.fillStyle = '#3fd0ff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText('★'.repeat(s.lvl), x, fy + 12);
+  if (s.hp < s.max) hpBar(x, fy - 100, 44, s.hp / s.max);
+}
 function drawStruct(s) {
+  if (s.type === 'gun') return drawGunTower(s);
   const look = lookOf(s), x = s.x, fy = structFoot(s);
   let anim = null, frame = 0;
   if (s.fireT > 0 && ART[look.k].anims.fire) { anim = 'fire'; frame = Math.floor((0.33 - s.fireT) / 0.33 * ART[look.k].anims.fire.n); }
@@ -1651,6 +1771,7 @@ function draw() {
     coinIcon(s.x + (W - 112 - s.x) * e, s.y - Math.sin(k * Math.PI) * 40 + (31 - s.y) * e, 8);
   }
   drawJoystick();
+  drawSquadToggle();
   drawHUD();
   drawBar();
 }
@@ -1754,6 +1875,14 @@ function drawHUD() {
   }
 }
 const startRect = () => ({ x: W / 2 - 120, y: H - BAR_H - 58, w: 240, h: 46 });
+function drawSquadToggle() {
+  if (!g.soldiers.length) return;
+  const r = squadRect(), guard = g.squadMode !== 'follow';
+  roundRect(r.x, r.y, r.w, r.h, 20); ctx.fillStyle = guard ? 'rgba(20,60,30,0.85)' : 'rgba(20,40,70,0.85)'; ctx.fill();
+  ctx.strokeStyle = guard ? '#4cd964' : '#3fd0ff'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText(guard ? '🛡 Guarding base' : '👣 Following you', r.x + r.w / 2, r.y + 25);
+}
 
 const BTN = ['recruit', 'power', 'repair', 'support', 'grenade'];
 function btnInfo(k) {
@@ -1926,6 +2055,14 @@ canvas.addEventListener('pointerdown', e => {
     if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) { startWave(); return; }
   }
   if (p.y < HUD_H) return;
+  if (g.soldiers.length) {
+    const r = squadRect();
+    if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) {
+      g.squadMode = g.squadMode === 'follow' ? 'guard' : 'follow'; save.squadMode = g.squadMode; persist(); sfx('buy');
+      floatText(g.hero.x, g.hero.y - 40, g.squadMode === 'follow' ? 'Squad: follow me' : 'Squad: guard the base', '#4cd964');
+      return;
+    }
+  }
   const jc = joyCenter();
   if (Math.hypot(p.x - jc.x, p.y - jc.y) < JOY_R + 30) {   // the fixed stick: movement only, never a tap
     g.joy = { id: e.pointerId, fixed: true, sox: jc.x, soy: jc.y, sx: p.x, sy: p.y, ox: jc.x, oy: jc.y, x: p.x, y: p.y, t: 0, dragged: true };
