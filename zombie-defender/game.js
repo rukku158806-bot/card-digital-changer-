@@ -811,7 +811,7 @@ function updateEngineer(u, dt) {
       if (u.prog >= ENG_BUILD_TIME) {
         const cost = Math.round(fenceUpCost(o) * ENG_DISCOUNT);
         if (g.coins >= cost && upgradeFence(o)) { g.coins -= cost; sfx('build'); floatText(o.mx, o.my - 26, FENCE_TIERS[o.tier].name + ' −' + cost, '#3fd0ff'); u.built = (u.built || 0) + 1; }
-        u.job = null; u.prog = 0;
+        u.job = null; u.prog = 0; u.working = false;
       }
     }
   }
@@ -1834,7 +1834,7 @@ function drawEngineer(u) {
   drawRot(u.hitT > 0 ? SPR.walker_hit : SPR.engineer, u.x, u.y + bob, u.ang, 0.95, 0.35, 0.5);
   circle(u.x, u.y + bob, 8, '#ffcc33', '#b8860b', 2);                 // hard hat
   ctx.fillStyle = '#b8860b'; ctx.fillRect(u.x - 8, u.y + bob - 1, 16, 2);
-  if (u.working) {
+  if (u.working && u.job) {
     const o = u.job.o, ox = o.mx ?? o.x, oy = o.my ?? o.y;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = 'rgba(159,232,255,0.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(u.x + Math.cos(u.ang) * 14, u.y + Math.sin(u.ang) * 14);
@@ -1845,7 +1845,7 @@ function drawEngineer(u) {
     roundRect(u.x - 22, u.y - 34, 44, 7, 3); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fill();
     ctx.fillStyle = '#3fd0ff'; ctx.fillRect(u.x - 21, u.y - 33, 42 * k, 5);
   }
-  if (u.hp < u.max) hpBar(u.x, u.y - (u.working && u.job.kind === 'upgrade' ? 44 : 32), 30, u.hp / u.max);
+  if (u.hp < u.max) hpBar(u.x, u.y - (u.working && u.job && u.job.kind === 'upgrade' ? 44 : 32), 30, u.hp / u.max);
   ctx.fillStyle = '#ffcc33'; ctx.font = 'bold 10px system-ui'; ctx.textAlign = 'center'; ctx.fillText('★'.repeat(u.lvl), u.x, u.y + 24);
 }
 function drawUnit(u) {
@@ -2647,15 +2647,16 @@ let last = 0;
 function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0);
   last = t;
-  if (state === 'play' && !g.uiOpen) update(dt);
-  if (g) draw();
+  // one bad frame must never freeze the game: log it and keep going
+  try { if (state === 'play' && !g.uiOpen) update(dt); } catch (e) { console.error(e); if (TEST) window.__frameErrors = (window.__frameErrors || 0) + 1; }
+  try { if (g) draw(); } catch (e) { console.error(e); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; if (TEST) window.__frameErrors = (window.__frameErrors || 0) + 1; }
   if (g && g.uiOpen && sheetCtx && sheetCtx.kind === 'info' && sheetCtx.o.hp <= 0) closeSheet();
   requestAnimationFrame(frame);
 }
 
 if (TEST) {
   window.__lg = {
-    get g() { return g; }, DEF, ABIL, establishBase, startLevel: L => { startLevel(L); if (window.__skipLand !== false) g.stage = 'assault'; }, rebuildFences, newSoldier, blightAt, cleanBlight, placeNests, get bDepth() { return bDepth; }, BC, BGW, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
+    get g() { return g; }, DEF, ABIL, establishBase, handleTap, startLevel: L => { startLevel(L); if (window.__skipLand !== false) g.stage = 'assault'; }, rebuildFences, newSoldier, blightAt, cleanBlight, placeNests, get bDepth() { return bDepth; }, BC, BGW, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
     step(sec) { for (let i = 0; i < sec * 30; i++) update(1 / 30); },
   };
 }
