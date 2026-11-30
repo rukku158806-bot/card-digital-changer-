@@ -33,10 +33,10 @@ const DEF = {
   sniper:   { cat: 'tower', name: 'Sniper Tower', icon: 'tower_sniper', cost: 140, hp: 200, range: 700, dmg: 30, rate: 0.45, desc: 'Picks off the toughest zombie.' },
   wall:     { cat: 'legacy', name: 'Wall', icon: 'struct_wall', cost: 25, hp: 600, desc: 'Tough block zombies must break.' },
   gate:     { cat: 'legacy', name: 'Gate', icon: 'struct_gate', cost: 45, hp: 450, regen: 6, desc: 'Armoured barrier your team walks through. Upgrade it to make it repair itself.' },
-  bunker:   { cat: 'base', name: 'Bunker', icon: 'struct_bunker', cost: 160, hp: 1000, range: 300, dmg: 0.9, rate: 6, desc: 'Fortified gun nest, lots of health.' },
+  bunker:   { cat: 'base', name: 'Bunker', icon: 'struct_bunker', cost: 140, hp: 1000, desc: 'Soldiers garrison inside (4, +1 per level): safe from zombies, +90 range, +25% damage.' },
   shield:   { cat: 'base', name: 'Shield Generator', icon: 'struct_shield', cost: 200, hp: 320, radius: 210, desc: 'Halves damage to fences and buildings nearby.' },
   radar:    { cat: 'base', name: 'Radar', icon: 'ut_radar', cost: 120, hp: 200, radius: 260, desc: 'Towers nearby get +25% range.' },
-  core:     { cat: 'base', name: 'Energy Core', icon: 'ut_core', cost: 150, hp: 260, income: 5, desc: 'Makes coins every 6 seconds.' },
+  core:     { cat: 'base', name: 'Energy Core', icon: 'ut_core', cost: 150, hp: 260, income: 5, radius: 200, desc: 'Makes coins and powers towers nearby: +25% fire rate.' },
   tank:     { cat: 'unit', name: 'Tank', icon: 'unit_tank', cost: 180, hp: 340, range: 300, dmg: 7, rate: 0.7, splash: 55, speed: 55, r: 22, desc: 'Armoured cannon. Guards its post.' },
   apc:      { cat: 'unit', name: 'APC', icon: 'unit_apc', cost: 140, hp: 280, range: 280, dmg: 0.8, rate: 6, speed: 80, r: 22, desc: 'Fast armoured machine gun.' },
   mech:     { cat: 'unit', name: 'Mech', icon: 'unit_mech', cost: 220, hp: 460, range: 300, dmg: 1.1, rate: 8, speed: 45, r: 22, desc: 'Walking twin-gun fortress.' },
@@ -327,6 +327,8 @@ const inBase = (x, y) => g.owned.has(ck(cellOf(x), cellOf(y)));
 // ---------- stats ----------
 const buffRate = () => g.buff.ammo > 0 ? 2 : 1;
 const buffDmg = () => g.buff.power > 0 ? 2 : 1;
+function newSoldier(i, x, y) { return { x, y, ang: -Math.PI / 2, cd: rand(0, 0.4), flash: 0, idx: i, spr: 'soldier' + (1 + (i % 4)), hp: 60, max: 60, hurtT: 0, bunker: null, inside: false }; }
+const bunkerCap = b => 3 + b.lvl;
 function heroStats() { const p = g.power; return { dmg: Math.pow(1.28, p) * buffDmg(), rate: 4 * Math.pow(1.1, p) * buffRate(), range: 340 }; }
 function soldierStats() { const p = g.power; return { dmg: 0.9 * Math.pow(1.28, p) * buffDmg(), rate: 2.6 * Math.pow(1.1, p) * buffRate(), range: 310 }; }
 function lv(o) {
@@ -336,6 +338,11 @@ const abilPower = () => g.cfg.hpMul * Math.pow(1.1, g.power);
 function radarBonus(x, y) {
   let b = 1;
   for (const s of g._radars || []) if (Math.hypot(s.x - x, s.y - y) < DEF.radar.radius * lv(s).range) b = Math.max(b, 1.15 + 0.1 * s.lvl);
+  return b;
+}
+function coreBoost(x, y) {
+  let b = 1;
+  for (const c of g._cores || []) if (Math.hypot(c.x - x, c.y - y) < DEF.core.radius * lv(c).range) b = Math.max(b, 1.2 + 0.05 * c.lvl);
   return b;
 }
 function shieldMul(x, y) {
@@ -361,7 +368,7 @@ function tryBuy(kind) {
   if (kind === 'recruit') {
     if (g.soldiers.length >= MAX_SOLDIERS || !spend(recruitCost())) return sfx('deny');
     const i = g.soldiers.length;
-    g.soldiers.push({ x: g.hero.x, y: g.hero.y, ang: -Math.PI / 2, cd: rand(0, 0.4), flash: 0, idx: i, spr: 'soldier' + (1 + (i % 4)) });
+    g.soldiers.push(newSoldier(i, g.hero.x, g.hero.y));
     floatText(g.hero.x, g.hero.y - 40, 'Soldier joined!', '#4cd964'); sfx('buy');
   } else if (kind === 'power') {
     if (g.power >= 12 || !spend(powerCost())) return sfx('deny');
@@ -637,12 +644,25 @@ function dropPickup(type, x, y, v) { g.pickups.push({ type, x: x + rand(-8, 8), 
 // ---------- towers & buildings ----------
 function updateStruct(s, dt) {
   const d = DEF[s.type], m = lv(s);
-  s.cd -= dt; s.flash -= dt; s.recoil = Math.max(0, (s.recoil || 0) - dt * 4); s.glow = Math.max(0, (s.glow || 0) - dt); s.fireT = Math.max(0, s.fireT - dt);
+  s.cd -= dt * coreBoost(s.x, s.y); s.flash -= dt; s.recoil = Math.max(0, (s.recoil || 0) - dt * 4); s.glow = Math.max(0, (s.glow || 0) - dt); s.fireT = Math.max(0, s.fireT - dt);
   s.hitT = (s.hitT || 0) - dt;
   if (d.regen && s.lvl >= 2) s.hp = Math.min(s.max, s.hp + d.regen * (s.lvl - 1) * dt);
   if (s.type === 'core') {
     s.acc = (s.acc || 0) + dt;
     if (s.acc >= 6) { s.acc = 0; const c = d.income * s.lvl; g.coins += c; g.earned += c; s.dmgDone += c; spawnCoinFx(s.x, s.y); floatText(s.x, s.y - 30, '+' + c, '#ffcc33'); }
+    return;
+  }
+  if (s.type === 'bunker') {
+    const crew = g.soldiers.filter(sd => sd.inside && sd.bunker === s);
+    s.crew = crew.length;
+    if (!crew.length) return;
+    const ss = soldierStats(), range = ss.range + 90;
+    const t = pickTarget(s.x, s.y, range);
+    if (!t) return;
+    const lk = LOOK.bunker;
+    if (Math.abs(t.x - s.x) > 8) s.flip = lookFlip(lk, t.x - s.x);
+    s.mz = muzzleAt(lk.k, s.x, structFoot(s), lk.w, s.flip);
+    if (s.cd <= 0) { fire(s, t, ss.dmg * 1.25 * (1 + 0.15 * (s.lvl - 1)), '#ffe27a', 0.08, 30, rand(-12, 12)); s.cd = 1 / (ss.rate * crew.length); }
     return;
   }
   if (!d.range) return;
@@ -674,7 +694,7 @@ function updateStruct(s, dt) {
       break;
     case 'missile': if (s.cd <= 0) { homing(s, t, dmg, d.splash, false); s.cd = 1 / (d.rate * (1 + 0.15 * (s.lvl - 1))); s.recoil = 1; } break;
     case 'laser':
-      s.beam = t; hurt(t, dmg * dt, s); s.shots += dt; sfx('laser');
+      s.beam = t; hurt(t, dmg * dt * coreBoost(s.x, s.y), s); s.shots += dt; sfx('laser');
       if (Math.random() < dt * 20) g.fx.push({ k: 'p', x: t.x, y: t.y, vx: rand(-60, 60), vy: rand(-60, 60), life: 0.2, c: '#9fe8ff', s: 3 });
       break;
     case 'tesla': {
@@ -962,16 +982,20 @@ function update(dt) {
   for (const s of g.soldiers) {
     let tx, ty;
     if (posts) { [tx, ty] = posts[s.idx]; }
-    else { const off = FORMATION[s.idx]; tx = h.x + off[0]; ty = h.y + off[1]; }
+    else { s.bunker = null; const off = FORMATION[s.idx]; tx = h.x + off[0]; ty = h.y + off[1]; }
     const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy), step = Math.min(d, 210 * dt);
     if (d > 1) { s.x += dx / d * step; s.y += dy / d * step; }
+    s.inside = !!(posts && s.bunker && g.structs.get(ck(s.bunker.cx, s.bunker.cy)) === s.bunker && d < 14);
+    s.hurtT = (s.hurtT || 0) - dt; s.hitT = (s.hitT || 0) - dt;
+    if (s.hurtT < -3 && s.hp < s.max) s.hp = Math.min(s.max, s.hp + (s.inside ? 15 : inBase(s.x, s.y) ? 8 : 2) * dt);
     s.cd -= dt; s.flash -= dt;
+    if (s.inside) continue;            // the bunker shoots for them
     const t = pickTarget(s.x, s.y, ss.range);
     if (t && s.cd <= 0) { fire(s, t, ss.dmg, '#ffe27a', 0.07, 26); s.cd = 1 / ss.rate * rand(0.9, 1.1); }
   }
 
-  g._radars = []; g._shields = [];
-  for (const s of g.structs.values()) { if (s.type === 'radar') g._radars.push(s); if (s.type === 'shield') g._shields.push(s); }
+  g._radars = []; g._shields = []; g._cores = [];
+  for (const s of g.structs.values()) { if (s.type === 'radar') g._radars.push(s); if (s.type === 'shield') g._shields.push(s); if (s.type === 'core') g._cores.push(s); }
   for (const s of g.structs.values()) updateStruct(s, dt);
   for (const u of g.units) updateUnit(u, dt);
   for (const u of g.units) if (u.hp <= 0) destroyUnit(u);
@@ -1041,10 +1065,11 @@ function update(dt) {
     const zIn = inBase(z.x, z.y);
     if (!h.dead) { const d = Math.hypot(h.x - z.x, h.y - z.y); if (d < td && (!inBase(h.x, h.y) || zIn)) { td = d; tgt = h; tr = 16; } }
     for (const u of ground) { const d = Math.hypot(u.x - z.x, u.y - z.y); if (d < td && (!inBase(u.x, u.y) || zIn)) { td = d; tgt = u; tr = DEF[u.type].r; } }
+    for (const sd of g.soldiers) { if (sd.inside || sd.hp <= 0) continue; const d = Math.hypot(sd.x - z.x, sd.y - z.y); if (d < td && (!inBase(sd.x, sd.y) || zIn)) { td = d; tgt = sd; tr = 13; } }
     if (tgt && td < z.r + tr) {
       z.ang = Math.atan2(tgt.y - z.y, tgt.x - z.x); z.atk = z.atkS = null;
       if (tgt === h) { h.hp -= z.dps * 1.6 * dt; h.hurtT = 0; if (h.hp <= 0 && !h.dead) heroDown(); }
-      else { tgt.hp -= z.dps * 1.6 * dt; tgt.hitT = 0.1; }
+      else { tgt.hp -= z.dps * 1.6 * dt; tgt.hitT = 0.1; if (tgt.hurtT !== undefined) tgt.hurtT = 0; }
       if (Math.random() < dt * 4) g.fx.push({ k: 'p', x: tgt.x, y: tgt.y, vx: rand(-80, 80), vy: rand(-80, 80), life: 0.3, c: tgt === h ? '#c01818' : '#ffb030', s: 3 });
       continue;
     }
@@ -1078,6 +1103,10 @@ function update(dt) {
   }
   if (g.zombies.some(z => z.atk || z.atkS)) { g.wallT = (g.wallT || 0) - dt; if (g.wallT <= 0) { sfx('wall'); g.wallT = 0.7; } }
   g.zombies = g.zombies.filter(z => z.hp > 0);
+  if (g.soldiers.some(sd => sd.hp <= 0)) {
+    for (const sd of g.soldiers) if (sd.hp <= 0) { floatText(sd.x, sd.y - 30, 'Soldier down!', '#ff6b6b'); g.decals.push({ x: sd.x, y: sd.y, a: rand(0, 6), s: 0.6, img: 'blood', life: 12 }); buzz(40); }
+    g.soldiers = g.soldiers.filter(sd => sd.hp > 0); g.soldiers.forEach((sd, i) => { sd.idx = i; });
+  }
   for (const f of g.fences.values()) { f.hitT -= dt; if (f.tier === 3 && f.hp > 0 && f.hitT < -2) f.hp = Math.min(f.max, f.hp + f.max * FENCE_TIERS[3].regen * dt); }
 
   const buckets = new Map();
@@ -1132,6 +1161,16 @@ function update(dt) {
 function guardPosts() {
   const n = g.soldiers.length, posts = new Array(n), free = g.soldiers.map(s => s.idx);
   const hqx = (HQX + 0.5) * CELL, hqy = (HQY + 0.5) * CELL;
+  for (const sd of g.soldiers) sd.bunker = null;
+  for (const b of g.structs.values()) {
+    if (b.type !== 'bunker') continue;
+    for (let k = 0; k < bunkerCap(b) && free.length; k++) {
+      let bi = 0, bd = Infinity;
+      free.forEach((idx, j) => { const sd = g.soldiers[idx], dd = Math.hypot(sd.x - b.x, sd.y - b.y); if (dd < bd) { bd = dd; bi = j; } });
+      const idx = free.splice(bi, 1)[0];
+      posts[idx] = [b.x, b.y]; g.soldiers[idx].bunker = b;
+    }
+  }
   const hot = [...g.fences.values()].filter(f => f.hitT > -2).sort((a, b) => a.hp / a.max - b.hp / b.max);
   for (const f of hot) {
     if (!free.length) break;
@@ -1351,6 +1390,9 @@ function drawStructUnder(s) {
     const R = d.radius * lv(s).range;
     circle(s.x, s.y, R, 'rgba(63,208,255,' + (0.05 + (s.glow || 0) * 0.3) + ')');
     ctx.setLineDash([10, 8]); circle(s.x, s.y, R, null, 'rgba(63,208,255,0.35)', 2); ctx.setLineDash([]);
+  } else if (s.type === 'core') {
+    const R = d.radius * lv(s).range;
+    ctx.setLineDash([4, 10]); circle(s.x, s.y, R, 'rgba(255,204,51,0.04)', 'rgba(255,204,51,0.35)', 2); ctx.setLineDash([]);
   } else if (s.type === 'radar') {
     const R = d.radius * lv(s).range;
     ctx.setLineDash([6, 10]); circle(s.x, s.y, R, null, 'rgba(76,217,100,0.25)', 2); ctx.setLineDash([]);
@@ -1467,7 +1509,12 @@ function drawStruct(s) {
   }
   ctx.fillStyle = '#3fd0ff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center';
   ctx.fillText('★'.repeat(s.lvl), x, fy + 12);
-  if (s.hp < s.max) hpBar(x, fy - look.w * 0.85, 44, s.hp / s.max);
+  if (s.type === 'bunker') {
+    const cap = bunkerCap(s), n = s.crew || 0, w = cap * 11;
+    roundRect(x - w / 2 - 4, fy - look.w * 0.78 - 2, w + 8, 14, 7); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fill();
+    for (let i = 0; i < cap; i++) circle(x - w / 2 + 5.5 + i * 11, fy - look.w * 0.78 + 5, 4, i < n ? '#4cd964' : 'rgba(255,255,255,0.18)');
+  }
+  if (s.hp < s.max) hpBar(x, fy - look.w * 0.85 - (s.type === 'bunker' ? 10 : 0), 44, s.hp / s.max);
 }
 function drawUnit(u) {
   const d = DEF[u.type], look = LOOK[u.type], fy = unitFoot(u);
@@ -1667,6 +1714,8 @@ function draw() {
     }
     };
   const drawSoldier = s => {
+    if (s.inside) return;
+    if (s.hp < s.max) hpBar(s.x, s.y - 30, 30, s.hp / s.max);
     shadow(s.x, s.y, 14);
     drawRot(IMG[s.spr], s.x, s.y, s.ang, 0.95, 0.35, 0.5);
     if (s.flash > 0) drawFlash(s.x, s.y, s.ang, 30, 0.28);
@@ -1969,6 +2018,15 @@ function statRows(o) {
   if (d.regen) rows.push(['Self-repair', o.lvl >= 2 ? d.regen * (o.lvl - 1) + ' /s' : 'from level 2']);
   if (o.type === 'shield') rows.push(['Damage taken', Math.round((0.6 - 0.1 * o.lvl) * 100) + '%']);
   if (o.type === 'radar') rows.push(['Range boost', '+' + Math.round((0.15 + 0.1 * o.lvl) * 100) + '%']);
+  if (o.type === 'core') rows.push(['Tower fire rate', '+' + Math.round((0.2 + 0.05 * o.lvl) * 100) + '% nearby']);
+  if (o.type === 'bunker') {
+    const ss = soldierStats();
+    rows.push(['Garrison', (o.crew || 0) + ' / ' + bunkerCap(o) + ' soldiers']);
+    rows.push(['Range', Math.round(ss.range + 90) + ' (+90)']);
+    rows.push(['Damage', (ss.dmg * 1.25 * (1 + 0.15 * (o.lvl - 1))).toFixed(1) + ' × ' + (o.crew || 0) + ' guns']);
+    if (!g.soldiers.length) rows.push(['Tip', 'Recruit soldiers to fill it']);
+    else if (g.squadMode === 'follow') rows.push(['Tip', 'Switch the squad to Guard to garrison']);
+  }
   if (o.dmgDone) rows.push([o.type === 'core' ? 'Coins made' : 'Total damage', Math.round(o.dmgDone)]);
   return rows;
 }
@@ -2118,7 +2176,7 @@ function applyCamp(c) {
   g.fenceTier = c.fenceTier || 1; g.owned = new Set(c.owned); g.fences = new Map(); rebuildFences();
   for (const [k, t] of c.fences || []) { const f = g.fences.get(k); if (f) { f.tier = t; f.max = f.hp = fenceMaxFor(t); } }
   for (const k of [...g.loot.keys()]) if (g.owned.has(k)) g.loot.delete(k);
-  for (let i = 0; i < c.soldiers; i++) g.soldiers.push({ x: g.hero.x, y: g.hero.y, ang: -Math.PI / 2, cd: rand(0, 0.4), flash: 0, idx: i, spr: 'soldier' + (1 + (i % 4)) });
+  for (let i = 0; i < c.soldiers; i++) g.soldiers.push(newSoldier(i, g.hero.x, g.hero.y));
   for (const t of c.structs) {
     if (t.type === 'gatling') { t.type = 'gun'; t.lvl = Math.max(2, t.lvl); }
     const st = placeStruct(t.type, t.cx, t.cy, true, true); if (!st) continue;
@@ -2202,7 +2260,7 @@ function frame(t) {
 
 if (TEST) {
   window.__lg = {
-    get g() { return g; }, DEF, ABIL, startLevel, rebuildFences, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
+    get g() { return g; }, DEF, ABIL, startLevel, rebuildFences, newSoldier, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
     step(sec) { for (let i = 0; i < sec * 30; i++) update(1 / 30); },
   };
 }
