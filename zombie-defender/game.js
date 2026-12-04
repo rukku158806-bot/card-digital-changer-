@@ -15,7 +15,26 @@ const COLS = 17, ROWS = 23;
 const WW = COLS * CELL, WH = ROWS * CELL;
 const HQX = 8, HQY = 11;
 const MAX_SOLDIERS = 6;
-const FORMATION = [[-46, 30], [46, 30], [-40, -34], [40, -34], [0, 52], [0, -56]];
+// Command Center floors: each floor built on top adds a bonus
+const HQ_FLOORS = [
+  null,
+  { name: 'Command Center', desc: 'Your HQ. Build floors on top of it.' },
+  { name: 'Workshop', cost: 300, desc: 'Engineers repair 50% faster, and you can have 6 of them.' },
+  { name: 'Quarters', cost: 500, desc: 'Room for 8 soldiers in your squad, and +2 HQ lives.' },
+  { name: 'Command Deck', cost: 800, desc: 'Land makes 25% more coins, +2 HQ lives, and a sign on the roof.' },
+];
+const hqLvl = () => (g && g.hqLvl) || 1;
+const maxSoldiers = () => MAX_SOLDIERS + (hqLvl() >= 3 ? 2 : 0);
+const maxEngineers = () => hqLvl() >= 2 ? 6 : 4;
+const hqLives = () => 10 + (hqLvl() >= 3 ? 2 : 0) + (hqLvl() >= 4 ? 2 : 0);
+function buildHQFloor() {
+  const n = hqLvl() + 1, F = HQ_FLOORS[n];
+  if (!F || !spend(F.cost)) return sfx('deny');
+  g.hqLvl = n; const add = hqLives() - g.base.max; g.base.max += add; g.base.hp += add;
+  floatText((HQX + 0.5) * CELL, HQY * CELL - 60, F.name + ' built!', '#3fd0ff'); sfx('build'); buzz(40);
+  for (let i = 0; i < 4; i++) g.fx.push({ k: 'star', x: (HQX + 0.5) * CELL + rand(-30, 30), y: HQY * CELL - 40 * n + rand(-20, 20), t: -i * 0.12, life: 1 });
+}
+const FORMATION = [[-46, 30], [46, 30], [-40, -34], [40, -34], [0, 52], [0, -56], [-70, 0], [70, 0]];
 const TAP_MOVE = 10, TAP_MS = 250;
 const JOY_R = 52;
 const joyCenter = () => ({ x: 78, y: H - BAR_H - 212 });
@@ -368,7 +387,7 @@ function shieldMul(x, y) {
 }
 
 // ---------- costs / economy ----------
-const recruitCost = () => [40, 70, 110, 160, 220, 300][g.soldiers.length] || Infinity;
+const recruitCost = () => [40, 70, 110, 160, 220, 300, 380, 460][g.soldiers.length] || Infinity;
 const powerCost = () => Math.round(50 * Math.pow(1.55, g.power));
 const expandCost = () => 30 + 3 * g.level;   // same price for every tile (and its wall) in a level
 const upgradeCost = o => Math.round(DEF[o.type].cost * 0.9 * o.lvl);
@@ -383,7 +402,7 @@ function spend(cost) {
 function tryBuy(kind) {
   if (g.stage !== 'assault' && (kind === 'recruit' || kind === 'support')) { floatText(g.hero.x, g.hero.y - 40, 'Unlocks when the base is established', '#ffcc33'); return sfx('deny'); }
   if (kind === 'recruit') {
-    if (g.soldiers.length >= MAX_SOLDIERS || !spend(recruitCost())) return sfx('deny');
+    if (g.soldiers.length >= maxSoldiers() || !spend(recruitCost())) return sfx('deny');
     const i = g.soldiers.length;
     g.soldiers.push(newSoldier(i, g.hero.x, g.hero.y));
     floatText(g.hero.x, g.hero.y - 40, 'Soldier joined!', '#4cd964'); sfx('buy');
@@ -458,7 +477,7 @@ function handleTap(wx, wy) {
   if (fb) return openFence(fb);
   const cx = cellOf(wx), cy = cellOf(wy), key = ck(cx, cy);
   if (g.owned.has(key)) {
-    if (cx === HQX && cy === HQY) return;
+    if (cx === HQX && cy === HQY) return openHQ();
     const s = g.structs.get(key);
     if (s) return openInfo(s);
     return openBuild(cx, cy);
@@ -765,7 +784,7 @@ function destroyStruct(s) {
 // ---------- units ----------
 // ---- Engineer: repairs the most damaged thing, rebuilds broken walls, upgrades walls between waves ----
 const ENG_RESERVE = 60, ENG_DISCOUNT = 0.8, ENG_BUILD_TIME = 3;
-const engRate = u => 30 + 15 * (u.lvl - 1);
+const engRate = u => (30 + 15 * (u.lvl - 1)) * (hqLvl() >= 2 ? 1.5 : 1);
 function fenceInner(f) {
   let ix = f.mx, iy = f.my;
   if (f.horiz) iy += inBase(f.mx, f.my - 20) ? -26 : 26; else ix += inBase(f.mx - 20, f.my) ? -26 : 26;
@@ -1061,7 +1080,7 @@ function stageUpdate(dt) {
   }
   if (g.liftT > 0) g.liftT -= dt;
   // land income: every tile you hold makes coins (Creeper World collectors)
-  g.incomeAcc += g.owned.size * (g.stage === 'establish' ? 0.22 : 0.1) * dt;
+  g.incomeAcc += g.owned.size * (g.stage === 'establish' ? 0.22 : 0.1) * (hqLvl() >= 4 ? 1.25 : 1) * dt;
   if (g.incomeAcc >= 1) { const c = Math.floor(g.incomeAcc); g.incomeAcc -= c; g.coins += c; g.earned += c; }
 }
 // the player decides when the base is established (any size from the minimum up)
@@ -1503,7 +1522,7 @@ function update(dt) {
   g.alerts = g.alerts.filter(a => a.t > 0);
 
   const vw = W / ZOOM, vh = viewH() / ZOOM;
-  const cx = clamp(h.x, vw / 2, WW - vw / 2), cy = clamp(h.y, vh / 2, WH - vh / 2);
+  const M = 170, cx = clamp(h.x, vw / 2 - M, WW - vw / 2 + M), cy = clamp(h.y, vh / 2 - M, WH - vh / 2 + M);
   g.cam.x += (cx - g.cam.x) * Math.min(1, dt * 6);
   g.cam.y += (cy - g.cam.y) * Math.min(1, dt * 6);
 
@@ -1684,6 +1703,48 @@ function drawGun(x, fy, w, ang, kind, flash, sleeve) {
   if (flash) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; circle(ex + ca * 4 * s, ey + sa * 4 * s, 7 * s + Math.random() * 3 * s, 'rgba(255,220,120,0.9)'); ctx.restore(); }
   return { x: ex, y: ey };
 }
+// one floor of the HQ (floor 2 workshop, 3 quarters, 4 command deck); its bottom sits at y = by
+function drawHQFloor(f, by, pulse) {
+  const off = f % 2 ? 4 : -4, w = 54, h = 32, x0 = -w / 2 + off, y0 = by - h;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x0 + 3, by - 2, w, 4);
+  const wall = ctx.createLinearGradient(x0, 0, x0 + w, 0); wall.addColorStop(0, '#9aa3ad'); wall.addColorStop(0.5, '#d8dde2'); wall.addColorStop(1, '#8a939c');
+  ctx.fillStyle = wall; rr(ctx, x0, y0, w, h, 5); ctx.fill(); ctx.strokeStyle = '#3a4356'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = '#5fa8a0'; ctx.fillRect(x0, by - 5, w, 4);                       // teal trim
+  // the window, lit warm from inside
+  const wx = x0 + 5, wy = y0 + 5, ww = w - 10, wh = h - 13;
+  const glow = ctx.createLinearGradient(0, wy, 0, wy + wh); glow.addColorStop(0, f === 4 ? '#204a66' : '#ffcf8a'); glow.addColorStop(1, f === 4 ? '#0f2433' : '#b0703a');
+  ctx.fillStyle = glow; ctx.fillRect(wx, wy, ww, wh);
+  ctx.save(); ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
+  if (f === 2) {        // workshop: robot arms over a bench
+    ctx.fillStyle = '#6b6f76'; ctx.fillRect(wx, wy + wh - 5, ww, 5);
+    for (const ax of [wx + 10, wx + ww - 12]) {
+      const sw = Math.sin(g.time * 3 + ax) * 0.5;
+      ctx.strokeStyle = '#e0a020'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(ax, wy + wh - 5); ctx.lineTo(ax + 3, wy + 7); ctx.lineTo(ax + 3 + Math.cos(sw) * 7, wy + 7 + Math.sin(sw) * 6 + 4); ctx.stroke();
+    }
+    if (Math.sin(g.time * 9) > 0.7) { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(wx + ww / 2, wy + wh - 7, 2, 0, 6.283); ctx.fill(); }
+  } else if (f === 3) { // quarters: bed, lamp, plant
+    ctx.fillStyle = '#8a5a3a'; ctx.fillRect(wx + 4, wy + wh - 7, 18, 5); ctx.fillStyle = '#e8e0d0'; ctx.fillRect(wx + 4, wy + wh - 9, 18, 3);
+    ctx.fillStyle = '#fff2b0'; ctx.beginPath(); ctx.arc(wx + ww - 14, wy + 6, 3, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#3e8a3e'; ctx.beginPath(); ctx.arc(wx + ww - 6, wy + wh - 8, 4, 0, 6.283); ctx.fill(); ctx.fillStyle = '#8a4a2a'; ctx.fillRect(wx + ww - 8, wy + wh - 5, 4, 5);
+  } else {              // command deck: glowing screens
+    for (let i = 0; i < 3; i++) { ctx.fillStyle = 'rgba(63,208,255,' + (0.5 + 0.4 * Math.sin(g.time * 2 + i)) + ')'; ctx.fillRect(wx + 4 + i * 12, wy + 4, 9, 7); }
+    ctx.fillStyle = '#ff4d4d'; ctx.fillRect(wx + ww - 8, wy + 5, 3, 3);
+  }
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(40,46,56,0.8)'; ctx.lineWidth = 1.5; ctx.strokeRect(wx, wy, ww, wh);
+  for (let i = 1; i < 3; i++) { ctx.beginPath(); ctx.moveTo(wx + ww * i / 3, wy); ctx.lineTo(wx + ww * i / 3, wy + wh); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(wx + 2, wy + 1, ww * 0.3, 2);   // glass shine
+}
+// roof sign on the Command Deck: a neon wrench over a banner
+function drawHQSign(pulse) {
+  ctx.strokeStyle = '#2a3142'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-18, -72); ctx.lineTo(-18, -96); ctx.moveTo(18, -72); ctx.lineTo(18, -96); ctx.stroke();
+  ctx.save(); ctx.translate(0, -104); ctx.rotate(-0.5);
+  ctx.strokeStyle = 'rgba(255,190,90,' + (0.6 + 0.4 * pulse) + ')'; ctx.shadowColor = '#ffb040'; ctx.shadowBlur = 8; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(10, 0); ctx.stroke(); ctx.beginPath(); ctx.arc(14, 0, 5, -2.3, 2.3); ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.restore();
+  ctx.fillStyle = '#2c4a7a'; rr(ctx, -30, -98, 60, 14, 3); ctx.fill(); ctx.strokeStyle = '#d8dde2'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 9px system-ui'; ctx.textAlign = 'center'; ctx.fillText('LAST GATE', 0, -88);
+}
 // Command Center (HQ), drawn in the same steel-and-gold style as the coded towers
 function drawHQ() {
   const x = (HQX + 0.5) * CELL, fy = (HQY + 1) * CELL - 6, pulse = 0.6 + 0.4 * Math.sin(g.time * 3);
@@ -1700,6 +1761,10 @@ function drawHQ() {
   ctx.fillStyle = 'rgba(63,208,255,' + pulse + ')'; ctx.fillRect(-8, -40, 16, 3);
   for (const wx of [-20, 12]) { ctx.fillStyle = 'rgba(63,208,255,' + (0.5 + 0.5 * pulse) + ')'; ctx.fillRect(wx, -62, 8, 10); }
   ctx.fillStyle = '#e0b040'; ctx.fillRect(-26, -72, 52, 4);
+  let fTop = -72;
+  for (let f = 2; f <= hqLvl(); f++) { drawHQFloor(f, fTop, pulse); fTop -= 34; }
+  ctx.translate(0, fTop + 72);
+  if (hqLvl() >= 4) drawHQSign(pulse);
   // dome + antenna + flag
   ctx.fillStyle = '#4a5568'; ctx.beginPath(); ctx.ellipse(0, -72, 18, 9, 0, Math.PI, 0); ctx.fill();
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; circle(0, -76, 6 + pulse * 3, 'rgba(63,208,255,0.5)'); ctx.restore();
@@ -2192,6 +2257,53 @@ function drawPickup(p) {
   drawArt(k, p.x, p.y + 14, 70, { anim: 'idle', frame: artFrame(k, 'idle', p.t) });
 }
 
+// steel deck plate for a base tile: panel seams, rivets, painted guide lines
+let hazardPat = null;
+function drawDeck(x, y, cx, cy) {
+  const shade = ((cx * 7 + cy * 13) % 5) * 3;
+  ctx.fillStyle = 'rgb(' + (156 + shade) + ',' + (163 + shade) + ',' + (170 + shade) + ')'; ctx.fillRect(x, y, CELL, CELL);
+  ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(x + 2, y + 2, CELL / 2 - 3, CELL / 2 - 3); ctx.fillRect(x + CELL / 2 + 1, y + CELL / 2 + 1, CELL / 2 - 3, CELL / 2 - 3);
+  ctx.strokeStyle = 'rgba(30,36,44,0.35)'; ctx.lineWidth = 1.5; ctx.strokeRect(x + 0.75, y + 0.75, CELL - 1.5, CELL - 1.5);
+  ctx.strokeStyle = 'rgba(30,36,44,0.15)'; ctx.beginPath(); ctx.moveTo(x + CELL / 2, y); ctx.lineTo(x + CELL / 2, y + CELL); ctx.moveTo(x, y + CELL / 2); ctx.lineTo(x + CELL, y + CELL / 2); ctx.stroke();
+  ctx.fillStyle = 'rgba(30,36,44,0.4)'; for (const [a, b] of [[5, 5], [CELL - 5, 5], [5, CELL - 5], [CELL - 5, CELL - 5]]) ctx.fillRect(x + a - 1, y + b - 1, 2, 2);
+  if ((cx * 3 + cy) % 7 === 0) { ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 12, y + 14); ctx.lineTo(x + 12, y + CELL - 14); ctx.lineTo(x + 30, y + CELL - 14); ctx.stroke(); }
+  if ((cx + cy * 5) % 9 === 0) { ctx.strokeStyle = 'rgba(242,194,48,0.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + 16, y + CELL - 18); ctx.lineTo(x + CELL / 2, y + 22); ctx.lineTo(x + CELL - 16, y + CELL - 18); ctx.stroke(); }
+}
+// space around the floating map: stars (screen space, slow parallax)
+let starCanvas = null;
+function drawSpace() {
+  if (!starCanvas) {
+    starCanvas = document.createElement('canvas'); starCanvas.width = 512; starCanvas.height = 512;
+    const x = starCanvas.getContext('2d'); x.fillStyle = '#060912'; x.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 160; i++) { x.fillStyle = 'rgba(255,255,255,' + (0.3 + Math.random() * 0.7) + ')'; const r = Math.random() < 0.1 ? 1.6 : 0.8; x.beginPath(); x.arc(Math.random() * 512, Math.random() * 512, r, 0, 6.283); x.fill(); }
+  }
+  const ox = -((g.cam.x * 0.15) % 512) - 512, oy = -((g.cam.y * 0.15) % 512) - 512;
+  for (let x = ox; x < W; x += 512) for (let y = oy; y < H; y += 512) ctx.drawImage(starCanvas, x, y);
+}
+// ringed planet, platform rim and landing pads with parked ships, outside the map edges (world space)
+function drawSpaceport() {
+  const px = -330, py = WH * 0.3, R = 240;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(210,190,150,0.35)'; ctx.lineWidth = 18; ctx.beginPath(); ctx.ellipse(px, py, R * 1.9, R * 0.45, -0.35, Math.PI * 0.95, Math.PI * 2.05); ctx.stroke();
+  const pg = ctx.createRadialGradient(px + 70, py - 80, 20, px, py, R); pg.addColorStop(0, '#f0dcb4'); pg.addColorStop(0.6, '#c9a878'); pg.addColorStop(1, '#5a4630');
+  ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px, py, R, 0, 6.283); ctx.fill();
+  ctx.globalAlpha = 0.25; ctx.strokeStyle = '#8a6a44'; ctx.lineWidth = 10; for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.ellipse(px, py + i * 60, R * Math.sqrt(1 - (i * 60 / R) ** 2), 8, 0, 0, 6.283); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = 'rgba(230,210,170,0.55)'; ctx.lineWidth = 14; ctx.beginPath(); ctx.ellipse(px, py, R * 1.9, R * 0.45, -0.35, -Math.PI * 0.05, Math.PI * 0.95); ctx.stroke();
+  ctx.restore();
+  // landing pads bolted to the platform, with parked ships
+  for (const [x, y, k, w] of [[WW + 130, WH * 0.35, 'air_gunship', 170], [WW + 130, WH * 0.72, 'air_fighter_jet', 150], [-130, WH * 0.78, 'air_bomber', 190]]) {
+    ctx.fillStyle = '#5a626c'; ctx.fillRect(x - 110, y - 90, 220, 180); ctx.fillStyle = '#6c757f'; ctx.fillRect(x - 104, y - 84, 208, 168);
+    ctx.fillStyle = hazardPat || '#f2c230'; ctx.fillRect(x - 110, y - 90, 220, 6); ctx.fillRect(x - 110, y + 84, 220, 6);
+    ctx.strokeStyle = 'rgba(242,194,48,0.8)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 62, 0, 6.283); ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x + 10, y + 30, w * 0.32, w * 0.12, 0, 0, 6.283); ctx.fill();
+    if (ART[k]) drawArt(k, x, y, w, { flip: x < 0, anim: 'fly', frame: 0 });
+  }
+  // platform rim around the map
+  ctx.fillStyle = '#3a4048'; ctx.fillRect(-16, -16, WW + 32, 16); ctx.fillRect(-16, WH, WW + 32, 16); ctx.fillRect(-16, 0, 16, WH); ctx.fillRect(WW, 0, 16, WH);
+  ctx.fillStyle = hazardPat || '#f2c230'; ctx.fillRect(-16, WH + 10, WW + 32, 6); ctx.fillRect(-16, -16, WW + 32, 6);
+  ctx.fillStyle = '#4a515a'; ctx.fillRect(WW + 16, WH * 0.35 - 30, 14, 60); ctx.fillRect(WW + 16, WH * 0.72 - 30, 14, 60); ctx.fillRect(-30, WH * 0.78 - 30, 14, 60);
+}
 function draw() {
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   if (!bgCanvas) buildBackground();
@@ -2203,6 +2315,8 @@ function draw() {
   if (g.shake > 0) ctx.translate(rand(-g.shake, g.shake) * 0.5, rand(-g.shake, g.shake) * 0.5);
   ctx.scale(ZOOM, ZOOM);
   ctx.translate(-g.cam.x, -g.cam.y);
+  ctx.save(); ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0); ctx.beginPath(); ctx.rect(0, HUD_H, W, viewH()); ctx.clip(); drawSpace(); ctx.restore();
+  drawSpaceport();
   const vx0 = g.cam.x - W / ZOOM / 2 - CELL, vx1 = g.cam.x + W / ZOOM / 2 + CELL;
   const vy0 = g.cam.y - viewH() / ZOOM / 2 - CELL, vy1 = g.cam.y + viewH() / ZOOM / 2 + CELL;
   const vis = (x, y, m = 0) => x > vx0 - m && x < vx1 + m && y > vy0 - m && y < vy1 + m;
@@ -2213,9 +2327,18 @@ function draw() {
     const [cx, cy] = k.split(',').map(Number);
     const x = cx * CELL, y = cy * CELL;
     if (!vis(x + 40, y + 40)) continue;
-    ctx.fillStyle = '#cfd4d8'; ctx.fillRect(x, y, CELL, CELL);
-    ctx.globalAlpha = 0.25; ctx.drawImage(IMG.stone, x, y, CELL, CELL); ctx.globalAlpha = 1;
-    ctx.strokeStyle = 'rgba(0,0,0,0.06)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, CELL - 1, CELL - 1);
+    drawDeck(x, y, cx, cy);
+  }
+  // yellow-and-black hazard stripes along the outer edge of the deck
+  if (!hazardPat) { const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'); x.fillStyle = '#1c1e22'; x.fillRect(0, 0, 16, 16); x.fillStyle = '#f2c230'; x.beginPath(); x.moveTo(0, 0); x.lineTo(8, 0); x.lineTo(0, 8); x.moveTo(16, 0); x.lineTo(16, 8); x.lineTo(8, 16); x.lineTo(0, 16); x.fill(); hazardPat = ctx.createPattern(c, 'repeat'); }
+  ctx.fillStyle = hazardPat;
+  for (const k of g.owned) {
+    const [cx, cy] = k.split(',').map(Number), x = cx * CELL, y = cy * CELL;
+    if (!vis(x + 40, y + 40)) continue;
+    if (!g.owned.has(ck(cx, cy - 1))) ctx.fillRect(x, y, CELL, 7);
+    if (!g.owned.has(ck(cx, cy + 1))) ctx.fillRect(x, y + CELL - 7, CELL, 7);
+    if (!g.owned.has(ck(cx - 1, cy))) ctx.fillRect(x, y, 7, CELL);
+    if (!g.owned.has(ck(cx + 1, cy))) ctx.fillRect(x + CELL - 7, y, 7, CELL);
   }
 
   drawBlight();
@@ -2592,7 +2715,7 @@ function drawSquadToggle() {
 const BTN = ['recruit', 'power', 'repair', 'support', 'grenade'];
 function btnInfo(k) {
   switch (k) {
-    case 'recruit': { const max = g.soldiers.length >= MAX_SOLDIERS; return { icon: '👤', label: 'Recruit', cost: max ? null : recruitCost(), max }; }
+    case 'recruit': { const max = g.soldiers.length >= maxSoldiers(); return { icon: '👤', label: 'Recruit', cost: max ? null : recruitCost(), max }; }
     case 'power': { const max = g.power >= 12; return { icon: '⚡', label: 'Power', cost: max ? null : powerCost(), max }; }
     case 'repair': { const full = fenceMissing() < 1; return { icon: '🪵', label: 'Repair', cost: full ? 0 : repairCost(), full }; }
     case 'support': return { icon: '📡', label: 'Support', support: true, ready: Object.keys(ABIL).filter(id => !(g.abCd[id] > 0)).length };
@@ -2657,7 +2780,8 @@ function renderBuild() {
       const [type, d] = items[i];
       if (lockedNow(type) || g.coins < d.cost) return sfx('deny');
       const { cx, cy } = sheetCtx;
-      if (d.max && g.units.filter(o => o.type === type).length >= d.max) { floatText((cx + 0.5) * CELL, (cy + 0.5) * CELL, 'Max ' + d.max + ' ' + d.name + 's', '#ff6b6b'); sfx('deny'); closeSheet(); return; }
+      const dmax = type === 'engineer' ? maxEngineers() : d.max;
+      if (dmax && g.units.filter(o => o.type === type).length >= dmax) { floatText((cx + 0.5) * CELL, (cy + 0.5) * CELL, 'Max ' + dmax + ' ' + d.name + 's', '#ff6b6b'); sfx('deny'); closeSheet(); return; }
       if (d.cat === 'unit') deployUnit(type, (cx + 0.5) * CELL, (cy + 0.5) * CELL);
       else placeStruct(type, cx, cy);
       closeSheet();
@@ -2694,6 +2818,19 @@ function statRows(o) {
   }
   if (o.dmgDone) rows.push([o.type === 'core' ? 'Coins made' : o.type === 'engineer' ? 'Health repaired' : 'Total damage', Math.round(o.dmgDone)]);
   return rows;
+}
+function openHQ() { sheetCtx = { kind: 'hq' }; openSheet(); renderHQ(); }
+function renderHQ() {
+  const n = hqLvl(), next = HQ_FLOORS[n + 1];
+  $('sheetTitle').textContent = 'Command Center';
+  $('sheetCoins').textContent = '🪙 ' + Math.floor(g.coins);
+  $('sheetTabs').innerHTML = '';
+  const built = HQ_FLOORS.slice(2, n + 1).map(F => '<div class="info-desc">✅ <b>' + F.name + '</b>: ' + F.desc + '</div>').join('');
+  $('sheetBody').innerHTML = '<div class="info"><div style="font-size:64px;width:96px;text-align:center">🏢</div><div class="st">' +
+    [['Floors', n + ' / 4'], ['HQ lives', Math.ceil(g.base.hp) + ' / ' + g.base.max], ['Squad', g.soldiers.length + ' / ' + maxSoldiers()], ['Engineers', 'up to ' + maxEngineers()]].map(([k, v]) => '<span>' + k + '</span><span>' + v + '</span>').join('') + '</div></div>' +
+    built + (next ? '<div class="info-desc">Next floor, <b>' + next.name + '</b>: ' + next.desc + '</div>' : '<div class="info-desc">All floors built.</div>') +
+    '<div class="acts"><button class="btn gold" id="hqUpBtn"' + (next ? '' : ' disabled') + '>' + (next ? '⬆ Build ' + next.name + ' · 🪙 ' + next.cost : 'Fully built') + '</button></div>';
+  $('hqUpBtn').onclick = () => { if (next && g.coins >= next.cost) { buildHQFloor(); renderHQ(); } else sfx('deny'); };
 }
 function openInfo(o) { sheetCtx = { kind: 'info', o }; g.sel = o; openSheet(); renderInfo(); }
 function renderInfo() {
@@ -2838,7 +2975,7 @@ function buildLevels() {
 }
 function campSnapshot(nextLevel) {
   return {
-    level: nextLevel, coins: Math.floor(g.coins), power: g.power, soldiers: g.soldiers.length,
+    level: nextLevel, coins: Math.floor(g.coins), power: g.power, soldiers: g.soldiers.length, hqLvl: hqLvl(),
     owned: [...g.owned], fenceTier: g.fenceTier || 1, fences: [...g.fences.values()].filter(f => f.tier > 1).map(f => [f.key, f.tier]),
     structs: [...g.structs.values()].map(s => ({ type: s.type, cx: s.cx, cy: s.cy, lvl: s.lvl, invested: s.invested })),
     units: g.units.filter(u => !u.temp).map(u => ({ type: u.type, hx: u.hx, hy: u.hy, lvl: u.lvl, invested: u.invested })),
@@ -2846,6 +2983,7 @@ function campSnapshot(nextLevel) {
 }
 function applyCamp(c) {
   g.coins = c.coins; g.power = c.power;
+  g.hqLvl = c.hqLvl || 1; g.base.max = g.base.hp = hqLives();
   g.fenceTier = c.fenceTier || 1; g.owned = new Set(c.owned); g.fences = new Map(); rebuildFences();
   for (const [k, t] of c.fences || []) { const f = g.fences.get(k); if (f) { f.tier = t; f.max = f.hp = fenceMaxFor(t); } }
   for (const k of [...g.loot.keys()]) if (g.owned.has(k)) g.loot.delete(k);
