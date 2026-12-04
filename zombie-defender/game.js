@@ -9,7 +9,8 @@
 const W = 540;
 const BAR_H = 96;
 const HUD_H = 64;
-const ZOOM = 0.86;
+const BASE_ZOOM = 0.86;
+let ZOOM = BASE_ZOOM;
 const CELL = 80;
 const COLS = 17, ROWS = 23;
 const WW = COLS * CELL, WH = ROWS * CELL;
@@ -286,7 +287,7 @@ function newGame(level) {
     owned: new Set(), fences: new Map(), structs: new Map(), loot: new Map(),
     hero: { x: (HQX + 0.5) * CELL, y: (HQY + 1.5) * CELL, ang: -Math.PI / 2, cd: 0, flash: 0, hp: 100, max: 100, hurtT: 0, dead: false, respawnT: 0 },
     soldiers: [], zombies: [], bullets: [], lobs: [], missiles: [], units: [], air: [], fires: [], bolts: [], tracers: [], pickups: [],
-    fx: [], decals: [], corpses: [], steps: [], stepT: 0, scrap: [], carry: 0, texts: [], coinsFx: [], alerts: [],
+    fx: [], decals: [], dmgNums: [], corpses: [], steps: [], stepT: 0, scrap: [], carry: 0, texts: [], coinsFx: [], alerts: [],
     power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, shake: 0, flash: 0, banner: null, time: 0, boss: null,
     cam: { x: 0, y: 0 }, joy: null, squadMode: save.squadMode || 'guard', engAuto: save.engAuto !== false, abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
   };
@@ -526,7 +527,7 @@ function startWave() {
     else if ((L >= 3 || w >= 3) && r < 0.27 + 0.02 * L) type = 'brute';
     else if (L >= 4 && r < 0.35 + 0.015 * L) type = 'spitter';
     q.push(type);
-    if (type !== 'brute') q.push(type, type);   // hordes: three small zombies for every regular one
+    if (type !== 'brute') q.push(type, type, type);   // hordes: four small zombies for every regular one
   }
   if (last) {
     if (L === 1) q.splice(Math.floor(q.length * 0.6), 0, 'brute', 'brute');
@@ -537,7 +538,7 @@ function startWave() {
   g.dirs = [];
   for (let i = 0; i < nDirs; i++) g.dirs.push((first + i * (3 + Math.floor(Math.random() * 2))) % 8);
   g.spawnQueue = q;
-  g.spawnGap = Math.max(0.05, (0.75 - 0.04 * L - 0.05 * w) / 2.6);
+  g.spawnGap = Math.max(0.04, (0.75 - 0.04 * L - 0.05 * w) / 3.4);
   g.spawnT = 0.5;
   g.banner = { text: last ? 'FINAL WAVE' : 'WAVE ' + w, sub: (last && L > 1 ? 'Boss incoming! ' : '') + 'From the ' + g.dirs.map(d => DIR_NAMES[d]).join(' & '), t: 2.6 };
   sfx('wave');
@@ -563,7 +564,7 @@ function spawnZombie(type, dirIdx, at) {
     coin: t.coin, hitT: 0, wob: rand(0, 6.28), ang: 0, atk: null, atkS: null, dmgBase: t.dmgBase, stun: 0,
     ox: rand(-30, 30), oy: rand(-30, 30),
   };
-  if (HORDE_SMALL.has(type)) { z.small = true; z.hp = z.max = hp / 3; z.dps /= 3; z.coin = Math.max(1, Math.round(t.coin / 3)); z.sc = t.sc * 0.62; z.r = t.r * 0.7; }
+  if (HORDE_SMALL.has(type)) { z.small = true; z.hp = z.max = hp / 4; z.dps /= 4; z.coin = t.coin / 4; z.sc = t.sc * 0.58; z.r = t.r * 0.65; }
   else if (type === 'brute') { z.sc = t.sc * 0.8; z.r = t.r * 0.85; }
   g.zombies.push(z);
   if (type === 'boss') g.boss = z;
@@ -644,8 +645,14 @@ function homing(src, target, dmg, r, small) {
   if (src.shots !== undefined) src.shots++;
   sfx('missile');
 }
+function dmgNum(x, y, v) {
+  if (g.dmgNums.length > 70) return;
+  const n = Math.max(1, Math.round(v * 10));
+  g.dmgNums.push({ x: x + rand(-8, 8), y: y - 20, n, t: 0, big: n >= 50 });
+}
 function hurt(z, dmg, src) {
   if (z.hp <= 0) return;
+  if (!z.nest && (!z.small || Math.random() < 0.5)) dmgNum(z.x, z.y - 10 * z.sc, Math.min(z.hp, dmg));
   const d = Math.min(z.hp, dmg);
   z.hp -= dmg; z.hitT = 0.07;
   if (src && src.dmgDone !== undefined) src.dmgDone += d;
@@ -682,14 +689,16 @@ function updateScrap(dt) {
 function kill(z) {
   g.kills++;
   if (!z.nest) { g.corpses.push({ x: z.x, y: z.y, t: 0, flip: Math.cos(z.ang) > 0, sc: z.sc, boss: z.type === 'boss' }); if (g.corpses.length > 40) g.corpses.shift(); }
-  const c = Math.round(z.coin * (1 + 0.1 * (g.level - 1)));
+  g.coinFrac = (g.coinFrac || 0) + z.coin * (1 + 0.1 * (g.level - 1));
+  const c = Math.floor(g.coinFrac); g.coinFrac -= c;
   g.coins += c; g.earned += c;
   g.decals.push({ x: z.x, y: z.y, a: rand(0, 6.28), s: z.sc * rand(0.6, 0.9), img: z.type === 'brute' || z.type === 'spitter' ? 'green' : (Math.random() < 0.5 ? 'blood' : 'blood2'), life: 12 });
   if (g.decals.length > 110) g.decals.shift();
   for (let i = 0; i < 6; i++) g.fx.push({ k: 'p', x: z.x, y: z.y, vx: rand(-120, 120), vy: rand(-120, 120), life: rand(0.2, 0.45), c: '#8b1010', s: rand(2, 4) });
-  spawnCoinFx(z.x, z.y);
+  if (!z.small || Math.random() < 0.35) spawnCoinFx(z.x, z.y);
+  if (!z.small) for (let i = 0; i < (z.type === 'boss' ? 24 : 6); i++) { const a = Math.random() * 6.283, sp = rand(80, 220); g.fx.push({ k: 'coinp', x: z.x, y: z.y - 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 - 140, life: rand(0.7, 1.1), z: 0 }); }
   dropScrap(z);
-  const r = z.small ? 0.03 + Math.random() * 2.97 : Math.random();
+  const r = z.small ? 0.03 + Math.random() * 3.97 : Math.random();
   if (r < 0.03) dropPickup('health', z.x, z.y);
   else if (r < 0.05) dropPickup('ammo', z.x, z.y);
   else if (r < 0.07) dropPickup('power', z.x, z.y);
@@ -1325,7 +1334,7 @@ function update(dt) {
     if (g.spawnQueue.length) {
       g.spawnT -= dt;
       if (g.spawnT <= 0) {
-        const burst = Math.random() < 0.3 ? Math.min(8 + Math.floor(Math.random() * 14), g.spawnQueue.length) : 1;
+        const burst = Math.random() < 0.35 ? Math.min(10 + Math.floor(Math.random() * 20), g.spawnQueue.length) : 1;
         const dir = g.dirs[Math.floor(Math.random() * g.dirs.length)];
         for (let i = 0; i < burst; i++) spawnZombie(g.spawnQueue.shift(), dir);
         g.spawnT = g.spawnGap * rand(0.6, 1.4) * (burst > 1 ? 2 : 1);
@@ -1545,10 +1554,11 @@ function update(dt) {
   }
 
   for (const f of g.fx) {
-    if (f.k === 'p' || f.k === 'smoke' || f.k === 'fog') { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 0.92; f.vy *= 0.92; f.life -= dt; f.age = (f.age || 0) + dt; }
+    if (f.k === 'coinp') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 420 * dt; f.vx *= 0.97; f.life -= dt; }
+    else if (f.k === 'p' || f.k === 'smoke' || f.k === 'fog') { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 0.92; f.vy *= 0.92; f.life -= dt; f.age = (f.age || 0) + dt; }
     else if (f.k === 'boom' || f.k === 'ring' || f.k === 'star') { f.t += dt; if (f.t > (f.k === 'star' ? 0.7 : f.big ? 0.9 : 0.5)) f.life = -1; }
   }
-  g.fx = g.fx.filter(f => (f.k === 'p' || f.k === 'smoke' || f.k === 'fog') ? f.life > 0 : f.life !== -1);
+  g.fx = g.fx.filter(f => (f.k === 'p' || f.k === 'smoke' || f.k === 'fog' || f.k === 'coinp') ? f.life > 0 : f.life !== -1);
   if (g.fx.length > 700) g.fx.splice(0, g.fx.length - 700);
   for (const b of g.bolts) b.t -= dt;
   g.bolts = g.bolts.filter(b => b.t > 0);
@@ -1564,6 +1574,8 @@ function update(dt) {
   g.steps = g.steps.filter(st => st.life > 0);
   g.decals = g.decals.filter(d => d.life > 0);
   for (const t of g.texts) t.t += dt;
+  for (const d of g.dmgNums) { d.t += dt; d.y -= 46 * dt; }
+  g.dmgNums = g.dmgNums.filter(d => d.t < 0.7);
   g.texts = g.texts.filter(t => t.t < 1.3);
   for (const a of g.alerts) a.t -= dt;
   g.alerts = g.alerts.filter(a => a.t > 0);
@@ -2582,10 +2594,24 @@ function draw() {
   }
 
   for (const u of g.units) if (DEF[u.type].fly && vis(u.x, u.y)) drawUnit(u);
+  ctx.textAlign = 'center';
+  for (const d of g.dmgNums) {
+    if (!vis(d.x, d.y)) continue;
+    const pop = d.t < 0.1 ? 0.6 + d.t * 4 : 1;
+    ctx.globalAlpha = d.t > 0.45 ? (0.7 - d.t) / 0.25 : 1;
+    ctx.font = '900 ' + Math.round((d.big ? 22 : 15) * pop) + 'px system-ui';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.strokeText('-' + d.n, d.x, d.y);
+    ctx.fillStyle = d.big ? '#ffcc33' : '#ffffff'; ctx.fillText('-' + d.n, d.x, d.y);
+  }
+  ctx.globalAlpha = 1;
 
   for (const f of g.fx) {
     if (f.k === 'p') { ctx.globalAlpha = Math.min(1, f.life * 4); ctx.fillStyle = f.c; ctx.fillRect(f.x - f.s / 2, f.y - f.s / 2, f.s, f.s); }
-    else if (f.k === 'fog') {
+    else if (f.k === 'coinp') {
+      ctx.globalAlpha = Math.min(1, f.life * 3); const sq = Math.abs(Math.sin(f.life * 14));
+      ctx.fillStyle = '#ffcc33'; ctx.beginPath(); ctx.ellipse(f.x, f.y, 5 * sq + 1, 5, 0, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 1; ctx.stroke();
+    } else if (f.k === 'fog') {
       if (!vis(f.x, f.y)) continue;
       ctx.globalAlpha = Math.min(0.45, f.life * 0.3);
       const w = 130 * f.s * (1 + (f.age || 0) * 0.5); drawGm('fog', f.x, f.y + w * 0.4, w);
@@ -3087,7 +3113,7 @@ function startLevel(L) {
 }
 function levelWon() {
   if (g.carry) { const c = g.carry * SCRAP_VALUE(); g.coins += c; g.earned += c; g.carry = 0; }
-  state = 'win';
+  state = 'win'; g.dmgNums = []; g.texts = [];
   const stars = g.base.hp >= g.base.max ? 3 : g.base.hp >= 5 ? 2 : 1;
   save.stars[g.level] = Math.max(save.stars[g.level] || 0, stars);
   save.unlocked = Math.max(save.unlocked, g.level + 1);
@@ -3099,7 +3125,9 @@ function levelWon() {
   $('winStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('winText').textContent = g.kills + ' zombies down · +' + bonus + ' coins bonus. Your base (' + g.owned.size + ' tiles, ' + g.structs.size + ' buildings, ' + g.units.filter(u => !u.temp).length + ' units), squad and coins carry over to level ' + (g.level + 1) + '.';
   sfx('win');
-  show('win');
+  // pull the camera back over the whole base before the results
+  if (TEST && !window.__outro) show('win');
+  else { g.outro = { t: 0, z0: ZOOM, x0: g.cam.x, y0: g.cam.y }; setTimeout(() => { if (state === 'win') show('win'); }, 2600); }
 }
 function levelLost() {
   state = 'lose';
@@ -3150,6 +3178,11 @@ function frame(t) {
   last = t;
   // one bad frame must never freeze the game: log it and keep going
   try { if (state === 'play' && !g.uiOpen) update(dt); } catch (e) { console.error(e); if (TEST) window.__frameErrors = (window.__frameErrors || 0) + 1; }
+  if (g && g.outro && state === 'win') {
+    const o = g.outro; o.t = Math.min(1, o.t + dt / 2.2); const k = o.t * o.t * (3 - 2 * o.t);
+    const target = Math.min(W / (baseRadius() * 2.4), viewH() / (baseRadius() * 2.4), BASE_ZOOM);
+    ZOOM = o.z0 + (target - o.z0) * k; g.cam.x = o.x0 + ((HQX + 0.5) * CELL - o.x0) * k; g.cam.y = o.y0 + ((HQY + 0.5) * CELL - o.y0) * k;
+  } else if (ZOOM !== BASE_ZOOM && state === 'play') ZOOM = BASE_ZOOM;
   try { if (g) draw(); } catch (e) { console.error(e); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; if (TEST) window.__frameErrors = (window.__frameErrors || 0) + 1; }
   if (g && g.uiOpen && sheetCtx && sheetCtx.kind === 'info' && sheetCtx.o.hp <= 0) closeSheet();
   requestAnimationFrame(frame);
