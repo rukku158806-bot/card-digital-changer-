@@ -286,7 +286,7 @@ function newGame(level) {
     owned: new Set(), fences: new Map(), structs: new Map(), loot: new Map(),
     hero: { x: (HQX + 0.5) * CELL, y: (HQY + 1.5) * CELL, ang: -Math.PI / 2, cd: 0, flash: 0, hp: 100, max: 100, hurtT: 0, dead: false, respawnT: 0 },
     soldiers: [], zombies: [], bullets: [], lobs: [], missiles: [], units: [], air: [], fires: [], bolts: [], tracers: [], pickups: [],
-    fx: [], decals: [], corpses: [], steps: [], stepT: 0, texts: [], coinsFx: [], alerts: [],
+    fx: [], decals: [], corpses: [], steps: [], stepT: 0, scrap: [], carry: 0, texts: [], coinsFx: [], alerts: [],
     power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, shake: 0, flash: 0, banner: null, time: 0, boss: null,
     cam: { x: 0, y: 0 }, joy: null, squadMode: save.squadMode || 'guard', engAuto: save.engAuto !== false, abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
   };
@@ -526,6 +526,7 @@ function startWave() {
     else if ((L >= 3 || w >= 3) && r < 0.27 + 0.02 * L) type = 'brute';
     else if (L >= 4 && r < 0.35 + 0.015 * L) type = 'spitter';
     q.push(type);
+    if (type !== 'brute') q.push(type, type);   // hordes: three small zombies for every regular one
   }
   if (last) {
     if (L === 1) q.splice(Math.floor(q.length * 0.6), 0, 'brute', 'brute');
@@ -536,7 +537,7 @@ function startWave() {
   g.dirs = [];
   for (let i = 0; i < nDirs; i++) g.dirs.push((first + i * (3 + Math.floor(Math.random() * 2))) % 8);
   g.spawnQueue = q;
-  g.spawnGap = Math.max(0.12, 0.75 - 0.04 * L - 0.05 * w);
+  g.spawnGap = Math.max(0.05, (0.75 - 0.04 * L - 0.05 * w) / 2.6);
   g.spawnT = 0.5;
   g.banner = { text: last ? 'FINAL WAVE' : 'WAVE ' + w, sub: (last && L > 1 ? 'Boss incoming! ' : '') + 'From the ' + g.dirs.map(d => DIR_NAMES[d]).join(' & '), t: 2.6 };
   sfx('wave');
@@ -549,6 +550,7 @@ const ZT = {
   spitter: { hp: 5, sp: [34, 42], dps: 7, coin: 7, r: 16, sc: 1.3, dmgBase: 1 },
   boss: { hp: 240, sp: [17, 19], dps: 60, coin: 90, r: 38, sc: 2.3, dmgBase: 10 },
 };
+const HORDE_SMALL = new Set(['walker', 'runner', 'spitter']);
 function spawnZombie(type, dirIdx, at) {
   const t = ZT[type];
   const hp = t.hp * g.cfg.hpMul * (1 + 0.07 * Math.max(0, g.wave - 1));
@@ -561,6 +563,8 @@ function spawnZombie(type, dirIdx, at) {
     coin: t.coin, hitT: 0, wob: rand(0, 6.28), ang: 0, atk: null, atkS: null, dmgBase: t.dmgBase, stun: 0,
     ox: rand(-30, 30), oy: rand(-30, 30),
   };
+  if (HORDE_SMALL.has(type)) { z.small = true; z.hp = z.max = hp / 3; z.dps /= 3; z.coin = Math.max(1, Math.round(t.coin / 3)); z.sc = t.sc * 0.62; z.r = t.r * 0.7; }
+  else if (type === 'brute') { z.sc = t.sc * 0.8; z.r = t.r * 0.85; }
   g.zombies.push(z);
   if (type === 'boss') g.boss = z;
   return z;
@@ -649,6 +653,32 @@ function hurt(z, dmg, src) {
   if (z.hp <= 0) kill(z);
 }
 function spawnCoinFx(wx, wy, delay = 0) { g.coinsFx.push({ wx, wy, t: -delay }); }
+// scrap dropped by zombies; carry it to the HQ to turn it into coins
+const SCRAP_VALUE = () => 2 + Math.floor(g.level / 2);
+const heroCap = () => 15 + 5 * Math.max(0, g.power - 1);
+function dropScrap(z) {
+  const n = z.type === 'boss' ? 10 : z.type === 'brute' ? 3 : Math.random() < 0.35 ? 1 : 0;
+  for (let i = 0; i < n; i++) g.scrap.push({ x: z.x + rand(-14, 14) * (n > 1 ? 2 : 1), y: z.y + rand(-10, 10) * (n > 1 ? 2 : 1), t: 0, kind: Math.floor(Math.random() * 3) });
+  if (g.scrap.length > 160) g.scrap.splice(0, g.scrap.length - 160);
+}
+function deliverScrap(n, x, y, who) {
+  const c = n * SCRAP_VALUE(); g.coins += c; g.earned += c;
+  floatText(x, y - 50, '📦 ' + n + ' scrap → +' + c, '#ffcc33'); sfx('coin');
+  for (let i = 0; i < Math.min(n, 8); i++) spawnCoinFx((HQX + 0.5) * CELL + rand(-20, 20), (HQY + 0.5) * CELL + rand(-20, 20), i * 0.05);
+}
+function updateScrap(dt) {
+  const h = g.hero, hq = { x: (HQX + 0.5) * CELL, y: (HQY + 0.5) * CELL };
+  for (const sc of g.scrap) sc.t += dt;
+  if (!h.dead) {
+    const cap = heroCap();
+    for (const sc of g.scrap) {
+      if (g.carry >= cap) break;
+      if (sc.t > 0.4 && Math.abs(sc.x - h.x) < 46 && Math.abs(sc.y - h.y) < 46) { sc.gone = true; g.carry++; if (Math.random() < 0.4) sfx('coin'); }
+    }
+    if (g.carry > 0 && Math.hypot(h.x - hq.x, h.y - hq.y) < 120) { g.deliverT = (g.deliverT || 0) - dt; if (g.deliverT <= 0) { const n = g.carry; g.carry = 0; deliverScrap(n, h.x, h.y); g.deliverT = 0.5; } }
+  }
+  g.scrap = g.scrap.filter(sc => !sc.gone && sc.t < 45);
+}
 function kill(z) {
   g.kills++;
   if (!z.nest) { g.corpses.push({ x: z.x, y: z.y, t: 0, flip: Math.cos(z.ang) > 0, sc: z.sc, boss: z.type === 'boss' }); if (g.corpses.length > 40) g.corpses.shift(); }
@@ -658,7 +688,8 @@ function kill(z) {
   if (g.decals.length > 110) g.decals.shift();
   for (let i = 0; i < 6; i++) g.fx.push({ k: 'p', x: z.x, y: z.y, vx: rand(-120, 120), vy: rand(-120, 120), life: rand(0.2, 0.45), c: '#8b1010', s: rand(2, 4) });
   spawnCoinFx(z.x, z.y);
-  const r = Math.random();
+  dropScrap(z);
+  const r = z.small ? 0.03 + Math.random() * 2.97 : Math.random();
   if (r < 0.03) dropPickup('health', z.x, z.y);
   else if (r < 0.05) dropPickup('ammo', z.x, z.y);
   else if (r < 0.07) dropPickup('power', z.x, z.y);
@@ -824,7 +855,22 @@ function updateEngineer(u, dt) {
   if (!engJobValid(u.job) || u.jobT <= 0) { const keep = u.job && u.job.kind === 'upgrade' && engJobValid(u.job); if (!keep) { u.job = engPickJob(u); u.prog = 0; } u.jobT = 0.7; }
   let tx, ty;
   if (u.job) { tx = u.job.x; ty = u.job.y; if (u.job.kind === 'repair' && u.job.o.type && u.job.o.cx === undefined) { tx = u.job.o.x; ty = u.job.o.y + 24; } }
-  else { const a = u.seed; tx = (HQX + 0.5) * CELL + Math.cos(a) * 60; ty = (HQY + 1.5) * CELL + Math.sin(a) * 30; }
+  else {
+    const a = u.seed, hqx = (HQX + 0.5) * CELL, hqy = (HQY + 0.5) * CELL;
+    tx = hqx + Math.cos(a) * 60; ty = hqy + CELL + Math.sin(a) * 30;
+    u.carry = u.carry || 0;
+    if (u.carry > 0 && Math.hypot(u.x - hqx, u.y - hqy) < 90) { deliverScrap(u.carry, u.x, u.y); u.carry = 0; }
+    let best = null, bd = Infinity;
+    if (u.carry < 8) {
+      const reach = baseRadius() + 140;
+      for (const sc of g.scrap) {
+        if (sc.t < 0.4 || Math.hypot(sc.x - hqx, sc.y - hqy) > reach || g.zombies.some(z => Math.abs(z.x - sc.x) < 90 && Math.abs(z.y - sc.y) < 90)) continue;
+        const d = Math.hypot(sc.x - u.x, sc.y - u.y); if (d < bd) { bd = d; best = sc; }
+      }
+    }
+    if (best) { tx = best.x; ty = best.y; if (bd < 22) { best.gone = true; u.carry++; } }
+    else if (u.carry > 0) { tx = hqx; ty = hqy + 50; }
+  }
   const dx = tx - u.x, dy = ty - u.y, dist = Math.hypot(dx, dy);
   if (dist > 18) {
     const st = Math.min(dist, DEF.engineer.speed * (1 + 0.15 * (u.lvl - 1)) * dt * (inPond(u.x, u.y) ? 0.6 : 1));
@@ -1279,7 +1325,7 @@ function update(dt) {
     if (g.spawnQueue.length) {
       g.spawnT -= dt;
       if (g.spawnT <= 0) {
-        const burst = Math.random() < 0.25 ? Math.min(3 + Math.floor(Math.random() * 6), g.spawnQueue.length) : 1;
+        const burst = Math.random() < 0.3 ? Math.min(8 + Math.floor(Math.random() * 14), g.spawnQueue.length) : 1;
         const dir = g.dirs[Math.floor(Math.random() * g.dirs.length)];
         for (let i = 0; i < burst; i++) spawnZombie(g.spawnQueue.shift(), dir);
         g.spawnT = g.spawnGap * rand(0.6, 1.4) * (burst > 1 ? 2 : 1);
@@ -1514,6 +1560,7 @@ function update(dt) {
   for (const c of g.corpses) { c.t += dt; if (c.t < 1) c.x += (c.flip ? 1 : -1) * 14 * dt; }
   g.corpses = g.corpses.filter(c => c.t < 2.2);
   for (const st of g.steps) st.life -= dt;
+  updateScrap(dt);
   g.steps = g.steps.filter(st => st.life > 0);
   g.decals = g.decals.filter(d => d.life > 0);
   for (const t of g.texts) t.t += dt;
@@ -1567,6 +1614,9 @@ const squadRect = () => ({ x: W - 148, y: H - BAR_H - 232, w: 134, h: 40 });
 function heroDown() {
   const h = g.hero;
   h.dead = true; h.respawnT = 5; h.hp = 0;
+  for (let i = 0; i < g.carry; i++) g.scrap.push({ x: h.x + rand(-40, 40), y: h.y + rand(-30, 30), t: 0, kind: i % 3 });
+  if (g.carry) floatText(h.x, h.y - 40, 'Dropped ' + g.carry + ' scrap!', '#ff6b6b');
+  g.carry = 0;
   g.shake = 14; buzz([100, 60, 200]); sfx('base');
   explode(h.x, h.y, 0, 60, null, { visual: true });
   g.banner = { text: "YOU'RE DOWN!", sub: 'Back at the HQ in 5 seconds', t: 2.5 };
@@ -1744,6 +1794,23 @@ function drawHQSign(pulse) {
   ctx.restore();
   ctx.fillStyle = '#2c4a7a'; rr(ctx, -30, -98, 60, 14, 3); ctx.fill(); ctx.strokeStyle = '#d8dde2'; ctx.lineWidth = 1.5; ctx.stroke();
   ctx.fillStyle = '#ffffff'; ctx.font = 'bold 9px system-ui'; ctx.textAlign = 'center'; ctx.fillText('LAST GATE', 0, -88);
+}
+// one piece of scrap: a crate, a gear or a plate (kind 0-2), centred at x, y
+function drawScrapPiece(x, y, kind, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(1, 7, 8, 3, 0, 0, 6.283); ctx.fill();
+  if (kind === 0) { ctx.fillStyle = '#a0673a'; ctx.fillRect(-7, -6, 14, 11); ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 1.5; ctx.strokeRect(-7, -6, 14, 11); ctx.beginPath(); ctx.moveTo(-7, -6); ctx.lineTo(7, 5); ctx.stroke(); }
+  else if (kind === 1) { ctx.fillStyle = '#9aa6b2'; ctx.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r = i % 2 ? 8 : 6; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.8); } ctx.fill(); ctx.fillStyle = '#4a5568'; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, 6.283); ctx.fill(); }
+  else { ctx.fillStyle = '#6f7a86'; ctx.beginPath(); ctx.moveTo(-8, 3); ctx.lineTo(-3, -6); ctx.lineTo(8, -3); ctx.lineTo(5, 5); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#ffcc33'; ctx.fillRect(-2, -2, 3, 3); }
+  ctx.restore();
+}
+// a wobbly stack of scrap on someone's back
+function drawCarryStack(x, fy, n, facingLeft, cap) {
+  if (n <= 0) return;
+  const shown = Math.min(n, 14), bx = x + (facingLeft ? 12 : -12), sway = Math.sin(g.time * 5) * 0.6;
+  for (let i = 0; i < shown; i++) drawScrapPiece(bx + sway * i * 0.5, fy - 28 - i * 6, 0, 0.8);
+  ctx.fillStyle = cap && n >= cap ? '#ff6b6b' : '#ffcc33'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText(n + (cap ? '/' + cap : ''), bx, fy - 36 - shown * 6);
 }
 // Command Center (HQ), drawn in the same steel-and-gold style as the coded towers
 function drawHQ() {
@@ -2094,6 +2161,7 @@ function drawStruct(s) {
 function drawEngineer(u) {
   const bob = u.moving ? Math.sin(u.t * 14) * 1.5 : 0;
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(u.x + 2, u.y + 10, 12, 4.5, 0, 0, 6.283); ctx.fill();
+  drawCarryStack(u.x, u.y + 12, u.carry || 0, Math.cos(u.ang) < 0, 0);
   drawChar('engineer', u.x, u.y + 12, 40, u.moving ? Math.floor(u.t * 10) : 0, u.ang, u.hitT > 0);
   { const s2 = 40 / 64, hx = u.x + (Math.cos(u.ang) < 0 ? -1 : 1) * 12 * s2, hy = u.y + 12 - 46 * s2 + (u.working ? Math.sin(u.t * 18) * 3 : 0);   // wrench
     ctx.strokeStyle = '#9aa6b2'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + (Math.cos(u.ang) < 0 ? -9 : 9), hy - 8); ctx.stroke(); }
@@ -2351,6 +2419,11 @@ function draw() {
   }
   ctx.globalAlpha = 1;
   for (const st of g.steps) { if (!vis(st.x, st.y)) continue; ctx.save(); ctx.globalAlpha = Math.min(0.5, st.life / 3); ctx.translate(st.x, st.y); ctx.rotate(st.a + Math.PI * 0.75); if (gmOk('steps')) ctx.drawImage(GM.steps, -10, -9, 20, 18); ctx.restore(); }
+  for (const sc of g.scrap) {
+    if (!vis(sc.x, sc.y)) continue;
+    const b = Math.sin(g.time * 4 + sc.x) * 2, k = Math.min(1, sc.t * 4), fade = sc.t > 40 ? (45 - sc.t) / 5 : 1;
+    ctx.globalAlpha = fade; drawScrapPiece(sc.x, sc.y - 4 - b - (1 - k) * 16, sc.kind, 1); ctx.globalAlpha = 1;
+  }
   for (const c of g.corpses) {
     if (!vis(c.x, c.y)) continue;
     const a = c.t < 1.4 ? 1 : 1 - (c.t - 1.4) / 0.8, w = 64 * c.sc * (c.boss ? 1.1 : 1);
@@ -2419,7 +2492,7 @@ function draw() {
     const fr = Math.floor(g.time * (z.type === 'runner' ? 9 : busy ? 8 : 5) + z.wob);
     drawChar(z.type, z.x, fy, zw, z.stun > 0 ? 0 : fr, z.ang, z.hitT > 0);
     if (z.stun > 0) circle(z.x, z.y, z.r + 4, null, 'rgba(127,232,255,0.8)', 2);
-    if (z.hp < z.max && z.type !== 'boss') {
+    if (z.hp < z.max && z.type !== 'boss' && !z.small) {
       const w = 26 * z.sc;
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(z.x - w / 2, z.y - 46 * z.sc, w, 4);
       ctx.fillStyle = '#ff4d4d'; ctx.fillRect(z.x - w / 2, z.y - 46 * z.sc, w * Math.max(0, z.hp / z.max), 4);
@@ -2443,6 +2516,7 @@ function draw() {
     ctx.beginPath(); ctx.arc(hs.x, hs.y, 24, g.time * 3, g.time * 3 + 4.4); ctx.stroke();
     circle(hs.x, hs.y, heroStats().range, null, 'rgba(127,232,255,0.12)', 2);
     const hw = 46, fy = hs.y + 12, moving = Math.abs(hs.vx || 0) + Math.abs(hs.vy || 0) > 8;
+    drawCarryStack(hs.x, fy, g.carry, Math.cos(hs.ang) < 0, heroCap());
     const m = drawChar('hero', hs.x, fy, hw, moving ? Math.floor(g.time * 9) : 0, hs.ang, hs.hurtT > -0.12);
     if (m) { hs.mz = m; if (hs.flash > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; circle(m.x, m.y, 8 + Math.random() * 4, 'rgba(255,220,120,0.9)'); ctx.restore(); } }
     if (hs.hp < hs.max) hpBar(hs.x, fy - 66, 44, hs.hp / hs.max);
@@ -2452,6 +2526,12 @@ function draw() {
     const t = hs.tgt, r = 22 * (t.sc || 1.5);
     ctx.save(); ctx.globalAlpha = 0.75; ctx.translate(t.x, t.y + (t.r || 20) * 0.45); ctx.scale(1, 0.55); ctx.rotate(g.time * 1.5);
     ctx.drawImage(GM.target, -r, -r * 0.81, r * 2, r * 1.62); ctx.restore();
+  }
+  if (g.carry > 0) {   // drop-off zone around the HQ
+    const pr = 0.5 + 0.5 * Math.sin(g.time * 4);
+    ctx.save(); ctx.setLineDash([12, 10]); ctx.lineDashOffset = -g.time * 30;
+    circle((HQX + 0.5) * CELL, (HQY + 0.5) * CELL, 120, 'rgba(255,204,51,' + (0.06 + 0.06 * pr) + ')', 'rgba(255,204,51,' + (0.5 + 0.4 * pr) + ')', 3);
+    ctx.restore();
   }
   const items = [];
   items.push([(HQY + 1) * CELL - 6, drawHQ]);
@@ -3006,6 +3086,7 @@ function startLevel(L) {
   state = 'play'; show(null);
 }
 function levelWon() {
+  if (g.carry) { const c = g.carry * SCRAP_VALUE(); g.coins += c; g.earned += c; g.carry = 0; }
   state = 'win';
   const stars = g.base.hp >= g.base.max ? 3 : g.base.hp >= 5 ? 2 : 1;
   save.stars[g.level] = Math.max(save.stars[g.level] || 0, stars);
