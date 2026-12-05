@@ -288,7 +288,7 @@ function newGame(level) {
     hero: { x: (HQX + 0.5) * CELL, y: (HQY + 1.5) * CELL, ang: -Math.PI / 2, cd: 0, flash: 0, hp: 100, max: 100, hurtT: 0, dead: false, respawnT: 0 },
     soldiers: [], zombies: [], bullets: [], lobs: [], missiles: [], units: [], air: [], fires: [], bolts: [], tracers: [], pickups: [],
     fx: [], decals: [], dmgNums: [], corpses: [], steps: [], stepT: 0, scrap: [], carry: 0, texts: [], coinsFx: [], alerts: [],
-    power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, shake: 0, flash: 0, banner: null, time: 0, boss: null,
+    power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, marks: [], estT: 0, breakT: 0, shake: 0, flash: 0, banner: null, time: 0, boss: null,
     cam: { x: 0, y: 0 }, joy: null, squadMode: save.squadMode || 'guard', engAuto: save.engAuto !== false, abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
   };
   for (let x = HQX - 1; x <= HQX + 1; x++) for (let y = HQY - 1; y <= HQY + 2; y++) g.owned.add(ck(x, y));
@@ -1129,19 +1129,22 @@ function stageUpdate(dt) {
       for (let i = 0; i < 28; i++) { const a = i / 28 * 6.283 + rand(-0.1, 0.1), sp = rand(120, 200); g.fx.push({ k: 'smoke', dust: true, x: hx + Math.cos(a) * 40, y: hy + 10 + Math.sin(a) * 26, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, life: rand(0.9, 1.5), s: rand(0.8, 1.2) }); }
       g.fx.push({ k: 'ring', x: hx, y: hy + 10, t: 0, r: 220, c: '226,196,150' });
       cleanBlight(hx, hy, 260, 20);
-      g.banner = { text: 'LEVEL ' + g.level + ' · TOUCHDOWN', sub: (g.landSub ? g.landSub + ' · ' : '') + 'Advised base size: ' + g.minTiles + '–' + g.maxTiles + ' tiles', t: 3.4 };
+      g.banner = { text: 'LEVEL ' + g.level + ' · TOUCHDOWN', sub: (g.landSub ? g.landSub + ' · ' : '') + '20 s to build, then the horde comes', t: 3.4 };
+      g.estT = TEST && !window.__estT ? 1e9 : 20;
     }
     return;
   }
   if (g.liftT > 0) g.liftT -= dt;
+  if (g.stage === 'establish') { g.estT -= dt; if (g.estT <= 0) establishBase(); }
+  else if (g.phase === 'break' && g.breakT > 0 && !g.outro) { g.breakT -= dt; if (g.breakT <= 0) startWave(); }
   // land income: every tile you hold makes coins (Creeper World collectors)
   g.incomeAcc += g.owned.size * (g.stage === 'establish' ? 0.22 : 0.1) * (hqLvl() >= 4 ? 1.25 : 1) * dt;
   if (g.incomeAcc >= 1) { const c = Math.floor(g.incomeAcc); g.incomeAcc -= c; g.coins += c; g.earned += c; }
 }
 // the player decides when the base is established (any size from the minimum up)
 function establishBase() {
-  if (g.stage !== 'establish' || g.owned.size < g.minTiles) { sfx('deny'); return false; }
-  g.stage = 'assault'; g.phase = 'break'; sfx('win'); buzz([80, 40, 80]);
+  if (g.stage !== 'establish') { sfx('deny'); return false; }
+  g.stage = 'assault'; g.phase = 'break'; g.breakT = TEST && !window.__estT ? 0 : 6; sfx('win'); buzz([80, 40, 80]);
   const chest = Math.floor(g.coins);
   g.warChest = chest;
   g.banner = { text: 'BASE ESTABLISHED', sub: g.owned.size + ' tiles · war chest of ' + chest + ' coins carried into the Assault', t: 3.6 };
@@ -1330,21 +1333,32 @@ function update(dt) {
   stageUpdate(dt);
   if (g.stage === 'land') { for (const f of g.fx) { if (f.life !== undefined) f.life -= dt; } return; }
 
+  for (const m of g.marks) {
+    m.t -= dt;
+    if (m.t <= 0) for (const ty of m.types) spawnZombie(ty, 0, { x: clamp(m.x + rand(-70, 70), 20, WW - 20), y: clamp(m.y + rand(-70, 70), 20, WH - 20) });
+  }
+  if (g.marks.length) g.marks = g.marks.filter(m => m.t > 0);
   if (g.phase === 'wave') {
     if (g.spawnQueue.length) {
       g.spawnT -= dt;
       if (g.spawnT <= 0) {
         const burst = Math.random() < 0.35 ? Math.min(10 + Math.floor(Math.random() * 20), g.spawnQueue.length) : 1;
         const dir = g.dirs[Math.floor(Math.random() * g.dirs.length)];
-        for (let i = 0; i < burst; i++) spawnZombie(g.spawnQueue.shift(), dir);
+        const types = g.spawnQueue.splice(0, burst);
+        if (burst > 1 || types[0] === 'boss' || types[0] === 'brute') {
+          // warn first: a red skull marks where the pack is about to come out
+          const a = dir * Math.PI / 4 + rand(-0.45, 0.45), R = Math.max(620, baseRadius() + 460) + rand(0, 80);
+          const hx = (HQX + 0.5) * CELL, hy = (HQY + 0.5) * CELL;
+          g.marks.push({ x: clamp(hx + Math.cos(a) * R, 60, WW - 60), y: clamp(hy + Math.sin(a) * R, 60, WH - 60), t: 1.3, types, boss: types.includes('boss') });
+        } else spawnZombie(types[0], dir);
         g.spawnT = g.spawnGap * rand(0.6, 1.4) * (burst > 1 ? 2 : 1);
       }
-    } else if (!g.zombies.length) {
+    } else if (!g.zombies.length && !g.marks.length) {
       const bonus = 20 + 6 * g.wave + 3 * g.level;
       g.coins += bonus; g.earned += bonus;
       if (g.wave >= g.cfg.waves) return levelWon();
-      g.phase = 'break';
-      g.banner = { text: 'WAVE CLEARED', sub: '+' + bonus + ' coins · get ready, then start', t: 2.4 };
+      g.phase = 'break'; g.breakT = TEST && !window.__estT ? 0 : 10;
+      g.banner = { text: 'WAVE CLEARED', sub: '+' + bonus + ' coins · next wave in 10 s', t: 2.4 };
     }
   }
 
@@ -1737,7 +1751,7 @@ for (const k of CHSHEET_TYPES) { const im = new Image(); im.src = artSrc('ch_' +
 function drawChar(k, x, fy, w, frame, ang, hit) {
   const sh = CHSHEET[k];
   if (sh && sh.img.complete && sh.img.naturalWidth) {
-    if (hit && !sh.hit) sh.hit = tinted(sh.img, '#ffffff', 0.65);
+    if (hit && !sh.hit) sh.hit = tinted(sh.img, k === 'boss' ? '#ff1a1a' : '#ffffff', k === 'boss' ? 0.55 : 0.65);
     const ca = Math.cos(ang), sa = Math.sin(ang), row = (sa < -0.25 ? 2 : 0) + (ca < 0 ? 1 : 0);
     const sc = w / 46 * 0.62, dw = 80 * sc, dh = 104 * sc, col = ((frame % 4) + 4) % 4;
     ctx.drawImage(hit ? sh.hit : sh.img, col * 80, row * 104, 80, 104, x - dw / 2, fy - dh + 5 * sc, dw, dh);
@@ -2594,6 +2608,14 @@ function draw() {
   }
 
   for (const u of g.units) if (DEF[u.type].fly && vis(u.x, u.y)) drawUnit(u);
+  for (const m of g.marks) {
+    const pulse = 0.5 + 0.5 * Math.sin(g.time * 14), k = 1 - m.t / 1.3, rr = (m.boss ? 90 : 60) + 14 * pulse;
+    ctx.fillStyle = 'rgba(255,30,30,' + (0.14 + 0.12 * pulse) + ')'; ctx.beginPath(); ctx.ellipse(m.x, m.y, rr, rr * 0.6, 0, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,60,60,0.9)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(m.x, m.y, rr, rr * 0.6, 0, 0, 6.283); ctx.stroke();
+    ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(m.x, m.y, rr * (1 - k), rr * 0.6 * (1 - k), 0, 0, 6.283); ctx.stroke();
+    ctx.font = (m.boss ? 64 : 44) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+    ctx.fillText('💀', m.x, m.y - 26 - 6 * pulse);
+  }
   ctx.textAlign = 'center';
   for (const d of g.dmgNums) {
     if (!vis(d.x, d.y)) continue;
@@ -2749,7 +2771,7 @@ function drawHUD() {
   coinIcon(W - 112, 31, 12);
   ctx.fillStyle = '#ffcc33'; ctx.fillText(Math.floor(g.coins), W - 22, 39);
 
-  if (g.stage === 'establish') { ctx.textAlign = 'center'; ctx.font = 'bold 13px system-ui'; ctx.fillStyle = '#b8f5c6'; ctx.fillText('PHASE 1 · ESTABLISH · +' + (g.owned.size * 0.22).toFixed(1) + ' coins/s', W / 2, HUD_H + 20); }
+  if (g.stage === 'establish') { ctx.textAlign = 'center'; ctx.font = 'bold 13px system-ui'; ctx.fillStyle = '#b8f5c6'; ctx.fillText('BUILD PHASE · +' + (g.owned.size * 0.22).toFixed(1) + ' coins/s', W / 2, HUD_H + 20); }
   if (g.phase === 'wave') {
     ctx.textAlign = 'center'; ctx.font = 'bold 13px system-ui'; ctx.fillStyle = '#ffb4b4';
     ctx.fillText((g.spawnQueue.length + g.zombies.length) + ' zombies left', W / 2, HUD_H + 20);
@@ -2776,25 +2798,14 @@ function drawHUD() {
     ctx.globalAlpha = 1;
   }
   if (g.stage === 'establish') {
-    const r = establishRect(), n = g.owned.size, lo = g.minTiles, hi = g.maxTiles;
-    const top = r.y - 62, bw = W - 60, bx = 30, scaleMax = hi + 6, px = v => bx + bw * Math.min(1, v / scaleMax);
-    ctx.fillStyle = 'rgba(10,12,16,0.85)'; ctx.fillRect(0, top - 22, W, r.h + 86);
-    // size bar: red below the minimum, green in the advised range, amber beyond it
-    roundRect(bx, top, bw, 14, 7); ctx.fillStyle = '#1c242d'; ctx.fill();
-    ctx.fillStyle = 'rgba(255,90,90,0.25)'; ctx.fillRect(bx, top, px(lo) - bx, 14);
-    ctx.fillStyle = 'rgba(76,217,100,0.25)'; ctx.fillRect(px(lo), top, px(hi) - px(lo), 14);
-    ctx.fillStyle = 'rgba(255,204,51,0.25)'; ctx.fillRect(px(hi), top, bx + bw - px(hi), 14);
-    const zone = n < lo ? '#ff6b6b' : n <= hi ? '#4cd964' : '#ffcc33';
-    roundRect(bx, top, Math.max(14, px(n) - bx), 14, 7); ctx.fillStyle = zone; ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillRect(px(lo) - 1, top - 4, 2, 22); ctx.fillRect(px(hi) - 1, top - 4, 2, 22);
-    ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText('min ' + lo, px(lo), top - 8); ctx.fillText('max ' + hi, px(hi), top - 8);
-    ctx.font = '13px system-ui'; ctx.fillStyle = zone;
-    ctx.fillText(n < lo ? 'Too small: expand to at least ' + lo + ' tiles (' + n + ' now)' : n < hi ? 'Good size (' + n + ' tiles). Establish when you are ready' : 'Maximum size (' + n + ' tiles). Spend the rest on defences', W / 2, top + 32);
-    const ok = n >= lo;
-    roundRect(r.x, r.y, r.w, r.h, 14); ctx.fillStyle = ok ? '#4cd964' : '#2a323a'; ctx.fill();
-    ctx.fillStyle = ok ? '#071a0c' : '#7d8894'; ctx.font = 'bold 17px system-ui';
-    ctx.fillText(ok ? '✅ ESTABLISH · carry 🪙' + Math.floor(g.coins) : '🔒 Establish at ' + lo + ' tiles', W / 2, r.y + 29);
+    const r = establishRect(), n = g.owned.size, hi = g.maxTiles, sec = Math.max(0, Math.ceil(g.estT));
+    ctx.fillStyle = 'rgba(10,12,16,0.8)'; ctx.fillRect(0, r.y - 34, W, r.h + 44);
+    ctx.font = '13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = n >= hi ? '#ffcc33' : '#dfe6ec';
+    ctx.fillText(n >= hi ? 'Maximum size (' + n + ' tiles) · spend the rest on defences' : 'Build fast! ' + n + ' / ' + hi + ' tiles · horde in ' + (sec < 1e6 ? sec + ' s' : '…'), W / 2, r.y - 14);
+    const hot = sec <= 5 && Math.sin(g.time * 12) > 0;
+    roundRect(r.x, r.y, r.w, r.h, 14); ctx.fillStyle = hot ? '#ff5a4a' : '#ff8a3a'; ctx.fill();
+    ctx.fillStyle = '#1a0805'; ctx.font = 'bold 18px system-ui';
+    ctx.fillText('⚔ FIGHT NOW' + (sec < 1e6 ? ' · ' + sec + ' s' : ''), W / 2, r.y + 29);
   } else if (g.stage === 'land') {
     ctx.fillStyle = 'rgba(10,12,16,0.7)'; ctx.fillRect(0, H * 0.4 - 30, W, 60);
     ctx.fillStyle = '#ffcc33'; ctx.font = '900 26px system-ui'; ctx.fillText('LANDING…', W / 2, H * 0.4 + 9);
@@ -2805,7 +2816,7 @@ function drawHUD() {
     ctx.fillText('Tap your ground to build · + to expand · 📡 air support', W / 2, r.y - 14);
     roundRect(r.x, r.y, r.w, r.h, 14); ctx.fillStyle = '#3fd0ff'; ctx.fill();
     ctx.fillStyle = '#081016'; ctx.font = 'bold 20px system-ui';
-    ctx.fillText('▶ START WAVE ' + (g.wave + 1), W / 2, r.y + 30);
+    ctx.fillText('▶ START WAVE ' + (g.wave + 1) + (g.breakT > 0 ? ' · ' + Math.ceil(g.breakT) + ' s' : ''), W / 2, r.y + 30);
   }
 }
 const startRect = () => ({ x: W / 2 - 120, y: H - BAR_H - 58, w: 240, h: 46 });
