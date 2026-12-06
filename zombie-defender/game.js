@@ -288,7 +288,7 @@ function newGame(level) {
     hero: { x: (HQX + 0.5) * CELL, y: (HQY + 1.5) * CELL, ang: -Math.PI / 2, cd: 0, flash: 0, hp: 100, max: 100, hurtT: 0, dead: false, respawnT: 0 },
     soldiers: [], zombies: [], bullets: [], lobs: [], missiles: [], units: [], air: [], fires: [], bolts: [], tracers: [], pickups: [],
     fx: [], decals: [], dmgNums: [], corpses: [], steps: [], stepT: 0, scrap: [], carry: 0, texts: [], coinsFx: [], alerts: [],
-    power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, marks: [], estT: 0, breakT: 0, shake: 0, flash: 0, banner: null, time: 0, boss: null,
+    power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, marks: [], estT: 0, breakT: 0, padPaid: new Map(), padT: 0, padKey: '', padBank: 0, flyCoins: [], shake: 0, flash: 0, banner: null, time: 0, boss: null,
     cam: { x: 0, y: 0 }, joy: null, squadMode: save.squadMode || 'guard', engAuto: save.engAuto !== false, abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
   };
   for (let x = HQX - 1; x <= HQX + 1; x++) for (let y = HQY - 1; y <= HQY + 2; y++) g.owned.add(ck(x, y));
@@ -486,8 +486,15 @@ function handleTap(wx, wy) {
   if (isFrontier(cx, cy)) {
     if (g.zombies.some(z => cellOf(z.x) === cx && cellOf(z.y) === cy)) { floatText(wx, wy, 'Zombies in the way!', '#ff6b6b'); return sfx('deny'); }
     if (blightAt((cx + 0.5) * CELL, (cy + 0.5) * CELL) > 1.5) { floatText(wx, wy, 'Clear the blight first!', '#c070ff'); return sfx('deny'); }
-    const c = expandCost();
+    const c = Math.ceil(Math.max(0, expandCost() - (g.padPaid.get(key) || 0)));
     if (!spend(c)) return floatText(wx, wy, 'Need ' + c + ' coins', '#ff6b6b');
+    claimTile(cx, cy, wx, wy);
+  }
+}
+function claimTile(cx, cy, wx, wy) {
+  const key = ck(cx, cy);
+  g.padPaid.delete(key);
+  {
     g.owned.add(key); rebuildFences(); sfx('build');
     g.fx.push({ k: 'star', x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, t: 0, life: 1 });
     const loot = g.loot.get(key);
@@ -662,15 +669,17 @@ function hurt(z, dmg, src) {
 function spawnCoinFx(wx, wy, delay = 0) { g.coinsFx.push({ wx, wy, t: -delay }); }
 // scrap dropped by zombies; carry it to the HQ to turn it into coins
 const SCRAP_VALUE = () => 2 + Math.floor(g.level / 2);
-const heroCap = () => 15 + 5 * Math.max(0, g.power - 1);
-function dropScrap(z) {
-  const n = z.type === 'boss' ? 10 : z.type === 'brute' ? 3 : Math.random() < 0.35 ? 1 : 0;
-  for (let i = 0; i < n; i++) g.scrap.push({ x: z.x + rand(-14, 14) * (n > 1 ? 2 : 1), y: z.y + rand(-10, 10) * (n > 1 ? 2 : 1), t: 0, kind: Math.floor(Math.random() * 3) });
-  if (g.scrap.length > 160) g.scrap.splice(0, g.scrap.length - 160);
+const heroCap = () => 40 + 10 * Math.max(0, g.power - 1);
+// kills spill gold coins on the floor; walk near them to scoop them onto your back
+function dropScrap(z, extra = 0) {
+  const n = extra + (z.type === 'boss' ? 10 : z.type === 'brute' ? 3 : Math.random() < 0.35 ? 1 : 0);
+  const spread = n > 1 ? 18 + 4 * Math.min(n, 12) : 10;
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, d = Math.random() * spread; g.scrap.push({ x: z.x + Math.cos(a) * d, y: z.y + Math.sin(a) * d * 0.7, sx: z.x, sy: z.y, t: 0, kind: 3 }); }
+  if (g.scrap.length > 220) { const old = g.scrap.splice(0, g.scrap.length - 220); g.coins += old.length * SCRAP_VALUE(); }
 }
 function deliverScrap(n, x, y, who) {
   const c = n * SCRAP_VALUE(); g.coins += c; g.earned += c;
-  floatText(x, y - 50, '📦 ' + n + ' scrap → +' + c, '#ffcc33'); sfx('coin');
+  floatText(x, y - 50, '🪙 +' + c + ' banked', '#ffcc33'); sfx('coin');
   for (let i = 0; i < Math.min(n, 8); i++) spawnCoinFx((HQX + 0.5) * CELL + rand(-20, 20), (HQY + 0.5) * CELL + rand(-20, 20), i * 0.05);
 }
 function updateScrap(dt) {
@@ -680,24 +689,50 @@ function updateScrap(dt) {
     const cap = heroCap();
     for (const sc of g.scrap) {
       if (g.carry >= cap) break;
-      if (sc.t > 0.4 && Math.abs(sc.x - h.x) < 46 && Math.abs(sc.y - h.y) < 46) { sc.gone = true; g.carry++; if (Math.random() < 0.4) sfx('coin'); }
+      if (sc.t < 0.4) continue;
+      const dx = h.x - sc.x, dy = h.y - sc.y, d = Math.hypot(dx, dy);
+      if (sc.mag || d < 120) { sc.mag = true; const st = Math.min(d, (500 + sc.t * 60) * dt); sc.x += dx / (d || 1) * st; sc.y += dy / (d || 1) * st; sc.sx = sc.x; sc.sy = sc.y; }
+      if (d < 24) { sc.gone = true; g.carry++; if (Math.random() < 0.4) sfx('coin'); }
     }
+    updatePad(dt);
     if (g.carry > 0 && Math.hypot(h.x - hq.x, h.y - hq.y) < 120) { g.deliverT = (g.deliverT || 0) - dt; if (g.deliverT <= 0) { const n = g.carry; g.carry = 0; deliverScrap(n, h.x, h.y); g.deliverT = 0.5; } }
   }
-  g.scrap = g.scrap.filter(sc => !sc.gone && sc.t < 45);
+  g.scrap = g.scrap.filter(sc => !sc.gone && sc.t < 60);
+  for (const f of g.flyCoins) f.t += dt * 2.6;
+  if (g.flyCoins.length) g.flyCoins = g.flyCoins.filter(f => f.t < 1);
+}
+// stand on a + tile outside the base and your coins pour into it until it is built
+function updatePad(dt) {
+  const h = g.hero, cx = cellOf(h.x), cy = cellOf(h.y), key = ck(cx, cy);
+  if (g.stage === 'land' || !isFrontier(cx, cy)) { g.padT = 0; g.padKey = ''; return; }
+  if (g.padKey !== key) { g.padKey = key; g.padT = 0; }
+  g.padT += dt;
+  if (g.padT < 0.3) return;
+  const px = (cx + 0.5) * CELL, py = (cy + 0.5) * CELL;
+  if (blightAt(px, py) > 1.5 || g.zombies.some(z => cellOf(z.x) === cx && cellOf(z.y) === cy)) return;
+  const cost = expandCost(), pv = SCRAP_VALUE();
+  let paid = g.padPaid.get(key) || 0, want = Math.min(cost - paid, cost * 1.4 * dt);
+  while (want > 0.001) {
+    if (g.padBank <= 0) {
+      if (g.carry > 0) { g.carry--; g.padBank += pv; g.earned += pv; g.flyCoins.push({ x0: h.x, y0: h.y - 40, x1: px, y1: py, t: 0 }); }
+      else if (g.coins >= 1) { const t = Math.min(g.coins, Math.ceil(want)); g.coins -= t; g.padBank += t; if (Math.random() < 0.5) g.flyCoins.push({ x0: h.x, y0: h.y - 30, x1: px, y1: py, t: 0 }); }
+      else break;
+    }
+    const t = Math.min(want, g.padBank); g.padBank -= t; paid += t; want -= t;
+  }
+  if (Math.random() < 0.3) sfx('coin');
+  if (paid >= cost - 0.001) { if (g.padBank > 0) { g.coins += g.padBank; g.padBank = 0; } claimTile(cx, cy, px, py); floatText(px, py - 30, 'EXPANDED!', '#4cd964'); g.padT = -0.4; }
+  else g.padPaid.set(key, paid);
 }
 function kill(z) {
   g.kills++;
   if (!z.nest) { g.corpses.push({ x: z.x, y: z.y, t: 0, flip: Math.cos(z.ang) > 0, sc: z.sc, boss: z.type === 'boss' }); if (g.corpses.length > 40) g.corpses.shift(); }
   g.coinFrac = (g.coinFrac || 0) + z.coin * (1 + 0.1 * (g.level - 1));
-  const c = Math.floor(g.coinFrac); g.coinFrac -= c;
-  g.coins += c; g.earned += c;
+  const pv = SCRAP_VALUE(), np = Math.floor(g.coinFrac / pv); g.coinFrac -= np * pv;
   g.decals.push({ x: z.x, y: z.y, a: rand(0, 6.28), s: z.sc * rand(0.6, 0.9), img: z.type === 'brute' || z.type === 'spitter' ? 'green' : (Math.random() < 0.5 ? 'blood' : 'blood2'), life: 12 });
   if (g.decals.length > 110) g.decals.shift();
   for (let i = 0; i < 6; i++) g.fx.push({ k: 'p', x: z.x, y: z.y, vx: rand(-120, 120), vy: rand(-120, 120), life: rand(0.2, 0.45), c: '#8b1010', s: rand(2, 4) });
-  if (!z.small || Math.random() < 0.35) spawnCoinFx(z.x, z.y);
-  if (!z.small) for (let i = 0; i < (z.type === 'boss' ? 24 : 6); i++) { const a = Math.random() * 6.283, sp = rand(80, 220); g.fx.push({ k: 'coinp', x: z.x, y: z.y - 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 - 140, life: rand(0.7, 1.1), z: 0 }); }
-  dropScrap(z);
+  dropScrap(z, np);
   const r = z.small ? 0.03 + Math.random() * 3.97 : Math.random();
   if (r < 0.03) dropPickup('health', z.x, z.y);
   else if (r < 0.05) dropPickup('ammo', z.x, z.y);
@@ -1640,8 +1675,8 @@ const squadRect = () => ({ x: W - 148, y: H - BAR_H - 232, w: 134, h: 40 });
 function heroDown() {
   const h = g.hero;
   h.dead = true; h.respawnT = 5; h.hp = 0;
-  for (let i = 0; i < g.carry; i++) g.scrap.push({ x: h.x + rand(-40, 40), y: h.y + rand(-30, 30), t: 0, kind: i % 3 });
-  if (g.carry) floatText(h.x, h.y - 40, 'Dropped ' + g.carry + ' scrap!', '#ff6b6b');
+  for (let i = 0; i < g.carry; i++) { const x = h.x + rand(-40, 40), y = h.y + rand(-30, 30); g.scrap.push({ x, y, sx: x, sy: y, t: 0, kind: 3 }); }
+  if (g.carry) floatText(h.x, h.y - 40, 'Dropped ' + g.carry + ' coins!', '#ff6b6b');
   g.carry = 0;
   g.shake = 14; buzz([100, 60, 200]); sfx('base');
   explode(h.x, h.y, 0, 60, null, { visual: true });
@@ -1825,7 +1860,13 @@ function drawHQSign(pulse) {
 function drawScrapPiece(x, y, kind, s) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(1, 7, 8, 3, 0, 0, 6.283); ctx.fill();
-  if (kind === 0) { ctx.fillStyle = '#a0673a'; ctx.fillRect(-7, -6, 14, 11); ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 1.5; ctx.strokeRect(-7, -6, 14, 11); ctx.beginPath(); ctx.moveTo(-7, -6); ctx.lineTo(7, 5); ctx.stroke(); }
+  if (kind === 3) {
+    ctx.fillStyle = '#b07a10'; ctx.beginPath(); ctx.ellipse(0, 1.5, 8, 5, 0, 0, 6.283); ctx.fill();
+    const gr = ctx.createLinearGradient(-8, -5, 8, 4); gr.addColorStop(0, '#fff2a0'); gr.addColorStop(0.5, '#ffcc33'); gr.addColorStop(1, '#d99a1a');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(0, -1, 8, 5, 0, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = '#a86a00'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(0, -1, 5, 3, 0, 0, 6.283); ctx.stroke();
+  }
+  else if (kind === 0) { ctx.fillStyle = '#a0673a'; ctx.fillRect(-7, -6, 14, 11); ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 1.5; ctx.strokeRect(-7, -6, 14, 11); ctx.beginPath(); ctx.moveTo(-7, -6); ctx.lineTo(7, 5); ctx.stroke(); }
   else if (kind === 1) { ctx.fillStyle = '#9aa6b2'; ctx.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r = i % 2 ? 8 : 6; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.8); } ctx.fill(); ctx.fillStyle = '#4a5568'; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, 6.283); ctx.fill(); }
   else { ctx.fillStyle = '#6f7a86'; ctx.beginPath(); ctx.moveTo(-8, 3); ctx.lineTo(-3, -6); ctx.lineTo(8, -3); ctx.lineTo(5, 5); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#ffcc33'; ctx.fillRect(-2, -2, 3, 3); }
   ctx.restore();
@@ -1833,10 +1874,10 @@ function drawScrapPiece(x, y, kind, s) {
 // a wobbly stack of scrap on someone's back
 function drawCarryStack(x, fy, n, facingLeft, cap) {
   if (n <= 0) return;
-  const shown = Math.min(n, 14), bx = x + (facingLeft ? 12 : -12), sway = Math.sin(g.time * 5) * 0.6;
-  for (let i = 0; i < shown; i++) drawScrapPiece(bx + sway * i * 0.5, fy - 28 - i * 6, 0, 0.8);
+  const shown = Math.min(n, 24), bx = x + (facingLeft ? 12 : -12), sway = Math.sin(g.time * 5) * 0.5;
+  for (let i = 0; i < shown; i++) drawScrapPiece(bx + sway * i * 0.4, fy - 28 - i * 4, 3, 0.9);
   ctx.fillStyle = cap && n >= cap ? '#ff6b6b' : '#ffcc33'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center';
-  ctx.fillText(n + (cap ? '/' + cap : ''), bx, fy - 36 - shown * 6);
+  ctx.fillText(n + (cap ? '/' + cap : ''), bx, fy - 40 - shown * 4);
 }
 // Command Center (HQ), drawn in the same steel-and-gold style as the coded towers
 function drawHQ() {
@@ -2445,11 +2486,6 @@ function draw() {
   }
   ctx.globalAlpha = 1;
   for (const st of g.steps) { if (!vis(st.x, st.y)) continue; ctx.save(); ctx.globalAlpha = Math.min(0.5, st.life / 3); ctx.translate(st.x, st.y); ctx.rotate(st.a + Math.PI * 0.75); if (gmOk('steps')) ctx.drawImage(GM.steps, -10, -9, 20, 18); ctx.restore(); }
-  for (const sc of g.scrap) {
-    if (!vis(sc.x, sc.y)) continue;
-    const b = Math.sin(g.time * 4 + sc.x) * 2, k = Math.min(1, sc.t * 4), fade = sc.t > 40 ? (45 - sc.t) / 5 : 1;
-    ctx.globalAlpha = fade; drawScrapPiece(sc.x, sc.y - 4 - b - (1 - k) * 16, sc.kind, 1); ctx.globalAlpha = 1;
-  }
   for (const c of g.corpses) {
     if (!vis(c.x, c.y)) continue;
     const a = c.t < 1.4 ? 1 : 1 - (c.t - 1.4) / 0.8, w = 64 * c.sc * (c.boss ? 1.1 : 1);
@@ -2457,6 +2493,13 @@ function draw() {
     drawGm('crawler', c.x, c.y + 14, w, c.flip, Math.max(0, a));
     if (c.boss) ctx.restore();
   }
+  for (const sc of g.scrap) {
+    if (!vis(sc.x, sc.y)) continue;
+    const k = Math.min(1, sc.t * 2.5), b = k < 1 ? 0 : Math.sin(g.time * 4 + sc.x) * 2, fade = sc.t > 55 ? (60 - sc.t) / 5 : 1;
+    const px = sc.sx === undefined ? sc.x : sc.sx + (sc.x - sc.sx) * k, py = sc.sy === undefined ? sc.y : sc.sy + (sc.y - sc.sy) * k;
+    ctx.globalAlpha = fade; drawScrapPiece(px, py - 4 - b - Math.sin(k * Math.PI) * 34, sc.kind, 1.5); ctx.globalAlpha = 1;
+  }
+  for (const f of g.flyCoins) { const k = Math.min(1, f.t); drawScrapPiece(f.x0 + (f.x1 - f.x0) * k, f.y0 + (f.y1 - f.y0) * k - Math.sin(k * Math.PI) * 60, 3, 1.1); }
 
   for (const f of g.fires) {
     if (!vis(f.x, f.y)) continue;
@@ -2483,7 +2526,7 @@ function draw() {
         seen.add(nk);
         const x = nx * CELL, y = ny * CELL;
         if (!vis(x + 40, y + 40)) continue;
-        const afford = g.coins >= ec;
+        const paid = g.padPaid.get(nk) || 0, afford = g.coins + g.carry * SCRAP_VALUE() + paid >= ec;
         if (fighting) ctx.globalAlpha = afford ? 0.6 : 0.3;
         ctx.fillStyle = afford ? 'rgba(63,208,255,' + (0.10 + 0.10 * pulse) + ')' : 'rgba(255,255,255,0.05)';
         ctx.fillRect(x + 4, y + 4, CELL - 8, CELL - 8);
@@ -2491,7 +2534,9 @@ function draw() {
         ctx.strokeRect(x + 6, y + 6, CELL - 12, CELL - 12); ctx.setLineDash([]);
         ctx.textAlign = 'center'; ctx.fillStyle = afford ? '#fff' : 'rgba(255,255,255,0.5)';
         ctx.font = 'bold 26px system-ui'; ctx.fillText('+', x + 40, y + 40);
-        ctx.font = 'bold 14px system-ui'; ctx.fillStyle = afford ? '#ffcc33' : '#ff8a8a'; ctx.fillText(ec, x + 46, y + 62);
+        if (paid > 0) { ctx.fillStyle = 'rgba(255,204,51,0.35)'; const ph = (CELL - 12) * paid / ec; ctx.fillRect(x + 6, y + CELL - 6 - ph, CELL - 12, ph); }
+        if (g.padKey === nk && g.padT > 0) { ctx.strokeStyle = '#ffcc33'; ctx.lineWidth = 3; ctx.strokeRect(x + 4, y + 4, CELL - 8, CELL - 8); }
+        ctx.font = 'bold 14px system-ui'; ctx.fillStyle = afford ? '#ffcc33' : '#ff8a8a'; ctx.fillText(Math.ceil(ec - paid), x + 46, y + 62);
         coinIcon(x + 28, y + 57, 6);
         ctx.globalAlpha = 1;
       }
@@ -3123,7 +3168,7 @@ function startLevel(L) {
   state = 'play'; show(null);
 }
 function levelWon() {
-  if (g.carry) { const c = g.carry * SCRAP_VALUE(); g.coins += c; g.earned += c; g.carry = 0; }
+  { const c = (g.carry + g.scrap.length) * SCRAP_VALUE(); g.coins += c; g.earned += c; g.carry = 0; g.scrap = []; }
   state = 'win'; g.dmgNums = []; g.texts = [];
   const stars = g.base.hp >= g.base.max ? 3 : g.base.hp >= 5 ? 2 : 1;
   save.stars[g.level] = Math.max(save.stars[g.level] || 0, stars);
@@ -3201,7 +3246,7 @@ function frame(t) {
 
 if (TEST) {
   window.__lg = {
-    get g() { return g; }, DEF, ABIL, establishBase, handleTap, startLevel: L => { startLevel(L); if (window.__skipLand !== false) g.stage = 'assault'; }, rebuildFences, newSoldier, blightAt, cleanBlight, placeNests, get bDepth() { return bDepth; }, BC, BGW, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
+    get g() { return g; }, DEF, ABIL, establishBase, handleTap, kill, startLevel: L => { startLevel(L); if (window.__skipLand !== false) g.stage = 'assault'; }, rebuildFences, newSoldier, blightAt, cleanBlight, placeNests, get bDepth() { return bDepth; }, BC, BGW, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
     step(sec) { for (let i = 0; i < sec * 30; i++) update(1 / 30); },
   };
 }
