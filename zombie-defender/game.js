@@ -432,7 +432,7 @@ function placeStruct(type, cx, cy, free, quiet) {
     ang: -Math.PI / 2, cd: 0.3, rcd: 0, flash: 0, invested: free ? 0 : d.cost, dmgDone: 0, shots: 0, fireT: 0, flip: false };
   g.structs.set(key, s);
   if (quiet) return s;
-  floatText(s.x, s.y - 30, d.name, '#3fd0ff'); sfx('build');
+  floatText(s.x, s.y - 30, d.name, '#3fd0ff'); sfx('build'); goldPillar(s.x, s.y);
   for (let i = 0; i < 10; i++) g.fx.push({ k: 'smoke', x: s.x + rand(-30, 30), y: s.y + rand(-30, 30), vx: rand(-20, 20), vy: rand(-30, -5), life: rand(0.5, 0.9), s: rand(0.3, 0.6) });
   return s;
 }
@@ -456,7 +456,13 @@ function upgrade(o) {
   const k = lv(o).hp / before;
   o.max *= k; o.hp = Math.min(o.max, o.hp * k + o.max * 0.25);
   floatText(o.x, o.y - 34, levelName(o) === DEF[o.type].name ? 'Level ' + o.lvl : levelName(o) + '!', '#3fd0ff'); sfx('build');
-  g.fx.push({ k: 'ring', x: o.x, y: o.y, t: 0, r: 60, c: '63,208,255' });
+  g.fx.push({ k: 'ring', x: o.x, y: o.y, t: 0, r: 60, c: '63,208,255' }); goldPillar(o.x, o.y);
+}
+// a column of golden light where something is built or upgraded; the hero glows too
+function goldPillar(x, y) {
+  g.fx.push({ k: 'pillar', x, y: y + 20, t: 0 });
+  g.heroGlow = 1;
+  for (let i = 0; i < 14; i++) g.fx.push({ k: 'p', x: x + rand(-30, 30), y: y + rand(-10, 20), vx: rand(-20, 20), vy: rand(-160, -60), life: rand(0.6, 1.1), c: Math.random() < 0.5 ? '#ffe680' : '#ffb830', s: rand(2, 4) });
 }
 function sell(o) {
   const v = sellValue(o);
@@ -652,14 +658,17 @@ function homing(src, target, dmg, r, small) {
   if (src.shots !== undefined) src.shots++;
   sfx('missile');
 }
-function dmgNum(x, y, v) {
-  if (g.dmgNums.length > 70) return;
+function dmgNum(x, y, v, crit) {
+  if (g.dmgNums.length > 70 && !crit) return;
   const n = Math.max(1, Math.round(v * 10));
-  g.dmgNums.push({ x: x + rand(-8, 8), y: y - 20, n, t: 0, big: n >= 50 });
+  g.dmgNums.push({ x: x + rand(-8, 8), y: y - 20, n, t: 0, big: n >= 50 || crit, crit });
 }
 function hurt(z, dmg, src) {
   if (z.hp <= 0) return;
-  if (!z.nest && (!z.small || Math.random() < 0.5)) dmgNum(z.x, z.y - 10 * z.sc, Math.min(z.hp, dmg));
+  // critical hit: one shot in eight from the hero and soldiers does double damage
+  const crit = !z.nest && (src === g.hero || (src && src.spr)) && Math.random() < 0.125;
+  if (crit) dmg *= 2;
+  if (!z.nest && (crit || !z.small || Math.random() < 0.5)) dmgNum(z.x, z.y - 10 * z.sc, Math.min(z.hp, dmg), crit);
   const d = Math.min(z.hp, dmg);
   z.hp -= dmg; z.hitT = 0.07;
   if (src && src.dmgDone !== undefined) src.dmgDone += d;
@@ -1605,7 +1614,7 @@ function update(dt) {
   for (const f of g.fx) {
     if (f.k === 'coinp') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 420 * dt; f.vx *= 0.97; f.life -= dt; }
     else if (f.k === 'p' || f.k === 'smoke' || f.k === 'fog') { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 0.92; f.vy *= 0.92; f.life -= dt; f.age = (f.age || 0) + dt; }
-    else if (f.k === 'boom' || f.k === 'ring' || f.k === 'star') { f.t += dt; if (f.t > (f.k === 'star' ? 0.7 : f.big ? 0.9 : 0.5)) f.life = -1; }
+    else if (f.k === 'boom' || f.k === 'ring' || f.k === 'star' || f.k === 'pillar') { f.t += dt; if (f.t > (f.k === 'pillar' ? 1.1 : f.k === 'star' ? 0.7 : f.big ? 0.9 : 0.5)) f.life = -1; }
   }
   g.fx = g.fx.filter(f => (f.k === 'p' || f.k === 'smoke' || f.k === 'fog' || f.k === 'coinp') ? f.life > 0 : f.life !== -1);
   if (g.fx.length > 700) g.fx.splice(0, g.fx.length - 700);
@@ -1624,6 +1633,7 @@ function update(dt) {
   g.decals = g.decals.filter(d => d.life > 0);
   for (const t of g.texts) t.t += dt;
   for (const d of g.dmgNums) { d.t += dt; d.y -= 46 * dt; }
+  if (g.heroGlow > 0) g.heroGlow = Math.max(0, g.heroGlow - dt * 1.2);
   g.dmgNums = g.dmgNums.filter(d => d.t < 0.7);
   g.texts = g.texts.filter(t => t.t < 1.3);
   for (const a of g.alerts) a.t -= dt;
@@ -2563,10 +2573,15 @@ function draw() {
     const fr = Math.floor(g.time * (z.type === 'runner' ? 9 : busy ? 8 : 5) + z.wob);
     drawChar(z.type, z.x, fy, zw, z.stun > 0 ? 0 : fr, z.ang, z.hitT > 0);
     if (z.stun > 0) circle(z.x, z.y, z.r + 4, null, 'rgba(127,232,255,0.8)', 2);
-    if (z.hp < z.max && z.type !== 'boss' && !z.small) {
-      const w = 26 * z.sc;
-      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(z.x - w / 2, z.y - 46 * z.sc, w, 4);
-      ctx.fillStyle = '#ff4d4d'; ctx.fillRect(z.x - w / 2, z.y - 46 * z.sc, w * Math.max(0, z.hp / z.max), 4);
+    if (z.type === 'boss') {
+      const w = 110, y = fy - zw * 1.85;
+      ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(z.x - w / 2 - 2, y - 2, w + 4, 11);
+      ctx.fillStyle = '#ff2a2a'; ctx.fillRect(z.x - w / 2, y, w * Math.max(0, z.hp / z.max), 7);
+      ctx.font = '20px system-ui'; ctx.textAlign = 'center'; ctx.fillText('💀', z.x - w / 2 - 14, y + 9);
+    } else if (z.hp < z.max) {
+      const w = (z.small ? 34 : 26) * z.sc, y = fy - zw * (z.small ? 1.5 : 1.35);
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(z.x - w / 2, y, w, 3);
+      ctx.fillStyle = '#ff4d4d'; ctx.fillRect(z.x - w / 2, y, w * Math.max(0, z.hp / z.max), 3);
     }
     };
   const drawSoldier = s => {
@@ -2584,13 +2599,18 @@ function draw() {
   } else {
     const buffed = g.buff.ammo > 0 || g.buff.power > 0;
     ctx.strokeStyle = hs.hurtT > -0.15 ? 'rgba(255,60,60,0.95)' : buffed ? 'rgba(255,204,51,0.95)' : 'rgba(76,217,100,0.9)'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(hs.x, hs.y, 24, g.time * 3, g.time * 3 + 4.4); ctx.stroke();
-    circle(hs.x, hs.y, heroStats().range, null, 'rgba(127,232,255,0.12)', 2);
+    ctx.save(); ctx.translate(hs.x, hs.y + 8); ctx.scale(1, 0.55);
+    ctx.fillStyle = 'rgba(255,214,50,0.35)'; ctx.beginPath(); ctx.arc(0, 0, 26, 0, 6.283); ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = hs.hurtT > -0.15 ? 'rgba(255,60,60,0.95)' : 'rgba(255,214,50,0.95)'; ctx.stroke();
+    ctx.setLineDash([14, 12]); ctx.lineDashOffset = -g.time * 12; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath(); ctx.arc(0, -14, heroStats().range, 0, 6.283); ctx.stroke(); ctx.restore();
+    if (buffed) { ctx.beginPath(); ctx.arc(hs.x, hs.y, 24, g.time * 3, g.time * 3 + 4.4); ctx.stroke(); }
+    if (g.heroGlow > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const gr = ctx.createRadialGradient(hs.x, hs.y - 24, 4, hs.x, hs.y - 24, 46); gr.addColorStop(0, 'rgba(255,220,90,' + 0.8 * g.heroGlow + ')'); gr.addColorStop(1, 'rgba(255,200,40,0)'); ctx.fillStyle = gr; ctx.fillRect(hs.x - 50, hs.y - 74, 100, 100); ctx.restore(); }
     const hw = 46, fy = hs.y + 12, moving = Math.abs(hs.vx || 0) + Math.abs(hs.vy || 0) > 8;
     drawCarryStack(hs.x, fy, g.carry, Math.cos(hs.ang) < 0, heroCap());
     const m = drawChar('hero', hs.x, fy, hw, moving ? Math.floor(g.time * 9) : 0, hs.ang, hs.hurtT > -0.12);
     if (m) { hs.mz = m; if (hs.flash > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; circle(m.x, m.y, 8 + Math.random() * 4, 'rgba(255,220,120,0.9)'); ctx.restore(); } }
-    if (hs.hp < hs.max) hpBar(hs.x, fy - 66, 44, hs.hp / hs.max);
+    hpBar(hs.x, fy - 66, 44, hs.hp / hs.max);
   }
   };
   if (hs.tgt && hs.tgt.hp > 0 && !hs.dead && gmOk('target')) {
@@ -2666,9 +2686,10 @@ function draw() {
     if (!vis(d.x, d.y)) continue;
     const pop = d.t < 0.1 ? 0.6 + d.t * 4 : 1;
     ctx.globalAlpha = d.t > 0.45 ? (0.7 - d.t) / 0.25 : 1;
-    ctx.font = '900 ' + Math.round((d.big ? 22 : 15) * pop) + 'px system-ui';
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.strokeText('-' + d.n, d.x, d.y);
-    ctx.fillStyle = d.big ? '#ffcc33' : '#ffffff'; ctx.fillText('-' + d.n, d.x, d.y);
+    ctx.font = '900 ' + Math.round((d.crit ? 26 : d.big ? 22 : 15) * pop) + 'px system-ui';
+    const txt = (d.crit ? '🔥' : '') + '-' + d.n;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.strokeText(txt, d.x, d.y);
+    ctx.fillStyle = d.crit ? '#ffd23a' : d.big ? '#ffcc33' : '#ffffff'; ctx.fillText(txt, d.x, d.y);
   }
   ctx.globalAlpha = 1;
 
@@ -2682,6 +2703,14 @@ function draw() {
       if (!vis(f.x, f.y)) continue;
       ctx.globalAlpha = Math.min(0.45, f.life * 0.3);
       const w = 130 * f.s * (1 + (f.age || 0) * 0.5); drawGm('fog', f.x, f.y + w * 0.4, w);
+    } else if (f.k === 'pillar') {
+      const k = f.t / 1.1, a = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85, wdt = 70 * (k < 0.15 ? 0.5 + k * 3.3 : 1), hgt = 260;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const gr = ctx.createLinearGradient(f.x - wdt / 2, 0, f.x + wdt / 2, 0);
+      gr.addColorStop(0, 'rgba(255,200,40,0)'); gr.addColorStop(0.3, 'rgba(255,210,70,' + 0.55 * a + ')'); gr.addColorStop(0.5, 'rgba(255,250,200,' + 0.9 * a + ')'); gr.addColorStop(0.7, 'rgba(255,210,70,' + 0.55 * a + ')'); gr.addColorStop(1, 'rgba(255,200,40,0)');
+      ctx.fillStyle = gr; ctx.fillRect(f.x - wdt / 2, f.y - hgt, wdt, hgt);
+      ctx.fillStyle = 'rgba(255,220,90,' + 0.5 * a + ')'; ctx.beginPath(); ctx.ellipse(f.x, f.y, wdt * 0.7, wdt * 0.3, 0, 0, 6.283); ctx.fill();
+      ctx.restore();
     } else if (f.k === 'star') {
       const k = f.t / 0.7; ctx.globalAlpha = 1 - k * k;
       ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(k * 0.6); ctx.scale(0.4 + k, 0.4 + k);
@@ -2738,6 +2767,7 @@ function draw() {
     const k = Math.min(1, c.t / 0.6), e = k * k;
     coinIcon(s.x + (W - 112 - s.x) * e, s.y - Math.sin(k * Math.PI) * 40 + (31 - s.y) * e, 8);
   }
+  drawVignette();
   drawJoystick();
   drawSquadToggle();
   drawHUD();
@@ -2781,6 +2811,16 @@ function drawOffscreenAlerts() {
     ctx.fillStyle = '#3fd0ff'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center';
     ctx.fillText('BASE', clamp(ax, 30, W - 30), ay + (ay > H / 2 ? -18 : 26));
   }
+}
+let vigCache = null;
+function drawVignette() {
+  if (!vigCache || vigCache.w !== W || vigCache.h !== H) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    const gr = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.hypot(W, H) * 0.56);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.55)');
+    x.fillStyle = gr; x.fillRect(0, 0, W, H); vigCache = { c, w: W, h: H };
+  }
+  ctx.drawImage(vigCache.c, 0, 0);
 }
 function drawJoystick() {
   // the fixed stick in the bottom-left corner is always shown
