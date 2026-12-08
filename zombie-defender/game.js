@@ -14,7 +14,7 @@ let ZOOM = BASE_ZOOM;
 const CELL = 80;
 const COLS = 17, ROWS = 23;
 const WW = COLS * CELL, WH = ROWS * CELL;
-const HQX = 8, HQY = 11;
+const HQX = 8, HQY = 11, WR = 5;
 const MAX_SOLDIERS = 6;
 // Command Center floors: each floor built on top adds a bonus
 const HQ_FLOORS = [
@@ -292,7 +292,7 @@ function newGame(level) {
     cam: { x: 0, y: 0 }, joy: null, squadMode: save.squadMode || 'guard', engAuto: save.engAuto !== false, abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
   };
   for (let x = HQX - 1; x <= HQX + 1; x++) for (let y = HQY - 1; y <= HQY + 2; y++) g.owned.add(ck(x, y));
-  rebuildFences();
+  rebuildFences(); buildLongWall();
   resetBlight(); placeNests(level); seedBlight();
   g.stage = 'land'; g.landT = 2.6; g.targetTiles = 20; g.incomeAcc = 0;
   const R = rng(level * 7919 + 13);
@@ -306,7 +306,23 @@ function newGame(level) {
   g.cam.x = g.hero.x; g.cam.y = g.hero.y;
   g.banner = { text: 'LEVEL ' + level, sub: 'Tap your ground to build · 📡 for air support', t: 2.6 };
 }
-const inBuildArea = (x, y) => x >= 1 && y >= 1 && x < COLS - 1 && y < ROWS - 1;
+const inBuildArea = (x, y) => x >= 1 && y >= WR && x < COLS - 1 && y < ROWS - 1;
+// ---------- the long wall: one steel wall across the whole map, with tower sockets built into it ----------
+const isSocket = (cx, cy) => cy === WR && cx % 3 === 1 && cx >= 1 && cx <= COLS - 2;
+const SOCKETS = []; for (let cx = 1; cx <= COLS - 2; cx++) if (isSocket(cx, WR)) SOCKETS.push(cx);
+function buildLongWall() {
+  const max = Math.round(g.cfg.fenceMax * 5);
+  g.lwall = [];
+  for (let cx = 0; cx < COLS; cx++) {
+    const x1 = cx * CELL, y1 = WR * CELL;
+    g.lwall.push({ long: true, key: 'LW' + cx, cx, hp: max, max, hitT: 0, tier: 2, horiz: true, x1, y1, x2: x1 + CELL, y2: y1, mx: x1 + CELL / 2, my: y1, socket: isSocket(cx, WR) });
+  }
+}
+// where a zombie comes out: the far side of the wall, in the left, middle or right third
+function frontPoint(dir) {
+  const third = dir === 5 ? 0 : dir === 7 ? 2 : 1, w = WW / 3;
+  return { x: rand(third * w + 50, (third + 1) * w - 50), y: rand(60, WR * CELL - 170) };
+}
 
 // ---------- fences ----------
 function edgeKey(cx, cy, d) {
@@ -393,7 +409,7 @@ const powerCost = () => Math.round(50 * Math.pow(1.55, g.power));
 const expandCost = () => 30 + 3 * g.level;   // same price for every tile (and its wall) in a level
 const upgradeCost = o => Math.round(DEF[o.type].cost * 0.9 * o.lvl);
 const sellValue = o => Math.round(o.invested * 0.5);
-function fenceMissing() { let m = 0; for (const f of g.fences.values()) m += f.max - Math.max(0, f.hp); return m; }
+function fenceMissing() { let m = 0; for (const f of g.fences.values()) m += f.max - Math.max(0, f.hp); for (const f of g.lwall || []) m += (f.max - Math.max(0, f.hp)) * 0.5; return m; }
 const repairCost = () => 10 + Math.ceil(fenceMissing() / 14);
 
 function spend(cost) {
@@ -413,7 +429,8 @@ function tryBuy(kind) {
   } else if (kind === 'repair') {
     if (fenceMissing() < 1 || !spend(repairCost())) return sfx('deny');
     for (const f of g.fences.values()) f.hp = f.max;
-    floatText(g.hero.x, g.hero.y - 40, 'Fence repaired', '#4cd964'); sfx('build');
+    for (const f of g.lwall || []) f.hp = f.max;
+    floatText(g.hero.x, g.hero.y - 40, 'Walls repaired', '#4cd964'); sfx('build');
   } else if (kind === 'grenade') {
     if (g.grenadeCd > 0) return sfx('deny');
     throwGrenade();
@@ -426,10 +443,12 @@ function tryBuy(kind) {
 // ---------- placing things ----------
 function placeStruct(type, cx, cy, free, quiet) {
   const d = DEF[type], key = ck(cx, cy);
-  if (!g.owned.has(key) || g.structs.has(key) || (cx === HQX && cy === HQY)) return null;
+  if ((!g.owned.has(key) && !isSocket(cx, cy)) || g.structs.has(key) || (cx === HQX && cy === HQY)) return null;
+  if (isSocket(cx, cy) && !free && DEF[type].cat !== 'tower') return null;
   if (!free && !spend(d.cost)) return null;
   const s = { id: g.nextId++, type, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, lvl: 1, hp: d.hp, max: d.hp,
     ang: -Math.PI / 2, cd: 0.3, rcd: 0, flash: 0, invested: free ? 0 : d.cost, dmgDone: 0, shots: 0, fireT: 0, flip: false };
+  if (isSocket(cx, cy)) { s.y = WR * CELL + 4; s.socket = true; }
   g.structs.set(key, s);
   if (quiet) return s;
   floatText(s.x, s.y - 30, d.name, '#3fd0ff'); sfx('build'); goldPillar(s.x, s.y);
@@ -483,6 +502,7 @@ function handleTap(wx, wy) {
   }
   if (fb) return openFence(fb);
   const cx = cellOf(wx), cy = cellOf(wy), key = ck(cx, cy);
+  if (isSocket(cx, cy) && !g.owned.has(key)) { const st = g.structs.get(key); return st ? openInfo(st) : openBuild(cx, cy); }
   if (g.owned.has(key)) {
     if (cx === HQX && cy === HQY) return openHQ();
     const s = g.structs.get(key);
@@ -547,9 +567,8 @@ function startWave() {
     else q.splice(Math.floor(q.length * 0.5), 0, 'boss');
   }
   const nDirs = Math.min(3, 1 + Math.floor((L + w) / 3));
-  const first = Math.floor(Math.random() * 8);
-  g.dirs = [];
-  for (let i = 0; i < nDirs; i++) g.dirs.push((first + i * (3 + Math.floor(Math.random() * 2))) % 8);
+  const fronts = [5, 6, 7].sort(() => Math.random() - 0.5);
+  g.dirs = fronts.slice(0, nDirs);
   g.spawnQueue = q;
   g.spawnGap = Math.max(0.04, (0.75 - 0.04 * L - 0.05 * w) / 3.4);
   g.spawnT = 0.5;
@@ -568,11 +587,9 @@ const HORDE_SMALL = new Set(['walker', 'runner', 'spitter']);
 function spawnZombie(type, dirIdx, at) {
   const t = ZT[type];
   const hp = t.hp * g.cfg.hpMul * (1 + 0.07 * Math.max(0, g.wave - 1));
-  const a = dirIdx * Math.PI / 4 + rand(-0.45, 0.45);
-  const R = Math.max(620, baseRadius() + 460) + rand(0, 120);
-  const hx = (HQX + 0.5) * CELL, hy = (HQY + 0.5) * CELL;
+  const fp = at || frontPoint(dirIdx);
   const z = {
-    type, x: at ? at.x : clamp(hx + Math.cos(a) * R, 20, WW - 20), y: at ? at.y : clamp(hy + Math.sin(a) * R, 20, WH - 20),
+    type, x: fp.x, y: fp.y,
     hp, max: hp, sp: rand(t.sp[0], t.sp[1]), r: t.r, sc: t.sc, dps: t.dps * (1 + 0.12 * (g.level - 1)),
     coin: t.coin, hitT: 0, wob: rand(0, 6.28), ang: 0, atk: null, atkS: null, dmgBase: t.dmgBase, stun: 0,
     ox: rand(-30, 30), oy: rand(-30, 30),
@@ -595,7 +612,9 @@ function fenceBetween(axis, x0, y0, x1, y1) {
   const c0 = cellOf(y0), c1 = cellOf(y1), cx = cellOf(x0);
   if (c0 === c1) return null;
   const f = g.fences.get(cx + ',' + Math.max(c0, c1) + ',N');
-  return f && f.hp > 0 ? f : null;
+  if (f && f.hp > 0) return f;
+  if (Math.max(c0, c1) === WR && Math.min(c0, c1) === WR - 1 && g.lwall) { const w = g.lwall[clamp(cx, 0, COLS - 1)]; if (w && w.hp > 0) return w; }
+  return null;
 }
 // buildings block zombies: stepping into a cell with one means attacking it
 function structBlock(x0, y0, x1, y1) {
@@ -746,6 +765,11 @@ function crateSlot(fromX, fromY) {
   let tx = fromX, ty = fromY, bd = Infinity;
   for (const z of g.zombies) { const d = Math.hypot(z.x - fromX, z.y - fromY); if (d < bd) { bd = d; tx = z.x; ty = z.y; } }
   let best = null; bd = Infinity;
+  for (const cx of SOCKETS) {
+    const k = ck(cx, WR); if (g.structs.has(k) || taken.has(k)) continue;
+    const d = Math.abs((cx + 0.5) * CELL - tx); if (d < bd) { bd = d; best = [cx, WR]; }
+  }
+  if (best) return best;
   for (const k of g.owned) {
     if (g.structs.has(k) || taken.has(k)) continue;
     const [cx, cy] = k.split(',').map(Number);
@@ -1222,9 +1246,8 @@ function placeNests(level) {
   const R = rng(level * 104729 + 7), hx = (HQX + 0.5) * CELL, hy = (HQY + 0.5) * CELL;
   let tries = 0;
   while (g.nests.length < n && tries++ < 300) {
-    const a = R() * Math.PI * 2, d = 560 + R() * 220;
-    const x = clamp(hx + Math.cos(a) * d, 90, WW - 90), y = clamp(hy + Math.sin(a) * d, 90, WH - 90);
-    if (inPond(x, y) || g.nests.some(o => Math.hypot(o.x - x, o.y - y) < 380)) continue;
+    const x = 90 + R() * (WW - 180), y = 80 + R() * (WR * CELL - 220);
+    if (inPond(x, y) || g.nests.some(o => Math.hypot(o.x - x, o.y - y) < 330)) continue;
     const hp = 650 * g.cfg.hpMul;
     g.nests.push({ nest: true, x, y, r: 42, hp, max: hp, hitT: 0, emit: 2.6 + 0.55 * level, spawnT: 6 + R() * 4, t: R() * 6 });
   }
@@ -1453,7 +1476,7 @@ function update(dt) {
 
   for (const m of g.marks) {
     m.t -= dt;
-    if (m.t <= 0) for (const ty of m.types) spawnZombie(ty, 0, { x: clamp(m.x + rand(-70, 70), 20, WW - 20), y: clamp(m.y + rand(-70, 70), 20, WH - 20) });
+    if (m.t <= 0) for (const ty of m.types) spawnZombie(ty, 0, { x: clamp(m.x + rand(-70, 70), 20, WW - 20), y: clamp(m.y + rand(-70, 70), 20, WR * CELL - 60) });
   }
   if (g.marks.length) g.marks = g.marks.filter(m => m.t > 0);
   if (g.phase === 'wave') {
@@ -1465,9 +1488,8 @@ function update(dt) {
         const types = g.spawnQueue.splice(0, burst);
         if (burst > 1 || types[0] === 'boss' || types[0] === 'brute') {
           // warn first: a red skull marks where the pack is about to come out
-          const a = dir * Math.PI / 4 + rand(-0.45, 0.45), R = Math.max(620, baseRadius() + 460) + rand(0, 80);
-          const hx = (HQX + 0.5) * CELL, hy = (HQY + 0.5) * CELL;
-          g.marks.push({ x: clamp(hx + Math.cos(a) * R, 60, WW - 60), y: clamp(hy + Math.sin(a) * R, 60, WH - 60), t: 1.3, types, boss: types.includes('boss') });
+          const fp = frontPoint(dir);
+          g.marks.push({ x: fp.x, y: fp.y, t: 1.3, types, boss: types.includes('boss') });
         } else spawnZombie(types[0], dir);
         g.spawnT = g.spawnGap * rand(0.6, 1.4) * (burst > 1 ? 2 : 1);
       }
@@ -1661,6 +1683,7 @@ function update(dt) {
     for (const sd of g.soldiers) if (sd.hp <= 0) { floatText(sd.x, sd.y - 30, 'Soldier down!', '#ff6b6b'); g.decals.push({ x: sd.x, y: sd.y, a: rand(0, 6), s: 0.6, img: 'blood', life: 12 }); buzz(40); }
     g.soldiers = g.soldiers.filter(sd => sd.hp > 0); g.soldiers.forEach((sd, i) => { sd.idx = i; });
   }
+  for (const f of g.lwall || []) f.hitT -= dt;
   for (const f of g.fences.values()) { f.hitT -= dt; if (f.tier === 3 && f.hp > 0 && f.hitT < -2) f.hp = Math.min(f.max, f.hp + f.max * FENCE_TIERS[3].regen * dt); }
 
   const buckets = new Map();
@@ -1735,11 +1758,11 @@ function guardPosts() {
       posts[idx] = [b.x, b.y]; g.soldiers[idx].bunker = b;
     }
   }
-  const hot = [...g.fences.values()].filter(f => f.hitT > -2).sort((a, b) => a.hp / a.max - b.hp / b.max);
+  const hot = [...g.fences.values(), ...(g.lwall || [])].filter(f => f.hitT > -2).sort((a, b) => a.hp / a.max - b.hp / b.max);
   for (const f of hot) {
     if (!free.length) break;
     let ix = f.mx, iy = f.my;
-    if (f.horiz) iy += inBase(f.mx, f.my - 20) ? -34 : 34; else ix += inBase(f.mx - 20, f.my) ? -34 : 34;
+    if (f.long) iy += 40; else if (f.horiz) iy += inBase(f.mx, f.my - 20) ? -34 : 34; else ix += inBase(f.mx - 20, f.my) ? -34 : 34;
     for (const side of [-16, 16]) {
       if (!free.length) break;
       let bi = 0, bd = Infinity;
@@ -2073,6 +2096,33 @@ const worldToScreen = (x, y) => ({ x: (x - g.cam.x) * ZOOM + W / 2, y: (y - g.ca
 const screenToWorld = (x, y) => ({ x: (x - W / 2) / ZOOM + g.cam.x, y: (y - HUD_H - viewH() / 2) / ZOOM + g.cam.y });
 
 // solid / reinforced steel wall in the sheet's style: plated front face, light cap, rivets
+function drawLongWall(f) {
+  const x = f.x1, y = f.y1, frac = Math.max(0, f.hp / f.max), shake = f.hitT > 0 ? Math.sin(g.time * 40) * 1.5 : 0;
+  if (f.hp <= 0) {   // smashed section: slabs on the ground
+    const R = rng(f.cx * 31 + 7);
+    for (let i = 0; i < 4; i++) { ctx.save(); ctx.translate(x + 12 + R() * 56, y - 4 + R() * 14); ctx.rotate(R() * 1.2 - 0.6); ctx.fillStyle = i % 2 ? '#6a737d' : '#8e98a3'; ctx.fillRect(-12, -5, 24, 10); ctx.strokeStyle = '#3d444c'; ctx.lineWidth = 1; ctx.strokeRect(-12, -5, 24, 10); ctx.restore(); }
+    return;
+  }
+  const H = f.socket ? 64 : 50;
+  ctx.save(); ctx.translate(shake, 0);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x + 4, y + 2, CELL, 12);
+  const face = ctx.createLinearGradient(0, y - H * 0.55, 0, y + 6);
+  face.addColorStop(0, frac > 0.4 ? '#7d8794' : '#7a706a'); face.addColorStop(1, frac > 0.4 ? '#3f4752' : '#4a403a');
+  ctx.fillStyle = face; ctx.fillRect(x - 1, y - H * 0.55, CELL + 2, H * 0.55 + 6);
+  ctx.fillStyle = f.socket ? '#4a5664' : '#a7b1bc'; ctx.fillRect(x - 1, y - H, CELL + 2, H * 0.45);
+  ctx.strokeStyle = '#262c33'; ctx.lineWidth = 1.5; ctx.strokeRect(x - 1, y - H, CELL + 2, H + 6);
+  ctx.beginPath(); ctx.moveTo(x - 1, y - H * 0.55); ctx.lineTo(x + CELL + 1, y - H * 0.55); ctx.stroke();
+  // blue armour panels like a sci-fi bulkhead
+  ctx.fillStyle = 'rgba(60,120,200,0.55)'; ctx.fillRect(x + 8, y - H * 0.45, 26, H * 0.38); ctx.fillRect(x + 46, y - H * 0.45, 26, H * 0.38);
+  for (const px of [x + 4, x + 40, x + 76]) circle(px, y - H * 0.5, 2, '#e9c86a');
+  if (f.socket) { ctx.fillStyle = hazardPat || '#e0b030'; ctx.fillRect(x + 6, y - H + 4, CELL - 12, 6); }
+  if (frac < 0.6) {
+    ctx.strokeStyle = 'rgba(20,20,20,0.75)'; ctx.lineWidth = 1.5; const R = rng(f.cx * 13 + 3);
+    for (let i = 0; i < (frac < 0.3 ? 4 : 2); i++) { let cx = x + 10 + R() * 60, cy = y - H + 6; ctx.beginPath(); ctx.moveTo(cx, cy); for (let j = 0; j < 4; j++) { cx += R() * 14 - 7; cy += H / 5; ctx.lineTo(cx, cy); } ctx.stroke(); }
+  }
+  ctx.restore();
+  if (frac < 1) hpBar(f.mx, y - H - 10, 56, frac);
+}
 function drawSteelWall(f) {
   const frac = Math.max(0, f.hp / f.max), t3 = f.tier === 3, shake = f.hitT > 0 ? Math.sin(g.time * 40) * 1.2 : 0;
   const plate = ctx.createLinearGradient(0, -16, 0, 6);
@@ -2594,6 +2644,18 @@ function draw() {
     ctx.globalAlpha = 1;
   }
 
+  for (const cx of SOCKETS) {   // tower sockets behind the long wall
+    const x = cx * CELL, y = WR * CELL, has = g.structs.has(ck(cx, WR));
+    if (!vis(x + 40, y + 40)) continue;
+    ctx.fillStyle = '#3a4350'; ctx.fillRect(x + 4, y + 2, CELL - 8, CELL - 10);
+    ctx.fillStyle = '#566170'; ctx.fillRect(x + 8, y + 6, CELL - 16, CELL - 18);
+    ctx.fillStyle = hazardPat || '#e0b030'; ctx.fillRect(x + 4, y + CELL - 14, CELL - 8, 6);
+    if (!has) {
+      const pulse = 0.5 + 0.5 * Math.sin(g.time * 4);
+      ctx.setLineDash([7, 5]); ctx.strokeStyle = 'rgba(63,208,255,' + (0.5 + 0.4 * pulse) + ')'; ctx.lineWidth = 2; ctx.strokeRect(x + 10, y + 8, CELL - 20, CELL - 22); ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(200,240,255,0.9)'; ctx.font = 'bold 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('+', x + 40, y + 42);
+    }
+  }
   const ec = expandCost();
   for (const [k] of g.loot) {
     const [cx, cy] = k.split(',').map(Number);
@@ -2709,6 +2771,7 @@ function draw() {
   for (const s of g.structs.values()) if (vis(s.x, s.y)) items.push([structFoot(s), s.popT > 0 ? () => { const f = structFoot(s), k = 1 + Math.sin(s.popT / 0.4 * Math.PI) * 0.25; ctx.save(); ctx.translate(s.x, f); ctx.scale(k, 2 - k); ctx.translate(-s.x, -f); drawStruct(s); ctx.restore(); } : () => drawStruct(s)]);
   for (const n of g.nests || []) if (vis(n.x, n.y, 60)) items.push([n.y + 20, () => drawNest(n)]);
   for (const f of g.fences.values()) if (f.tier > 1 && f.hp > 0 && vis(f.mx, f.my)) items.push([(f.horiz ? f.y1 : f.y2) + 6, () => drawSteelWall(f)]);
+  for (const f of g.lwall || []) if (vis(f.mx, f.my)) items.push([f.y1 + 4, () => drawLongWall(f)]);
   for (const z of g.zombies) if (vis(z.x, z.y)) items.push([z.y + z.r * 0.4, () => drawZombie(z)]);
   for (const u of g.units) if (!DEF[u.type].fly && vis(u.x, u.y)) items.push([unitFoot(u), () => drawUnit(u)]);
   for (const s of g.soldiers) items.push([s.y + 10, () => drawSoldier(s)]);
@@ -2856,6 +2919,7 @@ function drawOffscreenAlerts() {
   const top = HUD_H + 14, bot = H - BAR_H - 14;
   const points = [];
   for (const f of g.fences.values()) if (f.hitT > 0) points.push([f.mx, f.my]);
+  for (const f of g.lwall || []) if (f.hitT > 0) points.push([f.mx, f.my]);
   for (const s of g.structs.values()) if (s.hitT > 0) points.push([s.x, s.y]);
   for (const a of g.alerts) points.push([a.x, a.y]);
   const shown = [];
@@ -3048,8 +3112,10 @@ function cardHTML(icon, name, desc, cost, off, cdText) {
 }
 function openBuild(cx, cy) { sheetCtx = { kind: 'build', cx, cy }; if (!['tower', 'base', 'unit'].includes(sheetTab)) sheetTab = 'tower'; openSheet(); renderBuild(); }
 function renderBuild() {
-  const tabs = [['tower', 'Towers'], ['base', 'Base'], ['unit', 'Units']];
-  $('sheetTitle').textContent = 'Build here';
+  const sock = isSocket(sheetCtx.cx, sheetCtx.cy);
+  if (sock) sheetTab = 'tower';
+  const tabs = sock ? [['tower', 'Towers']] : [['tower', 'Towers'], ['base', 'Base'], ['unit', 'Units']];
+  $('sheetTitle').textContent = sock ? 'Wall tower socket' : 'Build here';
   $('sheetCoins').textContent = '🪙 ' + Math.floor(g.coins);
   $('sheetTabs').innerHTML = tabs.map(([k, n]) => '<button class="tab' + (k === sheetTab ? ' on' : '') + '" data-tab="' + k + '">' + n + '</button>').join('');
   $('sheetTabs').querySelectorAll('.tab').forEach(b => { b.onclick = () => { sheetTab = b.dataset.tab; renderBuild(); }; });
@@ -3264,7 +3330,7 @@ function campSnapshot(nextLevel) {
 function applyCamp(c) {
   g.coins = c.coins; g.power = c.power;
   g.hqLvl = c.hqLvl || 1; g.base.max = g.base.hp = hqLives();
-  g.fenceTier = c.fenceTier || 1; g.owned = new Set(c.owned); g.fences = new Map(); rebuildFences();
+  g.fenceTier = c.fenceTier || 1; g.owned = new Set(c.owned.filter(k => +k.split(',')[1] >= WR)); g.fences = new Map(); rebuildFences();
   for (const [k, t] of c.fences || []) { const f = g.fences.get(k); if (f) { f.tier = t; f.max = f.hp = fenceMaxFor(t); } }
   for (const k of [...g.loot.keys()]) if (g.owned.has(k)) g.loot.delete(k);
   for (let i = 0; i < c.soldiers; i++) g.soldiers.push(newSoldier(i, g.hero.x, g.hero.y));
