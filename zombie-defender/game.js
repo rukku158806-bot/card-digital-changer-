@@ -288,7 +288,7 @@ function newGame(level) {
     hero: { x: (HQX + 0.5) * CELL, y: (HQY + 1.5) * CELL, ang: -Math.PI / 2, cd: 0, flash: 0, hp: 100, max: 100, hurtT: 0, dead: false, respawnT: 0 },
     soldiers: [], zombies: [], bullets: [], lobs: [], missiles: [], units: [], air: [], fires: [], bolts: [], tracers: [], pickups: [],
     fx: [], decals: [], dmgNums: [], corpses: [], steps: [], stepT: 0, scrap: [], carry: 0, texts: [], coinsFx: [], alerts: [],
-    power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, marks: [], estT: 0, breakT: 0, padPaid: new Map(), padT: 0, padKey: '', padBank: 0, flyCoins: [], shake: 0, flash: 0, banner: null, time: 0, boss: null,
+    power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, marks: [], estT: 0, breakT: 0, padPaid: new Map(), padT: 0, padKey: '', padBank: 0, flyCoins: [], crates: [], headCrates: [], flyCrates: [], crateKills: 0, shake: 0, flash: 0, banner: null, time: 0, boss: null,
     cam: { x: 0, y: 0 }, joy: null, squadMode: save.squadMode || 'guard', engAuto: save.engAuto !== false, abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
   };
   for (let x = HQX - 1; x <= HQX + 1; x++) for (let y = HQY - 1; y <= HQY + 2; y++) g.owned.add(ck(x, y));
@@ -733,6 +733,78 @@ function updatePad(dt) {
   if (paid >= cost - 0.001) { if (g.padBank > 0) { g.coins += g.padBank; g.padBank = 0; } claimTile(cx, cy, px, py); floatText(px, py - 30, 'EXPANDED!', '#4cd964'); g.padT = -0.4; }
   else g.padPaid.set(key, paid);
 }
+// ---------- weapon crates: picked up by the hero, then launched into a slot on the base edge ----------
+const CRATE_TYPES = () => ['gun', 'gun', 'tesla', 'laser', 'cannon', 'missile', 'sniper'].slice(0, 3 + Math.min(4, g.level));
+function dropCrate(x, y, type) {
+  const list = CRATE_TYPES();
+  g.crates.push({ x, y, sx: x, sy: y, t: 0, type: type || list[Math.floor(Math.random() * list.length)] });
+  floatText(x, y - 40, '⚡ WEAPON!', '#7fe8ff');
+}
+function crateSlot(fromX, fromY) {
+  // an empty base tile on the edge (next to open ground), closest to the fighting
+  const taken = new Set(g.flyCrates.map(f => ck(f.cx, f.cy)));
+  let tx = fromX, ty = fromY, bd = Infinity;
+  for (const z of g.zombies) { const d = Math.hypot(z.x - fromX, z.y - fromY); if (d < bd) { bd = d; tx = z.x; ty = z.y; } }
+  let best = null; bd = Infinity;
+  for (const k of g.owned) {
+    if (g.structs.has(k) || taken.has(k)) continue;
+    const [cx, cy] = k.split(',').map(Number);
+    if (cx === HQX && cy === HQY) continue;
+    if (!DIRS.some(([dx, dy]) => !g.owned.has(ck(cx + dx, cy + dy)))) continue;
+    const d = Math.hypot((cx + 0.5) * CELL - tx, (cy + 0.5) * CELL - ty);
+    if (d < bd) { bd = d; best = [cx, cy]; }
+  }
+  if (!best) for (const k of g.owned) { if (g.structs.has(k) || taken.has(k)) continue; const [cx, cy] = k.split(',').map(Number); if (cx === HQX && cy === HQY) continue; best = [cx, cy]; break; }
+  return best;
+}
+function updateCrates(dt) {
+  const h = g.hero;
+  for (const c of g.crates) {
+    c.t += dt;
+    if (h.dead || c.t < 0.5) continue;
+    const dx = h.x - c.x, dy = h.y - c.y, d = Math.hypot(dx, dy);
+    if (c.mag || d < 130) { c.mag = true; const st = Math.min(d, 420 * dt); c.x += dx / (d || 1) * st; c.y += dy / (d || 1) * st; c.sx = c.x; c.sy = c.y; }
+    if (d < 26) { c.gone = true; g.headCrates.push({ type: c.type, t: 0 }); sfx('coin'); }
+  }
+  if (g.crates.length) g.crates = g.crates.filter(c => !c.gone && c.t < 90);
+  for (const c of g.headCrates) {
+    c.t += dt;
+    if (c.t < 0.7 || h.dead) continue;
+    const slot = crateSlot(h.x, h.y);
+    if (!slot) continue;
+    c.gone = true;
+    g.flyCrates.push({ type: c.type, x0: h.x, y0: h.y - 70, cx: slot[0], cy: slot[1], x1: (slot[0] + 0.5) * CELL, y1: (slot[1] + 0.5) * CELL, t: 0 });
+    sfx('missile');
+  }
+  if (g.headCrates.length) g.headCrates = g.headCrates.filter(c => !c.gone);
+  for (const f of g.flyCrates) {
+    f.t += dt / 0.75;
+    if (f.t < 1) continue;
+    f.gone = true;
+    const s = g.structs.has(ck(f.cx, f.cy)) ? null : placeStruct(f.type, f.cx, f.cy, true, true);
+    if (s) {
+      s.popT = 0.4; goldPillar(s.x, s.y); g.shake = Math.max(g.shake, 6); sfx('build');
+      floatText(s.x, s.y - 40, DEF[f.type].name + '!', '#7fe8ff');
+      for (let i = 0; i < 8; i++) g.fx.push({ k: 'smoke', dust: true, x: s.x + rand(-30, 30), y: s.y + rand(0, 25), vx: rand(-60, 60), vy: rand(-20, 10), life: rand(0.5, 0.9), s: rand(0.4, 0.7) });
+    } else g.headCrates.push({ type: f.type, t: 0.5 });
+  }
+  if (g.flyCrates.length) g.flyCrates = g.flyCrates.filter(f => !f.gone);
+  for (const st of g.structs.values()) if (st.popT > 0) st.popT -= dt;
+}
+// a glowing blue weapon box
+function drawCrate(x, y, type, sc = 1) {
+  const pulse = 0.5 + 0.5 * Math.sin(g.time * 6);
+  ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
+  ctx.globalCompositeOperation = 'lighter';
+  const gr = ctx.createRadialGradient(0, -12, 2, 0, -12, 34); gr.addColorStop(0, 'rgba(90,200,255,' + (0.5 + 0.3 * pulse) + ')'); gr.addColorStop(1, 'rgba(40,140,255,0)');
+  ctx.fillStyle = gr; ctx.fillRect(-36, -48, 72, 72);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#1c4f9a'; rr(ctx, -14, -24, 28, 24, 4); ctx.fill();
+  ctx.fillStyle = '#2f7fe0'; rr(ctx, -14, -28, 28, 10, 4); ctx.fill();
+  ctx.strokeStyle = '#bfe9ff'; ctx.lineWidth = 1.5; rr(ctx, -14, -28, 28, 28, 4); ctx.stroke();
+  ctx.fillStyle = '#e8fbff'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText('⚡', 0, -6);
+  ctx.restore();
+}
 function kill(z) {
   g.kills++;
   if (!z.nest) { g.corpses.push({ x: z.x, y: z.y, t: 0, flip: Math.cos(z.ang) > 0, sc: z.sc, boss: z.type === 'boss' }); if (g.corpses.length > 40) g.corpses.shift(); }
@@ -742,6 +814,8 @@ function kill(z) {
   if (g.decals.length > 110) g.decals.shift();
   for (let i = 0; i < 6; i++) g.fx.push({ k: 'p', x: z.x, y: z.y, vx: rand(-120, 120), vy: rand(-120, 120), life: rand(0.2, 0.45), c: '#8b1010', s: rand(2, 4) });
   dropScrap(z, np);
+  g.crateKills += z.small ? 1 : z.type === 'boss' ? 200 : 4;
+  if (!z.nest && (g.crateKills >= 70 || (z.type === 'brute' && Math.random() < 0.15))) { g.crateKills = 0; dropCrate(z.x, z.y); }
   const r = z.small ? 0.03 + Math.random() * 3.97 : Math.random();
   if (r < 0.03) dropPickup('health', z.x, z.y);
   else if (r < 0.05) dropPickup('ammo', z.x, z.y);
@@ -1629,6 +1703,7 @@ function update(dt) {
   g.corpses = g.corpses.filter(c => c.t < 2.2);
   for (const st of g.steps) st.life -= dt;
   updateScrap(dt);
+  updateCrates(dt);
   g.steps = g.steps.filter(st => st.life > 0);
   g.decals = g.decals.filter(d => d.life > 0);
   for (const t of g.texts) t.t += dt;
@@ -2509,6 +2584,7 @@ function draw() {
     const px = sc.sx === undefined ? sc.x : sc.sx + (sc.x - sc.sx) * k, py = sc.sy === undefined ? sc.y : sc.sy + (sc.y - sc.sy) * k;
     ctx.globalAlpha = fade; drawScrapPiece(px, py - 4 - b - Math.sin(k * Math.PI) * 34, sc.kind, 1.5); ctx.globalAlpha = 1;
   }
+  for (const c of g.crates) { if (!vis(c.x, c.y)) continue; const k = Math.min(1, c.t * 2.5), px = c.sx + (c.x - c.sx) * k, py = c.sy + (c.y - c.sy) * k; drawCrate(px, py - Math.sin(k * Math.PI) * 40 - 3 * Math.sin(g.time * 4), c.type, 1.1); }
   for (const f of g.flyCoins) { const k = Math.min(1, f.t); drawScrapPiece(f.x0 + (f.x1 - f.x0) * k, f.y0 + (f.y1 - f.y0) * k - Math.sin(k * Math.PI) * 60, 3, 1.1); }
 
   for (const f of g.fires) {
@@ -2630,7 +2706,7 @@ function draw() {
     const posts = guardPosts();
     for (const sd of g.soldiers) { const pp = posts[sd.idx]; if (!pp || sd.bunker || !vis(pp[0], pp[1])) continue; if (Math.hypot(sd.x - pp[0], sd.y - pp[1]) < 30) continue; items.push([pp[1] + 8, () => drawGm('flag_blue', pp[0] + 10, pp[1] + 12, 26, false, 0.85)]); }
   }
-  for (const s of g.structs.values()) if (vis(s.x, s.y)) items.push([structFoot(s), () => drawStruct(s)]);
+  for (const s of g.structs.values()) if (vis(s.x, s.y)) items.push([structFoot(s), s.popT > 0 ? () => { const f = structFoot(s), k = 1 + Math.sin(s.popT / 0.4 * Math.PI) * 0.25; ctx.save(); ctx.translate(s.x, f); ctx.scale(k, 2 - k); ctx.translate(-s.x, -f); drawStruct(s); ctx.restore(); } : () => drawStruct(s)]);
   for (const n of g.nests || []) if (vis(n.x, n.y, 60)) items.push([n.y + 20, () => drawNest(n)]);
   for (const f of g.fences.values()) if (f.tier > 1 && f.hp > 0 && vis(f.mx, f.my)) items.push([(f.horiz ? f.y1 : f.y2) + 6, () => drawSteelWall(f)]);
   for (const z of g.zombies) if (vis(z.x, z.y)) items.push([z.y + z.r * 0.4, () => drawZombie(z)]);
@@ -2682,6 +2758,8 @@ function draw() {
     ctx.fillText('💀', m.x, m.y - 26 - 6 * pulse);
   }
   ctx.textAlign = 'center';
+  for (const f of g.flyCrates) { const k = Math.min(1, f.t); drawCrate(f.x0 + (f.x1 - f.x0) * k, f.y0 + (f.y1 - f.y0) * k - Math.sin(k * Math.PI) * 160, f.type, 1.3 - 0.2 * k); }
+  if (!hs.dead) g.headCrates.forEach((c, i) => drawCrate(hs.x, hs.y - 84 - i * 26 - Math.min(1, c.t * 4) * 6, c.type, 1));
   for (const d of g.dmgNums) {
     if (!vis(d.x, d.y)) continue;
     const pop = d.t < 0.1 ? 0.6 + d.t * 4 : 1;
@@ -3286,7 +3364,7 @@ function frame(t) {
 
 if (TEST) {
   window.__lg = {
-    get g() { return g; }, DEF, ABIL, establishBase, handleTap, kill, startLevel: L => { startLevel(L); if (window.__skipLand !== false) g.stage = 'assault'; }, rebuildFences, newSoldier, blightAt, cleanBlight, placeNests, get bDepth() { return bDepth; }, BC, BGW, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
+    get g() { return g; }, DEF, ABIL, establishBase, handleTap, kill, dropCrate, startLevel: L => { startLevel(L); if (window.__skipLand !== false) g.stage = 'assault'; }, rebuildFences, newSoldier, blightAt, cleanBlight, placeNests, get bDepth() { return bDepth; }, BC, BGW, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
     step(sec) { for (let i = 0; i < sec * 30; i++) update(1 / 30); },
   };
 }
