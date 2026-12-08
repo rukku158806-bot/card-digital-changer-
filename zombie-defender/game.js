@@ -288,7 +288,8 @@ function newGame(level) {
     hero: { x: (HQX + 0.5) * CELL, y: (HQY + 1.5) * CELL, ang: -Math.PI / 2, cd: 0, flash: 0, hp: 100, max: 100, hurtT: 0, dead: false, respawnT: 0 },
     soldiers: [], zombies: [], bullets: [], lobs: [], missiles: [], units: [], air: [], fires: [], bolts: [], tracers: [], pickups: [],
     fx: [], decals: [], dmgNums: [], corpses: [], steps: [], stepT: 0, scrap: [], carry: 0, texts: [], coinsFx: [], alerts: [],
-    power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, marks: [], estT: 0, breakT: 0, padPaid: new Map(), padT: 0, padKey: '', padBank: 0, flyCoins: [], crates: [], headCrates: [], flyCrates: [], crateKills: 0, shake: 0, flash: 0, banner: null, time: 0, boss: null,
+    power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, marks: [], estT: 0, breakT: 0, padPaid: new Map(), padT: 0, padKey: '', padBank: 0, flyCoins: [], crates: [], headCrates: [], flyCrates: [], crateKills: 0, xp: 0, xpLvl: 0, cardPick: null, cardQueue: 0, bossDue: false,
+    perk: { dmg: 1, rate: 1, multi: 0, range: 1, speed: 1, magnet: 1, crit: 0, coin: 1 }, shake: 0, flash: 0, banner: null, time: 0, boss: null,
     cam: { x: 0, y: 0 }, joy: null, squadMode: save.squadMode || 'guard', engAuto: save.engAuto !== false, abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
   };
   for (let x = HQX - 1; x <= HQX + 1; x++) for (let y = HQY - 1; y <= HQY + 2; y++) g.owned.add(ck(x, y));
@@ -381,7 +382,7 @@ const buffRate = () => g.buff.ammo > 0 ? 2 : 1;
 const buffDmg = () => g.buff.power > 0 ? 2 : 1;
 function newSoldier(i, x, y) { return { x, y, ang: -Math.PI / 2, cd: rand(0, 0.4), flash: 0, idx: i, spr: 'soldier' + (1 + (i % 4)), hp: 60, max: 60, hurtT: 0, bunker: null, inside: false }; }
 const bunkerCap = b => 3 + b.lvl;
-function heroStats() { const p = g.power; return { dmg: Math.pow(1.28, p) * buffDmg(), rate: 4 * Math.pow(1.1, p) * buffRate(), range: 340 }; }
+function heroStats() { const p = g.power, k = g.perk; return { dmg: Math.pow(1.28, p) * buffDmg() * k.dmg, rate: 4 * Math.pow(1.1, p) * buffRate() * k.rate, range: 340 * k.range }; }
 function soldierStats() { const p = g.power; return { dmg: 0.9 * Math.pow(1.28, p) * buffDmg(), rate: 2.6 * Math.pow(1.1, p) * buffRate(), range: 310 }; }
 function lv(o) {
   return { dmg: Math.pow(1.6, o.lvl - 1) * Math.pow(1.15, g.power), range: Math.pow(1.1, o.lvl - 1), hp: Math.pow(1.45, o.lvl - 1) };
@@ -564,7 +565,7 @@ function startWave() {
   }
   if (last) {
     if (L === 1) q.splice(Math.floor(q.length * 0.6), 0, 'brute', 'brute');
-    else q.splice(Math.floor(q.length * 0.5), 0, 'boss');
+    else g.bossDue = true;
   }
   const nDirs = Math.min(3, 1 + Math.floor((L + w) / 3));
   const fronts = [5, 6, 7].sort(() => Math.random() - 0.5);
@@ -685,7 +686,7 @@ function dmgNum(x, y, v, crit) {
 function hurt(z, dmg, src) {
   if (z.hp <= 0) return;
   // critical hit: one shot in eight from the hero and soldiers does double damage
-  const crit = !z.nest && (src === g.hero || (src && src.spr)) && Math.random() < 0.125;
+  const crit = !z.nest && (src === g.hero || (src && src.spr)) && Math.random() < 0.125 + (src === g.hero ? g.perk.crit : 0);
   if (crit) dmg *= 2;
   if (!z.nest && (crit || !z.small || Math.random() < 0.5)) dmgNum(z.x, z.y - 10 * z.sc, Math.min(z.hp, dmg), crit);
   const d = Math.min(z.hp, dmg);
@@ -719,7 +720,7 @@ function updateScrap(dt) {
       if (g.carry >= cap) break;
       if (sc.t < 0.4) continue;
       const dx = h.x - sc.x, dy = h.y - sc.y, d = Math.hypot(dx, dy);
-      if (sc.mag || d < 120) { sc.mag = true; const st = Math.min(d, (500 + sc.t * 60) * dt); sc.x += dx / (d || 1) * st; sc.y += dy / (d || 1) * st; sc.sx = sc.x; sc.sy = sc.y; }
+      if (sc.mag || d < 120 * g.perk.magnet) { sc.mag = true; const st = Math.min(d, (500 + sc.t * 60) * dt); sc.x += dx / (d || 1) * st; sc.y += dy / (d || 1) * st; sc.sx = sc.x; sc.sy = sc.y; }
       if (d < 24) { sc.gone = true; g.carry++; if (Math.random() < 0.4) sfx('coin'); }
     }
     updatePad(dt);
@@ -730,15 +731,24 @@ function updateScrap(dt) {
   if (g.flyCoins.length) g.flyCoins = g.flyCoins.filter(f => f.t < 1);
 }
 // stand on a + tile outside the base and your coins pour into it until it is built
+function padAt(cx, cy) {
+  if (isFrontier(cx, cy)) return { cost: expandCost(), kind: 'tile' };
+  if (isSocket(cx, cy) && g.stage !== 'land') {
+    const st = g.structs.get(ck(cx, cy));
+    if (!st) return { cost: DEF.gun.cost, kind: 'tower' };
+    if (st.lvl < MAX_LVL) return { cost: upgradeCost(st), kind: 'up', st };
+  }
+  return null;
+}
 function updatePad(dt) {
-  const h = g.hero, cx = cellOf(h.x), cy = cellOf(h.y), key = ck(cx, cy);
-  if (g.stage === 'land' || !isFrontier(cx, cy)) { g.padT = 0; g.padKey = ''; return; }
+  const h = g.hero, cx = cellOf(h.x), cy = cellOf(h.y), key = ck(cx, cy), pad = padAt(cx, cy);
+  if (g.stage === 'land' || !pad) { g.padT = 0; g.padKey = ''; return; }
   if (g.padKey !== key) { g.padKey = key; g.padT = 0; }
   g.padT += dt;
   if (g.padT < 0.3) return;
   const px = (cx + 0.5) * CELL, py = (cy + 0.5) * CELL;
   if (blightAt(px, py) > 1.5 || g.zombies.some(z => cellOf(z.x) === cx && cellOf(z.y) === cy)) return;
-  const cost = expandCost(), pv = SCRAP_VALUE();
+  const cost = pad.cost, pv = SCRAP_VALUE();
   let paid = g.padPaid.get(key) || 0, want = Math.min(cost - paid, cost * 1.4 * dt);
   while (want > 0.001) {
     if (g.padBank <= 0) {
@@ -749,7 +759,13 @@ function updatePad(dt) {
     const t = Math.min(want, g.padBank); g.padBank -= t; paid += t; want -= t;
   }
   if (Math.random() < 0.3) sfx('coin');
-  if (paid >= cost - 0.001) { if (g.padBank > 0) { g.coins += g.padBank; g.padBank = 0; } claimTile(cx, cy, px, py); floatText(px, py - 30, 'EXPANDED!', '#4cd964'); g.padT = -0.4; }
+  if (paid >= cost - 0.001) {
+    if (g.padBank > 0) { g.coins += g.padBank; g.padBank = 0; }
+    g.padPaid.delete(key); g.padT = -0.6;
+    if (pad.kind === 'tile') { claimTile(cx, cy, px, py); floatText(px, py - 30, 'EXPANDED!', '#4cd964'); }
+    else if (pad.kind === 'tower') { const st = placeStruct('gun', cx, cy, true); if (st) { st.invested = cost; st.popT = 0.4; } }
+    else { g.coins += cost; upgrade(pad.st); }
+  }
   else g.padPaid.set(key, paid);
 }
 // ---------- weapon crates: picked up by the hero, then launched into a slot on the base edge ----------
@@ -829,16 +845,70 @@ function drawCrate(x, y, type, sc = 1) {
   ctx.fillStyle = '#e8fbff'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText('⚡', 0, -6);
   ctx.restore();
 }
+// ---------- level-up cards: kills fill the XP bar, then you pick one of three upgrades ----------
+const xpNeed = () => 15 + 10 * g.xpLvl;
+const CARDS = [
+  { id: 'dmg', icon: '💥', name: 'Firepower', desc: 'Hero damage +25%', apply: () => { g.perk.dmg *= 1.25; } },
+  { id: 'rate', icon: '⚡', name: 'Rapid Fire', desc: 'Hero fire rate +20%', apply: () => { g.perk.rate *= 1.2; } },
+  { id: 'multi', icon: '🔱', name: 'Multishot', desc: '+1 extra bullet per shot', ok: () => g.perk.multi < 4, apply: () => { g.perk.multi++; } },
+  { id: 'range', icon: '🎯', name: 'Long Range', desc: 'Hero range +15%', ok: () => g.perk.range < 1.8, apply: () => { g.perk.range *= 1.15; } },
+  { id: 'speed', icon: '👟', name: 'Swift Boots', desc: 'Move 15% faster', ok: () => g.perk.speed < 1.7, apply: () => { g.perk.speed *= 1.15; } },
+  { id: 'magnet', icon: '🧲', name: 'Magnet', desc: 'Pull coins from 60% further', ok: () => g.perk.magnet < 3, apply: () => { g.perk.magnet *= 1.6; } },
+  { id: 'crit', icon: '🔥', name: 'Critical Eye', desc: '+10% critical hit chance', ok: () => g.perk.crit < 0.5, apply: () => { g.perk.crit += 0.1; } },
+  { id: 'hp', icon: '❤️', name: 'Vitality', desc: 'Max health +30%, full heal', apply: () => { g.hero.max *= 1.3; g.hero.hp = g.hero.max; } },
+  { id: 'coin', icon: '🪙', name: 'Bounty', desc: 'Zombies drop 25% more coins', apply: () => { g.perk.coin *= 1.25; } },
+  { id: 'soldier', icon: '🪖', name: 'Reinforcement', desc: 'A free soldier joins you', ok: () => g.soldiers.length < maxSoldiers(), apply: () => { g.soldiers.push(newSoldier(g.soldiers.length, g.hero.x, g.hero.y)); } },
+  { id: 'crate', icon: '📦', name: 'Weapon Drop', desc: 'A free tower lands in your wall', apply: () => { dropCrate(g.hero.x + 30, g.hero.y + 10); } },
+  { id: 'wall', icon: '🧱', name: 'Wall Patch', desc: 'Repair every wall to full', ok: () => fenceMissing() > 20, apply: () => { for (const f of g.fences.values()) f.hp = f.max; for (const f of g.lwall || []) f.hp = f.max; } },
+];
+function gainXp(n) {
+  g.xp += n;
+  while (g.xp >= xpNeed()) { g.xp -= xpNeed(); g.xpLvl++; g.cardQueue++; }
+  if (g.cardQueue && !g.cardPick && state === 'play') offerCards();
+}
+function offerCards() {
+  g.cardQueue--;
+  const pool = CARDS.filter(c => !c.ok || c.ok()).sort(() => Math.random() - 0.5).slice(0, 3);
+  g.cardPick = { cards: pool, t: 0 };
+  g.joy = null; sfx('win'); buzz([40, 30, 40]);
+  goldPillar(g.hero.x, g.hero.y);
+  if (TEST && !window.__cards) pickCard(0);
+}
+function pickCard(i) {
+  const c = g.cardPick && g.cardPick.cards[i]; if (!c) return;
+  c.apply(); g.cardPick = null; sfx('buy');
+  floatText(g.hero.x, g.hero.y - 60, c.icon + ' ' + c.name, '#ffd23a');
+  if (g.cardQueue > 0) offerCards();
+}
+const cardRect = i => { const cw = Math.min(W - 40, 380), ch = 92; return { x: (W - cw) / 2, y: H * 0.3 + i * (ch + 14), w: cw, h: ch }; };
+function drawCards() {
+  const cp = g.cardPick; if (!cp) return;
+  cp.t = Math.min(1, cp.t + 1 / 30);
+  ctx.fillStyle = 'rgba(5,8,14,' + 0.72 * cp.t + ')'; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23a'; ctx.font = '900 34px system-ui'; ctx.fillText('LEVEL UP!', W / 2, H * 0.3 - 54);
+  ctx.fillStyle = '#dfe6ec'; ctx.font = '15px system-ui'; ctx.fillText('Hero level ' + (g.xpLvl + 1) + ' · pick one upgrade', W / 2, H * 0.3 - 26);
+  cp.cards.forEach((c, i) => {
+    const r = cardRect(i), k = Math.min(1, Math.max(0, cp.t * 3 - i * 0.4)), ox = (1 - k) * W;
+    ctx.save(); ctx.translate(ox, 0);
+    roundRect(r.x, r.y, r.w, r.h, 16); const gr = ctx.createLinearGradient(r.x, r.y, r.x, r.y + r.h); gr.addColorStop(0, '#2b3a55'); gr.addColorStop(1, '#162033'); ctx.fillStyle = gr; ctx.fill();
+    ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.font = '44px system-ui'; ctx.textAlign = 'center'; ctx.fillText(c.icon, r.x + 50, r.y + 62);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = 'bold 20px system-ui'; ctx.fillText(c.name, r.x + 96, r.y + 38);
+    ctx.fillStyle = '#b8c4d0'; ctx.font = '15px system-ui'; ctx.fillText(c.desc, r.x + 96, r.y + 64);
+    ctx.restore();
+  });
+}
 function kill(z) {
   g.kills++;
   if (!z.nest) { g.corpses.push({ x: z.x, y: z.y, t: 0, flip: Math.cos(z.ang) > 0, sc: z.sc, boss: z.type === 'boss' }); if (g.corpses.length > 40) g.corpses.shift(); }
-  g.coinFrac = (g.coinFrac || 0) + z.coin * (1 + 0.1 * (g.level - 1));
+  g.coinFrac = (g.coinFrac || 0) + z.coin * (1 + 0.1 * (g.level - 1)) * g.perk.coin;
   const pv = SCRAP_VALUE(), np = Math.floor(g.coinFrac / pv); g.coinFrac -= np * pv;
   g.decals.push({ x: z.x, y: z.y, a: rand(0, 6.28), s: z.sc * rand(0.6, 0.9), img: z.type === 'brute' || z.type === 'spitter' ? 'green' : (Math.random() < 0.5 ? 'blood' : 'blood2'), life: 12 });
   if (g.decals.length > 110) g.decals.shift();
   for (let i = 0; i < 6; i++) g.fx.push({ k: 'p', x: z.x, y: z.y, vx: rand(-120, 120), vy: rand(-120, 120), life: rand(0.2, 0.45), c: '#8b1010', s: rand(2, 4) });
   dropScrap(z, np);
   g.crateKills += z.small ? 1 : z.type === 'boss' ? 200 : 4;
+  if (!z.nest) gainXp(z.small ? 1 : z.type === 'boss' ? 30 : 3);
   if (!z.nest && (g.crateKills >= 70 || (z.type === 'brute' && Math.random() < 0.15))) { g.crateKills = 0; dropCrate(z.x, z.y); }
   const r = z.small ? 0.03 + Math.random() * 3.97 : Math.random();
   if (r < 0.03) dropPickup('health', z.x, z.y);
@@ -1493,6 +1563,11 @@ function update(dt) {
         } else spawnZombie(types[0], dir);
         g.spawnT = g.spawnGap * rand(0.6, 1.4) * (burst > 1 ? 2 : 1);
       }
+    } else if (!g.zombies.length && !g.marks.length && g.bossDue) {
+      g.bossDue = false;
+      const fp = frontPoint(6);
+      g.marks.push({ x: fp.x, y: fp.y, t: 2.6, types: ['boss'], boss: true });
+      g.banner = { text: '💀 BOSS INCOMING 💀', sub: 'It is coming alone. Get ready!', t: 2.8 }; g.shake = 10; sfx('wave'); buzz([100, 60, 100]);
     } else if (!g.zombies.length && !g.marks.length) {
       const bonus = 20 + 6 * g.wave + 3 * g.level;
       g.coins += bonus; g.earned += bonus;
@@ -1536,7 +1611,7 @@ function update(dt) {
   let wantX = 0, wantY = 0;
   if (g.joy && !h.dead) {
     const jx = g.joy.x - g.joy.ox, jy = g.joy.y - g.joy.oy, m = Math.hypot(jx, jy);
-    if (m > 5) { const k = Math.min(1, (m - 5) / (JOY_R - 5)) * 240 / m; wantX = jx * k; wantY = jy * k; }
+    if (m > 5) { const k = Math.min(1, (m - 5) / (JOY_R - 5)) * 240 * g.perk.speed / m; wantX = jx * k; wantY = jy * k; }
   }
   const acc = Math.min(1, dt * (wantX || wantY ? 14 : 18));
   h.vx = (h.vx || 0) + (wantX - (h.vx || 0)) * acc; h.vy = (h.vy || 0) + (wantY - (h.vy || 0)) * acc;
@@ -1547,7 +1622,7 @@ function update(dt) {
     if (!h.dead && sp > 60) { g.stepT -= dt; if (g.stepT <= 0) { g.stepT = 0.2; g.steps.push({ x: h.x, y: h.y + 12, a: Math.atan2(h.vy, h.vx), life: 3 }); if (g.steps.length > 30) g.steps.shift(); if (sp > 150 && Math.random() < 0.5) g.fx.push({ k: 'smoke', dust: true, x: h.x - h.vx * 0.05, y: h.y + 12, vx: -h.vx * 0.2, vy: -h.vy * 0.2 - 10, life: 0.5, s: 0.18 }); } } }
   const ht = h.dead ? null : pickTarget(h.x, h.y, hs.range);
   h.tgt = ht;
-  if (ht) { if (h.cd <= 0) { fire(h, ht, hs.dmg, '#7fe8ff', 0.04, 28); h.cd = 1 / hs.rate; } }
+  if (ht) { if (h.cd <= 0) { fire(h, ht, hs.dmg, '#7fe8ff', 0.04, 28); for (let i = 1; i <= g.perk.multi; i++) fire(h, ht, hs.dmg * 0.7, '#7fe8ff', 0.04, 28, (i % 2 ? 1 : -1) * 10 * Math.ceil(i / 2)); h.cd = 1 / hs.rate; } }
   else if (g.joy) { const jx = g.joy.x - g.joy.ox, jy = g.joy.y - g.joy.oy; if (Math.hypot(jx, jy) > 6) h.ang = Math.atan2(jy, jx); }
 
   const ss = soldierStats();
@@ -2653,7 +2728,13 @@ function draw() {
     if (!has) {
       const pulse = 0.5 + 0.5 * Math.sin(g.time * 4);
       ctx.setLineDash([7, 5]); ctx.strokeStyle = 'rgba(63,208,255,' + (0.5 + 0.4 * pulse) + ')'; ctx.lineWidth = 2; ctx.strokeRect(x + 10, y + 8, CELL - 20, CELL - 22); ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(200,240,255,0.9)'; ctx.font = 'bold 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('+', x + 40, y + 42);
+      ctx.fillStyle = 'rgba(200,240,255,0.9)'; ctx.font = 'bold 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('+', x + 40, y + 38);
+    }
+    const pad = padAt(cx, WR), paid = g.padPaid.get(ck(cx, WR)) || 0;
+    if (pad) {
+      if (paid > 0) { ctx.fillStyle = 'rgba(255,204,51,0.4)'; const ph = (CELL - 22) * paid / pad.cost; ctx.fillRect(x + 10, y + CELL - 14 - ph, CELL - 20, ph); }
+      ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffcc33';
+      ctx.fillText((pad.kind === 'up' ? '⬆ ' : '') + Math.ceil(pad.cost - paid), x + 46, y + CELL - 20); coinIcon(x + 22, y + CELL - 25, 5);
     }
   }
   const ec = expandCost();
@@ -2912,7 +2993,10 @@ function draw() {
   drawJoystick();
   drawSquadToggle();
   drawHUD();
+  { const f = g.xp / xpNeed(); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, HUD_H, W, 8); const gr = ctx.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, '#3fd0ff'); gr.addColorStop(1, '#7dffb0'); ctx.fillStyle = gr; ctx.fillRect(0, HUD_H, W * f, 8);
+    ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.fillText('Lv ' + (g.xpLvl + 1), 6, HUD_H + 21); }
   drawBar();
+  drawCards();
 }
 
 function drawOffscreenAlerts() {
@@ -3260,6 +3344,7 @@ canvas.addEventListener('pointerdown', e => {
     if (BTN[i]) tryBuy(BTN[i]);
     return;
   }
+  if (g.cardPick) { for (let i = 0; i < 3; i++) { const r = cardRect(i); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) { pickCard(i); return; } } return; }
   if (g.stage === 'establish' && !g.targeting) {
     const r = establishRect();
     if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) { establishBase(); return; }
@@ -3417,7 +3502,7 @@ function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0);
   last = t;
   // one bad frame must never freeze the game: log it and keep going
-  try { if (state === 'play' && !g.uiOpen) update(dt); } catch (e) { console.error(e); if (TEST) window.__frameErrors = (window.__frameErrors || 0) + 1; }
+  try { if (state === 'play' && !g.uiOpen && !g.cardPick) update(dt); } catch (e) { console.error(e); if (TEST) window.__frameErrors = (window.__frameErrors || 0) + 1; }
   if (g && g.outro && state === 'win') {
     const o = g.outro; o.t = Math.min(1, o.t + dt / 2.2); const k = o.t * o.t * (3 - 2 * o.t);
     const target = Math.min(W / (baseRadius() * 2.4), viewH() / (baseRadius() * 2.4), BASE_ZOOM);
@@ -3430,7 +3515,7 @@ function frame(t) {
 
 if (TEST) {
   window.__lg = {
-    get g() { return g; }, DEF, ABIL, establishBase, handleTap, kill, dropCrate, startLevel: L => { startLevel(L); if (window.__skipLand !== false) g.stage = 'assault'; }, rebuildFences, newSoldier, blightAt, cleanBlight, placeNests, get bDepth() { return bDepth; }, BC, BGW, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
+    get g() { return g; }, DEF, ABIL, establishBase, handleTap, kill, dropCrate, startWave, startLevel: L => { startLevel(L); if (window.__skipLand !== false) g.stage = 'assault'; }, rebuildFences, newSoldier, blightAt, cleanBlight, placeNests, get bDepth() { return bDepth; }, BC, BGW, screenToWorld, worldToScreen, get H() { return H; }, get scale() { return scale; }, placeStruct, deployUnit, castAbility, spawnZombie, upgrade, update, dropPickup, openBuild, openSupport, openInfo, closeSheet, draw,
     step(sec) { for (let i = 0; i < sec * 30; i++) update(1 / 30); },
   };
 }
