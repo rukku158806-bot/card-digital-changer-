@@ -66,44 +66,30 @@
 <div id="wrap"><canvas id="game"></canvas></div>
 <button id="pauseBtn" aria-label="Pause">II</button>
 
-<div id="sheet" class="sheet" hidden>
-  <div class="sheet-head"><b id="sheetTitle">Build</b><span class="sheet-coins" id="sheetCoins"></span><button class="sheet-x" id="sheetClose" aria-label="Close">✕</button></div>
-  <div class="tabs" id="sheetTabs"></div>
-  <div id="sheetBody"></div>
-</div>
-
 <div class="screen show" id="menu">
   <h1>LAST GATE<br><span>DEFENDER</span></h1>
-  <p>Zombies from every side. Start alone, grow your fenced base, build towers and call in air strikes. Your base carries over from level to level.</p>
+  <p>The horde walks down the road to your gate. Shoot them, grab the coins they drop, and walk onto the glowing pads to build your base piece by piece.</p>
   <button class="btn" id="playBtn">Play</button>
-  <button class="btn alt" id="freshBtn" hidden style="min-width:160px;padding:10px 16px;font-size:15px">Start a new base</button>
-  <div id="levels"></div>
+  <p id="bestText" style="color:var(--gold);font-weight:800"></p>
   <div class="row"><button class="btn alt" id="soundBtn" style="min-width:140px">Sound: On</button><button class="btn alt" id="helpBtn" style="min-width:140px">How to play</button></div>
-  <div class="credit">Art: Kenney.nl (CC0) · Works offline</div>
+  <div class="credit">Works offline</div>
 </div>
 
 <div class="screen" id="help">
   <h2>How to play</h2>
-  <p>🕹️ Use the stick in the bottom-left to walk (dragging anywhere else works too; a quick tap builds). You can walk through your own fence, out into the open and back in, but zombies can't. Everyone shoots automatically at zombies in range.</p><p>❤️ Zombies near you chase and bite you. You heal fastest inside the base. If you go down, you're back at the HQ in 5 seconds. Walk onto crates to grab their coins.</p>
-  <p>🧟 Zombies come from every side and chew through your log fence. If they reach your HQ (red flag) you lose a life. Red arrows at the screen edge show where the fence is being hit.</p>
-  <p>🏗️ Tap the <b>+</b> tiles around your fence to expand your base, any time, even mid-wave (not while zombies stand on the tile). Crates give bonus coins. After each wave, the next starts when you tap <b>Start wave</b>. Ponds slow zombies down.</p>
-  <p>🧱 Tap a piece of your fence to upgrade it: wooden palisade → solid steel wall → reinforced wall that repairs itself. You can upgrade one section or all of them.</p><p>🏰 Tap your own ground to open the build menu: 7 towers (the Gun Tower upgrades into a Gatling Tower), bunkers, shield generators, radar, energy cores, and deployable plough buses (they ram zombies), tanks, APCs, mechs, artillery, rocket launchers and drones. Tap anything you built to see its stats, upgrade it (3 levels) or sell it.</p><p>🚀 <b>Each level moves fast.</b> Your dropship lands and you get <b>20 seconds</b> to expand and build before the horde comes (tap <b>⚔ Fight now</b> to start sooner). The base has a maximum size, so spare coins go into defences. Coins you didn't spend carry over as your war chest. The army, bunkers and air support unlock when the fighting starts. After each wave you get 10 seconds to build, then the next wave starts by itself (or tap <b>Start wave</b> early). A pulsing <b>red skull</b> shows where a pack of zombies is about to come out. The boss flashes red when you hit it.</p><p>☣ <b>Nests</b> out in the wild ooze purple <b>blight</b> that flows like liquid toward your base. Walls hold it back until it piles up higher than them (wood holds a little, steel more, reinforced the most), then it spills over and eats the wall. Blight hurts anything standing in it, speeds zombies up, and drowns your HQ. Idle towers shoot it, explosions and fire burn it, and the <b>Cleanser</b> tower sprays it away. Destroy every nest to win the level early.</p><p>🔧 <b>Engineers</b> (Units tab, up to 4) repair walls, buildings and units for free, rebuild broken walls, and upgrade your walls between waves at 20% off while keeping 60 coins spare. Turn auto-upgrade off in an engineer's panel.</p><p>🛡 Your soldiers guard the base: they fill your <b>bunkers</b> first (4 per bunker, +1 per level; safe inside, +90 range, +25% damage, an empty bunker doesn't shoot), the rest hold posts inside the walls and run to any wall section under attack. Zombies can kill soldiers caught in the open. The <b>Energy Core</b> makes coins and powers nearby towers (+25% fire rate); <b>Radar</b> adds range; the <b>Shield Generator</b> halves damage. Tap the <b>Guarding base / Following you</b> button to switch.</p><p>🏢 Tap your <b>HQ</b> to build floors on top of it: Workshop (engineers repair 50% faster, up to 6 of them), Quarters (squad of 8, +2 HQ lives) and Command Deck (+25% land coins, +2 HQ lives). Floors carry over between levels.</p><p>🪙 Zombies come in big hordes and spill <b>gold coins</b> on the floor. Walk near them and they fly onto your back (40 coins, more with Power). <b>Stand on a + tile</b> outside your wall and your coins pour into it until the base grows there (you can also just tap it). Bring coins inside the yellow ring around your HQ to bank them for towers and units. If you go down you drop them all. Idle engineers pick up coins in and near the base for you.</p><p>🪙 Bottom buttons: <b>Recruit</b> soldiers · <b>Power</b> up everyone · <b>Repair</b> every fence · <b>📡 Support</b> for jets, helicopters, gunships, bombers, airstrikes, missiles, orbital beams, EMP, nukes, drone swarms, repair drones and supply drops (pick one, then tap the map) · <b>Grenade</b> the biggest crowd.</p><p>🆘 <b>Survivors</b> are stranded on green pads around the map. Stand on a pad for a second and they join your squad (if the squad is full you get coins instead). Every third level is a <b>night mission</b>: it is dark except around your hero, towers, the HQ and explosions. Commander Vega gives you tips at the bottom of the screen.</p><p>⭐ <b>Level-up cards:</b> every zombie you kill fills the XP bar under the top bar. When it is full the game pauses and you pick one of three upgrades: Firepower, Rapid Fire, Multishot, Long Range, Swift Boots, Magnet, Critical Eye, Vitality, Bounty, a free soldier, a free tower, or a wall repair. Upgrades last for the level.</p><p>🏗 <b>Walk-on building:</b> stand on a wall socket and your coins pour in to build a Gun Tower there; stand on it again to upgrade it (the price is shown on the pad). + tiles work the same way for growing the base.</p><p>💀 On the last wave the boss doesn't come with the horde: once the horde is dead it walks in alone. Kill it to win the level.</p><p>🧱 <b>The long wall</b> runs across the whole map in front of your base, and every wave comes from the far side of it. Zombies pile up and smash it; a broken section is a gap they pour through (the <b>Repair</b> button fixes it). The wall has <b>tower sockets</b> built in: tap an empty one to put a tower in the wall. Zombies sometimes drop a glowing blue <b>⚡ weapon box</b>: walk near it, it jumps onto your head, then it launches into an empty socket (or the edge of your base) as a free tower. You can walk through your own wall to grab coins on the other side.</p><p>🎯 The dashed white circle around the hero shows how far they shoot. Yellow numbers with a 🔥 are critical hits (double damage). A golden light marks every tower you build or upgrade.</p><p>🎁 Zombies sometimes drop health packs, ammo crates (rapid fire) and power cells (double damage). Walk over them to grab them.</p>
+  <p>🕹️ Touch anywhere and drag to walk. You shoot the closest zombie by yourself.</p>
+  <p>🧟 Zombies follow the red arrows down the road to the opening in your wall. If they get in, they go for your HQ. If the HQ falls, it's game over.</p>
+  <p>🪙 Every zombie drops gold coins. Walk near them and they fly to you.</p>
+  <p>🏗️ Stand on the glowing pad and your coins fly into it. When it's paid, the building pops up and the next pad appears: gun towers, a barricade for the gate, a squad of soldiers, a weapon table, laser and missile towers, an electric gate, and then upgrades.</p>
+  <p>🔫 Stand at the weapon table to buy a better gun. You heal inside your walls. The gate repairs itself between waves; if it's smashed, a pad lets you rebuild it.</p>
   <button class="btn" id="helpBack">Got it</button>
 </div>
 
 <div class="screen" id="pause">
   <h2>Paused</h2>
   <button class="btn" id="resumeBtn">Resume</button>
-  <button class="btn alt" id="restartBtn">Restart level</button>
+  <button class="btn alt" id="restartBtn">Restart</button>
   <button class="btn alt" id="quitBtn">Main menu</button>
-</div>
-
-<div class="screen" id="win">
-  <h2>Level cleared!</h2>
-  <div class="stars" id="winStars">★★★</div>
-  <p id="winText"></p>
-  <button class="btn gold" id="nextBtn">Next level</button>
-  <button class="btn alt" id="winMenuBtn">Main menu</button>
 </div>
 
 <div class="screen" id="lose">
