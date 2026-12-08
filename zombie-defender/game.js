@@ -288,12 +288,13 @@ function newGame(level) {
     hero: { x: (HQX + 0.5) * CELL, y: (HQY + 1.5) * CELL, ang: -Math.PI / 2, cd: 0, flash: 0, hp: 100, max: 100, hurtT: 0, dead: false, respawnT: 0 },
     soldiers: [], zombies: [], bullets: [], lobs: [], missiles: [], units: [], air: [], fires: [], bolts: [], tracers: [], pickups: [],
     fx: [], decals: [], dmgNums: [], corpses: [], steps: [], stepT: 0, scrap: [], carry: 0, texts: [], coinsFx: [], alerts: [],
-    power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, marks: [], estT: 0, breakT: 0, padPaid: new Map(), padT: 0, padKey: '', padBank: 0, flyCoins: [], crates: [], headCrates: [], flyCrates: [], crateKills: 0, xp: 0, xpLvl: 0, cardPick: null, cardQueue: 0, bossDue: false,
+    power: 0, grenadeCd: 0, spawnQueue: [], spawnT: 0, marks: [], estT: 0, breakT: 0, padPaid: new Map(), padT: 0, padKey: '', padBank: 0, flyCoins: [], crates: [], headCrates: [], flyCrates: [], crateKills: 0, xp: 0, xpLvl: 0, cardPick: null, rescues: [], say: null, sayQ: [], said: {}, night: false, cardQueue: 0, bossDue: false,
     perk: { dmg: 1, rate: 1, multi: 0, range: 1, speed: 1, magnet: 1, crit: 0, coin: 1 }, shake: 0, flash: 0, banner: null, time: 0, boss: null,
     cam: { x: 0, y: 0 }, joy: null, squadMode: save.squadMode || 'guard', engAuto: save.engAuto !== false, abCd: {}, buff: { ammo: 0, power: 0 }, targeting: null, uiOpen: false, nextId: 1, abStats: {},
   };
   for (let x = HQX - 1; x <= HQX + 1; x++) for (let y = HQY - 1; y <= HQY + 2; y++) g.owned.add(ck(x, y));
   rebuildFences(); buildLongWall();
+  g.night = level % 3 === 0;
   resetBlight(); placeNests(level); seedBlight();
   g.stage = 'land'; g.landT = 2.6; g.targetTiles = 20; g.incomeAcc = 0;
   const R = rng(level * 7919 + 13);
@@ -303,6 +304,16 @@ function newGame(level) {
     const d = Math.max(Math.abs(x - HQX), Math.abs(y - HQY - 0.5));
     if (d < 2.5 || !inBuildArea(x, y) || g.owned.has(ck(x, y)) || inPond((x + 0.5) * CELL, (y + 0.5) * CELL)) continue;
     g.loot.set(ck(x, y), Math.round((25 + R() * 35) * (1 + 0.2 * (level - 1))));
+  }
+  {
+    const R2 = rng(level * 3301 + 5); let n = level >= 3 ? 3 : 2, tries = 0;
+    while (g.rescues.length < n && tries++ < 300) {
+      const cx = 1 + Math.floor(R2() * (COLS - 2)), cy = WR + 1 + Math.floor(R2() * (ROWS - WR - 3));
+      const x = (cx + 0.5) * CELL, y = (cy + 0.5) * CELL;
+      if (Math.abs(cx - HQX) < 4 && Math.abs(cy - HQY) < 4) continue;
+      if (inPond(x, y) || g.loot.has(ck(cx, cy)) || g.rescues.some(r => Math.hypot(r.x - x, r.y - y) < 300)) continue;
+      g.rescues.push({ x, y, n: 1 + Math.floor(R2() * 2), t: 0, seed: R2() * 6 });
+    }
   }
   g.cam.x = g.hero.x; g.cam.y = g.hero.y;
   g.banner = { text: 'LEVEL ' + level, sub: 'Tap your ground to build · 📡 for air support', t: 2.6 };
@@ -784,6 +795,7 @@ const CRATE_TYPES = () => ['gun', 'gun', 'tesla', 'laser', 'cannon', 'missile', 
 function dropCrate(x, y, type) {
   const list = CRATE_TYPES();
   g.crates.push({ x, y, sx: x, sy: y, t: 0, type: type || list[Math.floor(Math.random() * list.length)] });
+  say('cmd', 'A weapon box! Grab it and it will drop a free tower into the wall.', 'crate');
   floatText(x, y - 40, '⚡ WEAPON!', '#7fe8ff');
 }
 function crateSlot(fromX, fromY) {
@@ -908,6 +920,72 @@ function drawCards() {
     ctx.fillStyle = '#b8c4d0'; ctx.font = '15px system-ui'; ctx.fillText(c.desc, r.x + 96, r.y + 64);
     ctx.restore();
   });
+}
+// ---------- survivors to rescue: stand on their green pad and they join your squad ----------
+function updateRescues(dt) {
+  const h = g.hero;
+  for (const r of g.rescues) {
+    if (h.dead || Math.hypot(h.x - r.x, h.y - r.y) > 46) { r.t = Math.max(0, r.t - dt); continue; }
+    r.t += dt;
+    if (r.t < 1) continue;
+    r.done = true;
+    let joined = 0;
+    for (let i = 0; i < r.n; i++) {
+      if (g.soldiers.length < maxSoldiers()) { const sd = newSoldier(g.soldiers.length, r.x + i * 20 - 10, r.y); g.soldiers.push(sd); joined++; }
+      else { g.coins += 40; g.earned += 40; }
+    }
+    goldPillar(r.x, r.y); sfx('win');
+    floatText(r.x, r.y - 50, joined ? '+' + joined + ' survivor' + (joined > 1 ? 's' : '') + ' joined!' : 'Squad full: +' + 40 * r.n + ' coins', '#7dffb0');
+    if (joined) say('survivor', 'Thanks for the rescue! We\'ll fight with you.');
+  }
+  if (g.rescues.some(r => r.done)) g.rescues = g.rescues.filter(r => !r.done);
+}
+// ---------- story lines from the commander, shown in a box at the bottom ----------
+const SPEAKERS = { cmd: { name: 'Commander Vega', spr: 'soldier1', col: '#3fd0ff' }, survivor: { name: 'Survivor', spr: 'soldier2', col: '#7dffb0' } };
+function say(who, text, key) {
+  if (key) { if (g.said[key]) return; g.said[key] = true; }
+  if (g.say && g.say.text === text) return;
+  g.sayQ.push({ who, text });
+  if (!g.say) g.say = Object.assign(g.sayQ.shift(), { t: 0 });
+}
+function updateSay(dt) {
+  if (!g.say) return;
+  g.say.t += dt;
+  if (g.say.t > 1.2 + g.say.text.length * 0.045) g.say = g.sayQ.length ? Object.assign(g.sayQ.shift(), { t: 0 }) : null;
+}
+function drawSay() {
+  const s = g.say; if (!s) return;
+  const sp = SPEAKERS[s.who], bw = W - 24, bh = 74, bx = 12, by = H - BAR_H - bh - 10;
+  const shown = s.text.slice(0, Math.floor(s.t * 45)), a = Math.min(1, s.t * 5);
+  ctx.globalAlpha = a;
+  roundRect(bx, by, bw, bh, 12); ctx.fillStyle = 'rgba(10,14,22,0.88)'; ctx.fill(); ctx.strokeStyle = sp.col; ctx.lineWidth = 2; ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.arc(bx + 40, by + bh / 2, 30, 0, 6.283); ctx.fillStyle = '#1c2a3a'; ctx.fill(); ctx.clip();
+  drawChar(sp.spr, bx + 40, by + bh / 2 + 52, 64, 0, Math.PI / 4, false); ctx.restore();
+  ctx.beginPath(); ctx.arc(bx + 40, by + bh / 2, 30, 0, 6.283); ctx.strokeStyle = sp.col; ctx.stroke();
+  ctx.textAlign = 'left'; ctx.fillStyle = sp.col; ctx.font = 'bold 13px system-ui'; ctx.fillText(sp.name, bx + 80, by + 22);
+  ctx.fillStyle = '#fff'; ctx.font = '14px system-ui';
+  const words = shown.split(' '); let line = '', ly = by + 42;
+  for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > bw - 96) { ctx.fillText(line, bx + 80, ly); line = w; ly += 18; } else line = t; }
+  ctx.fillText(line, bx + 80, ly);
+  ctx.globalAlpha = 1;
+}
+// night levels: darkness with pools of light around the hero, towers, the HQ and explosions
+let nightCanvas = null;
+function drawNight() {
+  if (!g.night) return;
+  if (!nightCanvas || nightCanvas.width !== W || nightCanvas.height !== H) { nightCanvas = document.createElement('canvas'); nightCanvas.width = W; nightCanvas.height = H; }
+  const n = nightCanvas.getContext('2d');
+  n.globalCompositeOperation = 'source-over'; n.clearRect(0, 0, W, H);
+  n.fillStyle = 'rgba(8,16,40,0.72)'; n.fillRect(0, 0, W, H);
+  n.globalCompositeOperation = 'destination-out';
+  const light = (wx, wy, r, k = 1) => { const p = worldToScreen(wx, wy), R = r * ZOOM; if (p.x < -R || p.x > W + R || p.y < -R || p.y > H + R) return; const gr = n.createRadialGradient(p.x, p.y, R * 0.15, p.x, p.y, R); gr.addColorStop(0, 'rgba(0,0,0,' + k + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)'); n.fillStyle = gr; n.fillRect(p.x - R, p.y - R, R * 2, R * 2); };
+  if (!g.hero.dead) light(g.hero.x, g.hero.y, 260);
+  light((HQX + 0.5) * CELL, (HQY + 0.5) * CELL, 300);
+  for (const st of g.structs.values()) light(st.x, st.y, 150, 0.8);
+  for (const cx of SOCKETS) light((cx + 0.5) * CELL, WR * CELL, 120, 0.7);
+  for (const f of g.fx) if (f.k === 'boom' || f.k === 'pillar') light(f.x, f.y, f.k === 'pillar' ? 220 : (f.r || 90) * 2.2, 0.9);
+  for (const r of g.rescues) light(r.x, r.y, 110, 0.8);
+  ctx.drawImage(nightCanvas, 0, 0);
 }
 function kill(z) {
   g.kills++;
@@ -1353,6 +1431,9 @@ function stageUpdate(dt) {
       cleanBlight(hx, hy, 260, 20);
       g.banner = { text: 'LEVEL ' + g.level + ' · TOUCHDOWN', sub: (g.landSub ? g.landSub + ' · ' : '') + '20 s to build, then the horde comes', t: 3.4 };
       g.estT = TEST && !window.__estT ? 1e9 : 20;
+      if (g.level === 1) { say('cmd', 'Welcome to the Last Gate, soldier. Zombies drop coins. Grab them and build!', 'l1a'); say('cmd', 'Stand on a glowing pad to spend your coins. The yellow arrow shows you where.', 'l1b'); }
+      if (g.rescues.length) say('cmd', 'Survivors are stranded out there. Walk to the green pads to bring them in!', 'resc');
+      if (g.night) say('cmd', 'Night mission. It is hard to see in the dark, so stay near the lights!', 'night');
     }
     return;
   }
@@ -1578,7 +1659,8 @@ function update(dt) {
       g.bossDue = false;
       const fp = frontPoint(6);
       g.marks.push({ x: fp.x, y: fp.y, t: 2.6, types: ['boss'], boss: true });
-      g.banner = { text: '💀 BOSS INCOMING 💀', sub: 'It is coming alone. Get ready!', t: 2.8 }; g.shake = 10; sfx('wave'); buzz([100, 60, 100]);
+      g.banner = { text: '💀 BOSS INCOMING 💀', sub: 'It is coming alone. Get ready!', t: 2.8 };
+      say('cmd', 'Something huge is coming. Hold the line, soldier!'); g.shake = 10; sfx('wave'); buzz([100, 60, 100]);
     } else if (!g.zombies.length && !g.marks.length) {
       const bonus = 20 + 6 * g.wave + 3 * g.level;
       g.coins += bonus; g.earned += bonus;
@@ -1749,6 +1831,7 @@ function update(dt) {
         f.hp = 0; g.shake = Math.max(g.shake, 5); sfx('wall'); buzz(30);
         for (let i = 0; i < 8; i++) g.fx.push({ k: 'p', x: f.mx + rand(-30, 30), y: f.my + rand(-30, 30), vx: rand(-90, 90), vy: rand(-90, 90), life: 0.5, c: '#8a5a2b', s: 4 });
         g.alerts.push({ x: f.mx, y: f.my, t: 3 });
+        if (f.long) say('cmd', 'The wall is breached! Hit Repair or plug the gap!', 'breach' + g.wave);
       }
     } else if (z.atkS) {
       const s = z.atkS;
@@ -1813,6 +1896,8 @@ function update(dt) {
   for (const st of g.steps) st.life -= dt;
   updateScrap(dt);
   updateCrates(dt);
+  updateRescues(dt);
+  updateSay(dt);
   g.steps = g.steps.filter(st => st.life > 0);
   g.decals = g.decals.filter(d => d.life > 0);
   for (const t of g.texts) t.t += dt;
@@ -2720,6 +2805,17 @@ function draw() {
     const px = sc.sx === undefined ? sc.x : sc.sx + (sc.x - sc.sx) * k, py = sc.sy === undefined ? sc.y : sc.sy + (sc.y - sc.sy) * k;
     ctx.globalAlpha = fade; drawScrapPiece(px, py - 4 - b - Math.sin(k * Math.PI) * 34, sc.kind, 1.5); ctx.globalAlpha = 1;
   }
+  for (const r of g.rescues) {
+    if (!vis(r.x, r.y)) continue;
+    const pulse = 0.5 + 0.5 * Math.sin(g.time * 4 + r.seed);
+    ctx.save(); ctx.translate(r.x, r.y + 6); ctx.scale(1, 0.55); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = 'rgba(90,255,140,' + (0.25 + 0.2 * pulse) + ')'; ctx.fillRect(-34, -34, 68, 68);
+    ctx.strokeStyle = 'rgba(160,255,190,0.95)'; ctx.lineWidth = 4; ctx.strokeRect(-34, -34, 68, 68);
+    if (r.t > 0) { ctx.fillStyle = 'rgba(255,255,255,0.45)'; const k = Math.min(1, r.t); ctx.fillRect(-34, 34 - 68 * k, 68, 68 * k); }
+    ctx.restore();
+    for (let i = 0; i < r.n; i++) drawChar('soldier' + (2 + i), r.x - 12 + i * 24, r.y + 10, 40, 0, Math.PI / 2 + (i ? -0.6 : 0.6), false);
+    ctx.font = '22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('🆘', r.x, r.y - 46 - 4 * pulse);
+  }
   for (const c of g.crates) { if (!vis(c.x, c.y)) continue; const k = Math.min(1, c.t * 2.5), px = c.sx + (c.x - c.sx) * k, py = c.sy + (c.y - c.sy) * k; drawCrate(px, py - Math.sin(k * Math.PI) * 40 - 3 * Math.sin(g.time * 4), c.type, 1.1); }
   for (const f of g.flyCoins) { const k = Math.min(1, f.t); drawScrapPiece(f.x0 + (f.x1 - f.x0) * k, f.y0 + (f.y1 - f.y0) * k - Math.sin(k * Math.PI) * 60, 3, 1.1); }
 
@@ -3010,7 +3106,9 @@ function draw() {
     const k = Math.min(1, c.t / 0.6), e = k * k;
     coinIcon(s.x + (W - 112 - s.x) * e, s.y - Math.sin(k * Math.PI) * 40 + (31 - s.y) * e, 8);
   }
+  drawNight();
   drawVignette();
+  drawSay();
   drawJoystick();
   drawSquadToggle();
   drawHUD();
