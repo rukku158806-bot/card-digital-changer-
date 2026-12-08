@@ -723,6 +723,7 @@ function updateScrap(dt) {
       if (sc.mag || d < 120 * g.perk.magnet) { sc.mag = true; const st = Math.min(d, (500 + sc.t * 60) * dt); sc.x += dx / (d || 1) * st; sc.y += dy / (d || 1) * st; sc.sx = sc.x; sc.sy = sc.y; }
       if (d < 24) { sc.gone = true; g.carry++; if (Math.random() < 0.4) sfx('coin'); }
     }
+    g.padRefT = (g.padRefT || 0) - dt; if (g.padRefT <= 0) { refreshPads(); g.padRefT = 0.4; }
     updatePad(dt);
     if (g.carry > 0 && Math.hypot(h.x - hq.x, h.y - hq.y) < 120) { g.deliverT = (g.deliverT || 0) - dt; if (g.deliverT <= 0) { const n = g.carry; g.carry = 0; deliverScrap(n, h.x, h.y); g.deliverT = 0.5; } }
   }
@@ -731,8 +732,18 @@ function updateScrap(dt) {
   if (g.flyCoins.length) g.flyCoins = g.flyCoins.filter(f => f.t < 1);
 }
 // stand on a + tile outside the base and your coins pour into it until it is built
+// like the ads, only a few build spots are offered at a time: the frontier tiles nearest the hero
+function refreshPads() {
+  const h = g.hero, list = [], seen = new Set();
+  for (const k of g.owned) {
+    const [cx, cy] = k.split(',').map(Number);
+    for (const [dx, dy] of DIRS) { const nx = cx + dx, ny = cy + dy, nk = ck(nx, ny); if (seen.has(nk) || !isFrontier(nx, ny)) continue; seen.add(nk); list.push([Math.hypot((nx + 0.5) * CELL - h.x, (ny + 0.5) * CELL - h.y) - (g.padPaid.has(nk) ? 400 : 0), nk]); }
+  }
+  list.sort((a, b) => a[0] - b[0]);
+  g.livePads = new Set(list.slice(0, 3).map(e => e[1]));
+}
 function padAt(cx, cy) {
-  if (isFrontier(cx, cy)) return { cost: expandCost(), kind: 'tile' };
+  if (isFrontier(cx, cy) && (!g.livePads || g.livePads.has(ck(cx, cy)))) return { cost: expandCost(), kind: 'tile' };
   if (isSocket(cx, cy) && g.stage !== 'land') {
     const st = g.structs.get(ck(cx, cy));
     if (!st) return { cost: DEF.gun.cost, kind: 'tower' };
@@ -1362,7 +1373,7 @@ function establishBase() {
   floatText(g.hero.x, g.hero.y - 50, '🪙 ' + chest + ' → Assault', '#ffcc33');
   return true;
 }
-const establishRect = () => ({ x: W / 2 - 170, y: H - BAR_H - 58, w: 340, h: 46 });
+const establishRect = () => ({ x: W / 2 - 115, y: HUD_H + 16, w: 230, h: 40 });
 function nestDestroyed(n) {
   n.hp = 0; g.shake = 18; buzz([80, 40, 160]);
   explode(n.x, n.y, 0, 150, null, { visual: true, crater: true });
@@ -2751,7 +2762,7 @@ function draw() {
       const [cx, cy] = k.split(',').map(Number);
       for (const [dx, dy] of DIRS) {
         const nx = cx + dx, ny = cy + dy, nk = ck(nx, ny);
-        if (seen.has(nk) || !isFrontier(nx, ny)) continue;
+        if (seen.has(nk) || !isFrontier(nx, ny) || (g.livePads && !g.livePads.has(nk))) continue;
         seen.add(nk);
         const x = nx * CELL, y = ny * CELL;
         if (!vis(x + 40, y + 40)) continue;
@@ -2902,6 +2913,16 @@ function draw() {
     ctx.fillText('💀', m.x, m.y - 26 - 6 * pulse);
   }
   ctx.textAlign = 'center';
+  {
+    const purse = g.coins + g.carry * SCRAP_VALUE(); let best = null, bc = Infinity;
+    const consider = (cx, cy) => { const pd = padAt(cx, cy); if (!pd) return; const left = pd.cost - (g.padPaid.get(ck(cx, cy)) || 0); if (left <= purse && left < bc) { bc = left; best = [cx, cy]; } };
+    for (const k of g.livePads || []) { const [cx, cy] = k.split(',').map(Number); consider(cx, cy); }
+    for (const cx of SOCKETS) consider(cx, WR);
+    g.guide = best && !(cellOf(hs.x) === best[0] && cellOf(hs.y) === best[1]) ? { x: (best[0] + 0.5) * CELL, y: (best[1] + 0.5) * CELL } : null;
+    if (g.guide) { const b = Math.abs(Math.sin(g.time * 5)) * 16, gx = g.guide.x, gy = g.guide.y - 46 - b;
+      ctx.fillStyle = '#ffd23a'; ctx.strokeStyle = '#5a3a00'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(gx, gy + 22); ctx.lineTo(gx - 18, gy); ctx.lineTo(gx - 7, gy); ctx.lineTo(gx - 7, gy - 18); ctx.lineTo(gx + 7, gy - 18); ctx.lineTo(gx + 7, gy); ctx.lineTo(gx + 18, gy); ctx.closePath(); ctx.stroke(); ctx.fill(); }
+  }
   for (const f of g.flyCrates) { const k = Math.min(1, f.t); drawCrate(f.x0 + (f.x1 - f.x0) * k, f.y0 + (f.y1 - f.y0) * k - Math.sin(k * Math.PI) * 160, f.type, 1.3 - 0.2 * k); }
   if (!hs.dead) g.headCrates.forEach((c, i) => drawCrate(hs.x, hs.y - 84 - i * 26 - Math.min(1, c.t * 4) * 6, c.type, 1));
   for (const d of g.dmgNums) {
@@ -3028,6 +3049,16 @@ function drawOffscreenAlerts() {
     ctx.fillStyle = '#b36bff'; ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-7, -9); ctx.lineTo(-7, 9); ctx.closePath(); ctx.fill();
     ctx.restore();
   }
+  if (g.guide) {
+    const gs = worldToScreen(g.guide.x, g.guide.y);
+    if (gs.x < 0 || gs.x > W || gs.y < HUD_H || gs.y > H - BAR_H) {
+      const ax = clamp(gs.x, 26, W - 26), ay = clamp(gs.y, top + 10, bot - 10), b = Math.sin(g.time * 8) * 4;
+      ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(gs.y - ay, gs.x - ax)); ctx.translate(b, 0);
+      ctx.fillStyle = '#ffd23a'; ctx.strokeStyle = '#5a3a00'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-8, -15); ctx.lineTo(-8, 15); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#ffd23a'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('BUILD', clamp(ax, 30, W - 30), ay + (ay > H / 2 ? -20 : 28));
+    }
+  }
   const hq = worldToScreen((HQX + 0.5) * CELL, (HQY + 0.5) * CELL);
   if (hq.x < 0 || hq.x > W || hq.y < HUD_H || hq.y > H - BAR_H) {
     const ax = clamp(hq.x, 24, W - 24), ay = clamp(hq.y, top + 10, bot - 10);
@@ -3082,7 +3113,6 @@ function drawHUD() {
   coinIcon(W - 112, 31, 12);
   ctx.fillStyle = '#ffcc33'; ctx.fillText(Math.floor(g.coins), W - 22, 39);
 
-  if (g.stage === 'establish') { ctx.textAlign = 'center'; ctx.font = 'bold 13px system-ui'; ctx.fillStyle = '#b8f5c6'; ctx.fillText('BUILD PHASE · +' + (g.owned.size * 0.22).toFixed(1) + ' coins/s', W / 2, HUD_H + 20); }
   if (g.phase === 'wave') {
     ctx.textAlign = 'center'; ctx.font = 'bold 13px system-ui'; ctx.fillStyle = '#ffb4b4';
     ctx.fillText((g.spawnQueue.length + g.zombies.length) + ' zombies left', W / 2, HUD_H + 20);
@@ -3109,28 +3139,21 @@ function drawHUD() {
     ctx.globalAlpha = 1;
   }
   if (g.stage === 'establish') {
-    const r = establishRect(), n = g.owned.size, hi = g.maxTiles, sec = Math.max(0, Math.ceil(g.estT));
-    ctx.fillStyle = 'rgba(10,12,16,0.8)'; ctx.fillRect(0, r.y - 34, W, r.h + 44);
-    ctx.font = '13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = n >= hi ? '#ffcc33' : '#dfe6ec';
-    ctx.fillText(n >= hi ? 'Maximum size (' + n + ' tiles) · spend the rest on defences' : 'Build fast! ' + n + ' / ' + hi + ' tiles · horde in ' + (sec < 1e6 ? sec + ' s' : '…'), W / 2, r.y - 14);
-    const hot = sec <= 5 && Math.sin(g.time * 12) > 0;
-    roundRect(r.x, r.y, r.w, r.h, 14); ctx.fillStyle = hot ? '#ff5a4a' : '#ff8a3a'; ctx.fill();
-    ctx.fillStyle = '#1a0805'; ctx.font = 'bold 18px system-ui';
-    ctx.fillText('⚔ FIGHT NOW' + (sec < 1e6 ? ' · ' + sec + ' s' : ''), W / 2, r.y + 29);
+    const sec = Math.max(0, Math.ceil(g.estT));
+    pill(establishRect(), '⏱ Horde in ' + (sec < 1e6 ? sec + 's' : '…') + '  ·  ⚔ GO', sec <= 5 && Math.sin(g.time * 12) > 0 ? '#ff5a4a' : '#ff8a3a');
   } else if (g.stage === 'land') {
     ctx.fillStyle = 'rgba(10,12,16,0.7)'; ctx.fillRect(0, H * 0.4 - 30, W, 60);
     ctx.fillStyle = '#ffcc33'; ctx.font = '900 26px system-ui'; ctx.fillText('LANDING…', W / 2, H * 0.4 + 9);
   } else if (g.phase === 'break') {
-    const r = startRect();
-    ctx.fillStyle = 'rgba(10,12,16,0.75)'; ctx.fillRect(0, r.y - 34, W, r.h + 44);
-    ctx.font = '13px system-ui'; ctx.fillStyle = '#dfe6ec';
-    ctx.fillText('Tap your ground to build · + to expand · 📡 air support', W / 2, r.y - 14);
-    roundRect(r.x, r.y, r.w, r.h, 14); ctx.fillStyle = '#3fd0ff'; ctx.fill();
-    ctx.fillStyle = '#081016'; ctx.font = 'bold 20px system-ui';
-    ctx.fillText('▶ START WAVE ' + (g.wave + 1) + (g.breakT > 0 ? ' · ' + Math.ceil(g.breakT) + ' s' : ''), W / 2, r.y + 30);
+    pill(startRect(), (g.breakT > 0 ? '⏱ Wave ' + (g.wave + 1) + ' in ' + Math.ceil(g.breakT) + 's' : '⚔ Wave ' + (g.wave + 1)) + '  ·  ▶ GO', '#3fd0ff');
   }
 }
-const startRect = () => ({ x: W / 2 - 120, y: H - BAR_H - 58, w: 240, h: 46 });
+function pill(r, text, col) {
+  roundRect(r.x, r.y, r.w, r.h, r.h / 2); ctx.fillStyle = 'rgba(8,12,18,0.72)'; ctx.fill();
+  ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 5);
+}
+const startRect = () => ({ x: W / 2 - 115, y: HUD_H + 16, w: 230, h: 40 });
 function drawSquadToggle() {
   if (!g.soldiers.length) return;
   const r = squadRect(), guard = g.squadMode !== 'follow';
@@ -3152,25 +3175,25 @@ function btnInfo(k) {
 }
 function drawBar() {
   const y0 = H - BAR_H;
-  ctx.fillStyle = '#0d1115'; ctx.fillRect(0, y0, W, BAR_H);
+  const fade = ctx.createLinearGradient(0, y0 - 20, 0, H); fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = fade; ctx.fillRect(0, y0 - 20, W, BAR_H + 20);
   const bw = W / BTN.length;
   BTN.forEach((k, i) => {
     const info = btnInfo(k);
     const x = i * bw + 4, y = y0 + 8, w = bw - 8, h = BAR_H - 16;
     const locked = g.stage !== 'assault' && (k === 'recruit' || k === 'support');
     const afford = !locked && (k === 'grenade' ? info.cd <= 0 : info.support ? true : (!info.max && !info.full && g.coins >= info.cost));
-    roundRect(x, y, w, h, 12);
-    ctx.fillStyle = (k === 'support' && g.targeting) ? '#5a4a10' : afford ? '#26323e' : '#171d23'; ctx.fill();
-    ctx.strokeStyle = afford ? (k === 'grenade' ? '#ff8a3d' : k === 'support' ? '#ffcc33' : '#3fd0ff') : '#2a323a'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.globalAlpha = afford ? 1 : 0.5;
+    const cx = x + w / 2, cy = y + 26, R = 25;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283);
+    ctx.fillStyle = (k === 'support' && g.targeting) ? 'rgba(90,74,16,0.85)' : afford ? 'rgba(30,44,60,0.8)' : 'rgba(16,20,26,0.6)'; ctx.fill();
+    ctx.strokeStyle = afford ? (k === 'grenade' ? '#ff8a3d' : k === 'support' ? '#ffcc33' : '#3fd0ff') : 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.globalAlpha = afford ? 1 : 0.55;
     ctx.textAlign = 'center';
-    ctx.font = '22px system-ui'; ctx.fillStyle = '#fff'; ctx.fillText(info.icon, x + w / 2, y + 27);
-    ctx.font = 'bold 12px system-ui'; ctx.fillText(info.label, x + w / 2, y + 46);
+    ctx.font = '22px system-ui'; ctx.fillStyle = '#fff'; ctx.fillText(info.icon, cx, cy + 8);
     ctx.font = 'bold 13px system-ui';
     if (k === 'grenade') {
       ctx.fillStyle = info.cd > 0 ? '#9aa6b2' : '#ff8a3d';
-      ctx.fillText(info.cd > 0 ? Math.ceil(info.cd) + 's' : 'READY', x + w / 2, y + 66);
-      if (info.cd > 0) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(x, y, w, h * (info.cd / 14)); }
+      if (info.cd > 0) { ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + 6.283 * (info.cd / 14)); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold 14px system-ui'; ctx.fillText(Math.ceil(info.cd), cx, cy + 5); }
     } else if (info.support) { ctx.fillStyle = '#ffcc33'; ctx.fillText(g.targeting ? 'CANCEL' : info.ready + ' ready', x + w / 2, y + 66); }
     else if (info.max) { ctx.fillStyle = '#9aa6b2'; ctx.fillText('MAX', x + w / 2, y + 66); }
     else if (info.full) { ctx.fillStyle = '#4cd964'; ctx.fillText('FULL', x + w / 2, y + 66); }
@@ -3339,6 +3362,7 @@ canvas.addEventListener('pointerdown', e => {
   if (state !== 'play' || g.uiOpen) return;
   e.preventDefault();
   const p = toScreen(e);
+  if (g.cardPick) { for (let i = 0; i < 3; i++) { const r = cardRect(i); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) { pickCard(i); return; } } return; }
   if (p.y > H - BAR_H) {
     const i = Math.floor(p.x / (W / BTN.length));
     if (BTN[i]) tryBuy(BTN[i]);
