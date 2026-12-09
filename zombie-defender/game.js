@@ -164,6 +164,8 @@ const ZT = {
   runner: { hp: 3.5, sp: 88, w: 44, dmg: 6, coins: 2 },
   brute:  { hp: 32, sp: 36, w: 64, dmg: 22, coins: 6 },
   wrecker: { hp: 16, sp: 58, w: 54, dmg: 16, coins: 4 },     // goes for your towers
+  exploder: { hp: 7, sp: 74, w: 46, dmg: 0, coins: 3 },      // runs at a wall and blows up
+  spitter: { hp: 9, sp: 46, w: 44, dmg: 5, coins: 3 },       // spits acid at walls from range
   boss:   { hp: 280, sp: 26, w: 104, dmg: 60, coins: 30 },
 };
 
@@ -197,7 +199,7 @@ function loadAll() {
     for (const [an, v] of Object.entries(info.anims)) { ART[k].anims[an] = { n: v.n, fps: v.fps, loop: v.loop }; ps.push(loadImg(artSrc(k + '_' + an)).then(im => { ART[k].anims[an].img = im; })); }
     return ps;
   });
-  const chars = ['walker', 'runner', 'brute', 'wrecker', 'boss', 'hero', 'soldier1', 'soldier2', 'soldier3', 'soldier4'].map(k => loadImg(artSrc('ch_' + k)).then(im => { CH[k] = { img: im, hit: null }; }));
+  const chars = ['walker', 'runner', 'brute', 'wrecker', 'exploder', 'spitter', 'boss', 'hero', 'soldier1', 'soldier2', 'soldier3', 'soldier4'].map(k => loadImg(artSrc('ch_' + k)).then(im => { CH[k] = { img: im, hit: null }; }));
   const net = ['net_boom1', 'net_boom2', 'net_flash', 'net_blood', 'net_coin', 'kt_mg_base', 'kt_mg_rot', 'kt_cannon_base', 'kt_cannon_rot'].map(n => loadImg(artSrc(n)).then(im => { IMG[n] = im; }));
   return Promise.all([...net, ...['splat', 'splat2'].map(n => loadImg(assetSrc(n)).then(im => { IMG[n] = im; })), ...art, ...chars]);
 }
@@ -338,7 +340,7 @@ function newGame() {
     time: 0, coins: 0, shown: 0, bump: 0, wave: 0, toSpawn: 0, spawnT: 2, waveKills: 0, waveTotal: 0, breakT: 2.5, bossLeft: 0,
     hero: { x: 900, y: 1880, ang: -1.57, cd: 0, hp: 100, max: 100, dead: false, respawnT: 0, gun: 0, walk: 0, hitT: 0 },
     hq: { hp: 250, max: 250, hitT: 0 }, gates: {}, electric: false, routes: ['N'], sideOrder: ['N', ...shuffle(['W', 'E'])], ents: ['eN'], hot: ['eN'], hotEdges: new Set(), openEdges: new Set(), entT: {}, routeT: {}, walls: new Set(), wallPop: {}, wallHp: {}, wallLvl: 1, wallLost: new Set(), expanded: false, b2: false, edgeOn: new Set(), done: new Set(), table: false, squadLvl: 0, squadT: 0,
-    zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], bombs: [], plane: null, strikes: 0, strikeT: 0, fx: [], decals: [], corpses: [], texts: [],
+    zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], globs: [], bombs: [], plane: null, strikes: 0, strikeT: 0, fx: [], decals: [], corpses: [], texts: [],
     step: 0, paid: {}, payT: 0, banner: null, shake: 0, cam: { x: 0, y: 0 }, joy: null, keys: {}, built: 0, over: false,
   };
   resetBase(); randomRoads(); resetScenery(); buildBackground();
@@ -395,6 +397,8 @@ const hpMul = () => 1 + 0.2 * (g.wave - 1) + 0.012 * (g.wave - 1) * (g.wave - 1)
 function pickType() {
   const w = g.wave, r = Math.random();
   if (w >= 4 && r < Math.min(0.14, 0.03 * (w - 3))) return 'brute';
+  if (w >= 6 && r < 0.07) return 'exploder';
+  if (w >= 5 && r < 0.17) return 'spitter';
   if (w >= 4 && r < Math.min(0.24, 0.12 + 0.03 * (w - 4))) return 'wrecker';
   if (w >= 3 && r < 0.3) return 'runner';
   return 'walker';
@@ -439,6 +443,11 @@ function hurtZombie(z, dmg, from) {
 }
 function killZombie(z) {
   z.hp = 0; g.waveKills++;
+  if (z.type === 'exploder') {
+    boom(z.x, z.y, z.blown ? 190 : 140); sfx('boom'); g.shake = Math.max(g.shake, 0.2);
+    // shot before it got there: the blast chews through the horde around it instead
+    if (!z.blown) for (const o of g.zombies) if (o !== z && o.hp > 0 && Math.hypot(o.x - z.x, o.y - z.y) < 100) hurtZombie(o, 12 + g.wave * 2);
+  }
   const d = ZT[z.type], val = 1 + Math.floor(g.wave / 4);
   dropCoins(z.x, z.y, d.coins, val);
   g.fx.push({ k: 'blood', x: z.x, y: z.y - z.w * 0.3, t: 0, life: 0.35, sz: z.w * 1.5, flip: Math.random() < 0.5 });
@@ -507,6 +516,13 @@ function updateZombies(dt) {
       tx = HQ.x + z.off * 0.6; ty = HQ.y - 30;
       if (Math.hypot(HQ.x - z.x, HQ.y - 20 - z.y) < 62 + z.r) attack = g.hq;
     }
+    // spitters stop short of the wall and lob acid at it
+    if (z.type === 'spitter' && !attack && !inside(z) && (z.wall || z.gate) && Math.hypot(tx - z.x, ty - z.y) < 190) {
+      z.ang = Math.atan2(ty - z.y, tx - z.x);
+      if (z.atkT <= 0) { z.atkT = 1.7; g.globs.push({ x0: z.x, y0: z.y - 40, tx, ty, t: 0, dur: 0.7, wall: z.wall, gate: z.gate, dmg: 14 + g.wave * 1.5 }); }
+      z.slow -= dt; continue;
+    }
+    if (attack && z.type === 'exploder') { explode(z, attack); continue; }
     if (attack) {
       z.ang = attack.x != null ? Math.atan2(attack.y - z.y, attack.x - z.x) : z.wall ? Math.atan2(SEC[z.wall].y + 15 - z.y, SEC[z.wall].x + SEC[z.wall].w / 2 - z.x) : z.gate ? Math.atan2(GATES[z.gate].y + 15 - z.y, GATES[z.gate].x + 15 - z.x) : z.ang;
       if (z.atkT <= 0) {
@@ -827,7 +843,16 @@ function drawPlane() {
   ctx.fillStyle = '#9fd8ff'; ctx.beginPath(); ctx.ellipse(40, 0, 14, 6, 0, 0, 6.283); ctx.fill(); ctx.restore();
   function jet() { ctx.beginPath(); ctx.moveTo(70, 0); ctx.lineTo(20, -10); ctx.lineTo(-10, -60); ctx.lineTo(-28, -60); ctx.lineTo(-14, -10); ctx.lineTo(-50, -8); ctx.lineTo(-64, -30); ctx.lineTo(-74, -30); ctx.lineTo(-66, 0); ctx.lineTo(-74, 30); ctx.lineTo(-64, 30); ctx.lineTo(-50, 8); ctx.lineTo(-14, 10); ctx.lineTo(-28, 60); ctx.lineTo(-10, 60); ctx.lineTo(20, 10); ctx.closePath(); ctx.fill(); }
 }
+const speedBtn = () => ({ x: W - 62, y: H - 268, r: 30 });
+function drawSpeedBtn() {
+  const b = speedBtn();
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 3, 0, 6.283); ctx.fill();
+  ctx.fillStyle = g.fast ? '#2fbf4a' : '#5a5f68'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = '900 18px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(g.fast ? '×2' : '×1', b.x, b.y + 1);
+  ctx.restore();
+}
 function drawStrikeBtn() {
+  drawSpeedBtn();
   if (g.wave < 2) return;
   const b = strikeBtn(), cd = g.strikeT || 0, cost = strikeCost(), ready = cd <= 0 && g.coins >= cost;
   ctx.save();
@@ -839,6 +864,34 @@ function drawStrikeBtn() {
   ctx.font = '900 15px system-ui'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
   const lab = cd > 0 ? Math.ceil(cd) + 's' : '● ' + cost; ctx.strokeText(lab, b.x, b.y + b.r + 14); ctx.fillStyle = g.coins >= cost ? '#ffe680' : '#ff8a80'; ctx.fillText(lab, b.x, b.y + b.r + 14);
   ctx.restore();
+}
+// an exploder reaches its target: a big blast that tears into walls, gates, towers and anyone near
+function explode(z, target) {
+  const dmg = 90 + g.wave * 12;
+  if (target === g.hero) { g.hero.hp -= 40; if (g.hero.hp <= 0) heroDown(); }
+  else if (z.gate && target === g.gates[z.gate]) { target.hp -= dmg; if (target.hp <= 0) gateBroken(z.gate); }
+  else if (z.wall && target === g.wallHp[z.wall]) { target.hp -= dmg; if (target.hp <= 0) wallBroken(z.wall); }
+  else if (target.kind === 'tower') { target.hp -= dmg; if (target.hp <= 0) towerBroken(target); }
+  else if (target === g.hq) { g.hq.hp -= dmg * 0.2; if (g.hq.hp <= 0) gameOver(); }
+  else if (target.hp != null) { target.hp = 0; target.respawnT = 7; }
+  z.blown = true; killZombie(z);
+}
+function updateGlobs(dt) {
+  for (const b of g.globs) {
+    b.t += dt;
+    if (b.t >= b.dur && !b.done) {
+      b.done = true; g.fx.push({ k: 'acid', x: b.tx, y: b.ty, t: 0, life: 0.6 });
+      const tgt = b.wall ? g.wallHp[b.wall] : b.gate ? g.gates[b.gate] : null;
+      if (tgt && tgt.hp > 0) { tgt.hp -= b.dmg; tgt.hitT = 0.12; if (tgt.hp <= 0) { if (b.wall) wallBroken(b.wall); else gateBroken(b.gate); } }
+    }
+  }
+  g.globs = g.globs.filter(b => !b.done);
+}
+function drawGlobs() {
+  for (const b of g.globs) {
+    const k = Math.min(1, b.t / b.dur), x = b.x0 + (b.tx - b.x0) * k, y = b.y0 + (b.ty - b.y0) * k - Math.sin(k * Math.PI) * 70;
+    ctx.fillStyle = '#b6ff3a'; ctx.strokeStyle = '#3f6a00'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, 6.283); ctx.fill(); ctx.stroke();
+  }
 }
 function boom(x, y, r) {
   g.fx.push({ k: 'boom', x, y, t: 0, life: 0.9, r, v: Math.random() < 0.5 ? 1 : 2 });
@@ -972,6 +1025,7 @@ function update(dt) {
   updateZombies(dt);
   updateMissiles(dt);
   updateStrike(dt);
+  updateGlobs(dt);
   updateCoins(dt);
   updatePads(dt);
   for (const t of g.tracers) t.t += dt; g.tracers = g.tracers.filter(t => t.t < 0.07);
@@ -1458,6 +1512,7 @@ function drawPadLabel(p) {
   }
 }
 function drawZombie(z) {
+  if (z.type === 'exploder' && Math.sin(g.time * 18 + z.off) > 0) { ctx.fillStyle = 'rgba(255,90,0,0.35)'; ctx.beginPath(); ctx.arc(z.x, z.y - z.w * 0.5, z.w * 0.5, 0, 6.283); ctx.fill(); }   // fizzing fuse glow
   ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(z.x, z.y, z.w * 0.36, z.w * 0.13, 0, 0, 6.283); ctx.fill();
   drawChar(z.type, z.x, z.y, z.w, Math.floor(z.walk), z.ang, z.hitT > 0);
   if ((z.type === 'brute' || z.type === 'boss' || z.type === 'wrecker') && z.hp < z.max) bar(z.x, z.y - z.w * 1.45, z.type === 'boss' ? 90 : 46, z.type === 'boss' ? 8 : 5, z.hp / z.max, '#ff4a3a');
@@ -1510,6 +1565,7 @@ function drawFx() {
     if (f.k === 'mflash') { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.scale(1, 0.75); if (!strip('net_flash', f.f, 96, f.sz * 0.42, 0, f.sz, f.sz, 0, 1 - k * 0.5)) circle(0, 0, 9, 'rgba(255,220,120,0.85)'); ctx.restore(); }
     else if (f.k === 'blood') strip('net_blood', k * 6, 80, f.x, f.y, f.sz * (f.flip ? -0.8 : 0.8), f.sz, 0, 0.9);
     else if (f.k === 'shell') { ctx.save(); ctx.globalAlpha = 1 - Math.max(0, k - 0.7) / 0.3; ctx.translate(f.x, f.y - f.z); ctx.rotate(f.rot); ctx.fillStyle = '#e8b43a'; ctx.fillRect(-3, -1.5, 6, 3); ctx.fillStyle = '#9a6a10'; ctx.fillRect(1.5, -1.5, 1.5, 3); ctx.restore(); }
+    else if (f.k === 'acid') { ctx.fillStyle = 'rgba(160,255,40,' + (0.7 * (1 - k)) + ')'; for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.x; ctx.beginPath(); ctx.arc(f.x + Math.cos(a) * k * 26, f.y - 20 + Math.sin(a) * k * 14, 9 * (1 - k * 0.5), 0, 6.283); ctx.fill(); } }
     else if (f.k === 'smoke' || f.k === 'dust') { if (f.t < 0) continue; const c = f.k === 'dust' ? '190,170,140' : '170,170,175'; ctx.fillStyle = 'rgba(' + c + ',' + (0.5 * (1 - k)) + ')'; ctx.beginPath(); ctx.arc(f.x, f.y - k * 30, (f.sz || 22) * (0.6 + k), 0, 6.283); ctx.fill(); }
     else if (f.k === 'boom') { drawArt('fx_explosion', f.x, f.y + f.r * 0.1, f.r * 1.6, { anim: 'explode', frame: Math.floor(f.t * 20) }); const kk = 'net_boom' + (f.v || 1); ctx.save(); ctx.globalCompositeOperation = 'lighter'; strip(kk, k * stripN(kk, 160), 160, f.x, f.y - f.r * 0.3, f.r * 1.5, f.r * 1.5); ctx.restore(); }
     else if (f.k === 'spark') { ctx.globalAlpha = 1 - k; ctx.fillStyle = '#ffe680'; star(f.x, f.y, 6); ctx.globalAlpha = 1; }
@@ -1568,6 +1624,7 @@ function drawWorld() {
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.d();
   drawFx();
+  drawGlobs();
   drawPlane();
   // bars and labels on top
   const h = g.hero;
@@ -1677,6 +1734,7 @@ canvas.addEventListener('pointerdown', e => {
   if (state !== 'play') return;
   const p = toLocal(e), sb = strikeBtn();
   if (g.wave >= 2 && Math.hypot(p.x - sb.x, p.y - sb.y) < sb.r + 8) { airstrike(); return; }
+  const vb = speedBtn(); if (Math.hypot(p.x - vb.x, p.y - vb.y) < vb.r + 8) { g.fast = !g.fast; sfx('pay'); return; }
   g.joy = { on: true, id: e.pointerId, sx: p.x, sy: p.y, x: p.x, y: p.y };
   try { canvas.setPointerCapture(e.pointerId); } catch (er) {}
 });
@@ -1711,7 +1769,7 @@ let last = 0;
 function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
   if (g) {
-    if (state === 'play') update(dt);
+    if (state === 'play') { update(dt); if (g.fast) update(dt); }
     else if (state === 'menu') { g.time += dt; g.cam.x = HQ.x - viewW() / 2 + Math.sin(g.time * 0.15) * 160; g.cam.y = clamp(C.y0 - viewHh() * 0.55, 0, WH - viewHh()); }
   }
   render();
