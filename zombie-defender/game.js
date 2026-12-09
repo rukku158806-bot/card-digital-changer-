@@ -18,10 +18,10 @@ const GATES = {
   W: { id: 'W', x: 600, y: 1900, w: 30, h: 100, horiz: false, out: [566, 1950], inn: [690, 1950], pad: [690, 1950] },
   E: { id: 'E', x: 1170, y: 1900, w: 30, h: 100, horiz: false, out: [1234, 1950], inn: [1110, 1950], pad: [1110, 1950] },
   // the forward base: a gatehouse across the north road, out at the H-M stretch
-  F1: { id: 'F1', fwd: true, x: 870, y: 1110, w: 60, h: 30, horiz: true, out: [900, 1080], inn: [900, 1170], pad: [900, 1172] },
-  F2: { id: 'F2', fwd: true, x: 870, y: 1270, w: 60, h: 30, horiz: true, out: [900, 1330], inn: [900, 1240], pad: [900, 1236] },
+  F1: { id: 'F1', fwd: true, x: 870, y: 1070, w: 60, h: 30, horiz: true, out: [900, 1040], inn: [900, 1130], pad: [900, 1132] },
+  F2: { id: 'F2', fwd: true, x: 870, y: 1240, w: 60, h: 30, horiz: true, out: [900, 1300], inn: [900, 1210], pad: [900, 1206] },
 };
-const FB = { x0: 790, x1: 1010, y0: 1110, y1: 1300 };      // forward base box
+const FB = { x0: 720, x1: 1080, y0: 1070, y1: 1270 };      // forward base box
 const MAIN_GATES = ['N', 'W', 'E'];
 // the road network: entrances on the map edge, forks and crossings, all ending at one of the three gates.
 // every wave picks random entrances and every zombie picks a random branch at each fork.
@@ -93,9 +93,9 @@ const SECTIONS = [
   // the south yard: these only exist once you expand the base
   { id: 'wL3', side: 'left', x: 600, y: 2240, w: 30, h: 250, ext: true }, { id: 'wR3', side: 'right', x: 1170, y: 2240, w: 30, h: 250, ext: true },
   // forward base walls
-  { id: 'fT1', side: 'top', x: 790, y: 1110, w: 80, h: 30, fwd: true }, { id: 'fT2', side: 'top', x: 930, y: 1110, w: 80, h: 30, fwd: true },
-  { id: 'fB1', side: 'bottom', x: 790, y: 1270, w: 80, h: 30, fwd: true }, { id: 'fB2', side: 'bottom', x: 930, y: 1270, w: 80, h: 30, fwd: true },
-  { id: 'fL', side: 'left', x: 790, y: 1140, w: 30, h: 130, fwd: true }, { id: 'fR', side: 'right', x: 980, y: 1140, w: 30, h: 130, fwd: true },
+  { id: 'fT1', side: 'top', x: 720, y: 1070, w: 150, h: 30, fwd: true }, { id: 'fT2', side: 'top', x: 930, y: 1070, w: 150, h: 30, fwd: true },
+  { id: 'fB1', side: 'bottom', x: 720, y: 1240, w: 150, h: 30, fwd: true }, { id: 'fB2', side: 'bottom', x: 930, y: 1240, w: 150, h: 30, fwd: true },
+  { id: 'fL', side: 'left', x: 720, y: 1100, w: 30, h: 140, fwd: true }, { id: 'fR', side: 'right', x: 1050, y: 1100, w: 30, h: 140, fwd: true },
 ];
 const EXP_Y1 = 2520;                      // the compound's south edge after expanding
 const SEC = Object.fromEntries(SECTIONS.map(q => [q.id, q]));
@@ -117,6 +117,7 @@ placeSections();
 const POSTS = [[860, 1820], [940, 1820], [700, 1915], [1100, 1915], [900, 1860], [700, 1990], [1100, 1990], [900, 1950],
   [690, 1770], [1110, 1770], [690, 2120], [1110, 2120], [760, 2455], [1040, 2455]];
 const BARRACKS2 = { x: 900, y: 2400 };
+const FPOSTS = [[775, 1228], [845, 1228], [845, 1112], [955, 1112]];   // forward squad posts (soldiers 14..17)
 const WALL_HP = [0, 320, 600, 900], WALL_NAME = ['', 'Wall', 'Steel Walls', 'Spiked Walls'];
 const TEST = /[?&]test\b/.test(location.search);
 const wallStep = (id, cost) => ({ id, kind: 'wall', get x() { return SEC[id].pad[0]; }, get y() { return SEC[id].pad[1]; }, cost, name: 'Wall' });
@@ -151,19 +152,21 @@ const STEPS = [
 const FWD_STEPS = [
   { id: 'post2', kind: 'post', x: 985, y: 1575, cost: 80, name: 'Supply Post' },
   { id: 'post1', kind: 'post', x: 985, y: 1470, cost: 80, name: 'Supply Post' },
-  { id: 'fwdsite', kind: 'fwdsite', x: 900, y: 1205, cost: 150, name: 'Forward Base' },
+  { id: 'fwdsite', kind: 'fwdsite', x: 900, y: 1170, cost: 150, name: 'Forward Base' },
   wallStep('fT1', 40), wallStep('fT2', 40),
-  { id: 'gateF1', kind: 'gate', gid: 'F1', x: 900, y: 1172, cost: 70, name: 'Barricade' },
-  { id: 'f1', kind: 'tower', type: 'mg', x: 835, y: 1215, cost: 160, name: 'Machine Gun', fwd: true },
+  { id: 'gateF1', kind: 'gate', gid: 'F1', x: 900, y: 1132, cost: 70, name: 'Barricade' },
+  { id: 'f1', kind: 'tower', type: 'mg', x: 800, y: 1150, cost: 160, name: 'Machine Gun', fwd: true },
   wallStep('fL', 45), wallStep('fR', 45),
-  { id: 'f2', kind: 'tower', type: 'cannon', x: 965, y: 1215, cost: 200, name: 'Cannon', fwd: true },
+  { id: 'f2', kind: 'tower', type: 'cannon', x: 1000, y: 1150, cost: 200, name: 'Cannon', fwd: true },
   wallStep('fB1', 40), wallStep('fB2', 40),
-  { id: 'gateF2', kind: 'gate', gid: 'F2', x: 900, y: 1236, cost: 70, name: 'Barricade' },
+  { id: 'gateF2', kind: 'gate', gid: 'F2', x: 900, y: 1206, cost: 70, name: 'Barricade' },
+  { id: 'fsquad', kind: 'fsquad', x: 800, y: 1225, cost: 200, name: 'Forward Squad' },
+  { id: 'f3', kind: 'tower', type: 'mg', x: 1000, y: 1225, cost: 220, name: 'Machine Gun', fwd: true },
 ];
 const fwdConnected = () => ['post1', 'post2'].every(id => g.structs.some(s => s.sid === id && !s.broken));
 // stone platforms along the roads: build a cannon or a machine gun on each
 const SPOTS = [
-  ['sM1', 'cannon', 690, 1190, 90], ['sM2', 'mg', 1110, 1190, 90], ['sW4', 'cannon', 170, 1980, 80], ['sE4', 'cannon', 1630, 1980, 80],
+  ['sM1', 'cannon', 620, 1160, 90], ['sM2', 'mg', 1180, 1160, 90], ['sW4', 'cannon', 170, 1980, 80], ['sE4', 'cannon', 1630, 1980, 80],
   ['sSW2', 'mg', 460, 2190, 80], ['sSE2', 'mg', 1340, 2180, 80], ['sW2', 'cannon', 140, 1700, 110], ['sE2', 'cannon', 1730, 1560, 110],
   ['sSW', 'cannon', 330, 2370, 110], ['sSE', 'mg', 1480, 2400, 110], ['sW3', 'mg', 470, 1130, 120], ['sE3', 'cannon', 1370, 1150, 120],
   ['sH1', 'cannon', 680, 1110, 130], ['sA1', 'mg', 700, 640, 150], ['sB2', 'cannon', 1100, 700, 150],
@@ -784,17 +787,20 @@ function updateHero(dt) {
 }
 function updateSoldiers(dt) {
   // the first barracks fills the first eight posts, the second barracks the rest
-  const want = (g.squadLvl ? Math.min(8, 1 + 2 * g.squadLvl) : 0) + (g.b2 ? 6 : 0);
-  for (let i = 0; i < 14 && g.soldiers.length < want; i++) {
-    if (g.soldiers.some(s => s.i === i) || (i < 8 && i >= (g.squadLvl ? 1 + 2 * g.squadLvl : 0)) || (i >= 8 && !g.b2)) continue;
-    const home = i < 8 ? { x: 770, y: 2060 } : BARRACKS2;
+  const want = (g.squadLvl ? Math.min(8, 1 + 2 * g.squadLvl) : 0) + (g.b2 ? 6 : 0) + (g.fSquad ? 4 : 0);
+  for (let i = 0; i < 18 && g.soldiers.length < want; i++) {
+    if (g.soldiers.some(s => s.i === i) || (i < 8 && i >= (g.squadLvl ? 1 + 2 * g.squadLvl : 0)) || (i >= 8 && i < 14 && !g.b2) || (i >= 14 && !g.fSquad)) continue;
+    const home = i >= 14 ? { x: 900, y: 1170, fwd: true } : i < 8 ? { x: 770, y: 2060 } : BARRACKS2;
     g.soldiers.push({ i, home, x: home.x, y: home.y, hp: 40, max: 40, cd: rand(0, 0.5), ang: -1.57, walk: 0, respawnT: 0, skin: 'soldier' + (1 + i % 4) });
   }
   for (const s of g.soldiers) {
     if (s.hp <= 0) { s.respawnT -= dt; if (s.respawnT <= 0) { s.hp = s.max; s.x = s.home.x; s.y = s.home.y; } continue; }
     // defend: run to the stretch of wall under attack (or at whatever got inside), then fall back to the post
-    let px, py; const th = threatFor(s);
-    if (th) {
+    let px, py; const th = s.home.fwd ? fwdThreat(s) : threatFor(s);
+    if (s.home.fwd) {
+      if (th) { const k = s.i * 2.399; px = clamp(th.x + Math.cos(k) * 40, FB.x0 + 50, FB.x1 - 50); py = clamp(th.y + Math.sin(k) * 25, FB.y0 + 45, FB.y1 - 40); if (dist(s, th) < 140) { px = s.x; py = s.y; } }
+      else [px, py] = FPOSTS[s.i - 14];
+    } else if (th) {
       const k = s.i * 2.399, ox = Math.cos(k) * 46, oy = Math.sin(k) * 30;
       if (inside(th)) { px = th.x + ox; py = th.y + oy; if (dist(s, th) < 150) { px = s.x; py = s.y; } }
       else { px = clamp(th.x, C.x0 + 60, C.x1 - 60) + ox; py = clamp(th.y, C.y0 + 75, C.y1 - 55) + oy * 0.6; }
@@ -810,6 +816,15 @@ function updateSoldiers(dt) {
       if (s.cd <= 0) { s.cd = 1 / 2.6; shoot(s, s.x + Math.cos(s.ang) * 20, s.y - 32, z, Math.min(6, 1.6 + 0.3 * g.wave), '#fff3b0'); }
     }
   }
+}
+// forward squad: whatever is inside or at the forward base
+function fwdThreat(s) {
+  let best = null, bd = 1e9;
+  for (const z of g.zombies) {
+    if (z.hp <= 0 || z.x < FB.x0 - 140 || z.x > FB.x1 + 140 || z.y < FB.y0 - 140 || z.y > FB.y1 + 140) continue;
+    const d = dist(s, z); if (d < bd) { bd = d; best = z; }
+  }
+  return best;
 }
 // the zombie a soldier should deal with: anything inside, or hitting the walls, nearest first
 function threatFor(s) {
@@ -1014,7 +1029,7 @@ function drawFwdGround() {
   // the supply line: main base -> posts -> forward base
   const posts = ['post2', 'post1'].map(id => g.structs.find(s => s.sid === id));
   if (!posts.some(Boolean)) return;
-  const pts = [[1000, 1680], ...posts.map((s, i) => s ? [s.x, s.y - 70] : [985, [1575, 1470][i] - 70]), [990, 1300]];
+  const pts = [[1000, 1680], ...posts.map((s, i) => s ? [s.x, s.y - 70] : [985, [1575, 1470][i] - 70]), [1000, 1270]];
   ctx.save(); ctx.lineWidth = 4;
   for (let i = 0; i < pts.length - 1; i++) {
     const live = g.fwdOn; ctx.strokeStyle = live ? 'rgba(90,230,255,0.8)' : 'rgba(255,70,60,0.7)'; ctx.setLineDash(live ? [] : [10, 8]);
@@ -1153,6 +1168,7 @@ function complete(p) {
   else if (p.kind === 'gate' || p.kind === 'repair') { const G = GATES[p.gid]; g.gates[p.gid] = newGate(); px = G.x + G.w / 2; py = G.y + G.h; }
   else if (p.kind === 'egate') { g.electric = true; for (const gid in g.gates) if (g.gates[gid].hp > 0) g.gates[gid] = newGate(); }
   else if (p.kind === 'wall') { raiseWall(p.id); const q = SEC[p.id]; px = q.x + q.w / 2; py = q.y + q.h; for (let i = 0; i < 6; i++) g.fx.push({ k: 'dust', x: q.x + rand(0, q.w), y: q.y + q.h + rand(-6, 6), t: 0, life: 0.7 }); }
+  else if (p.kind === 'fsquad') { g.fSquad = true; g.banner = { text: 'FORWARD SQUAD!', t: 0, col: '#7dff6a', sub: '4 SOLDIERS HOLD THE FORWARD BASE' }; }
   else if (p.kind === 'squad') { g.squadLvl = 1; addStruct({ kind: 'barracks', x: p.x, y: p.y }); }
   else if (p.kind === 'squadup') g.squadLvl++;
   else if (p.kind === 'table') { g.table = true; addStruct({ kind: 'table', x: TABLE_POS.x, y: TABLE_POS.y }); px = TABLE_POS.x; py = TABLE_POS.y; }
@@ -1654,7 +1670,7 @@ function drawPadLabel(p) {
   ctx.fillStyle = 'rgba(10,14,20,0.78)'; rr(ctx, x, y, w, 30, 15); ctx.fill();
   coinIcon(x + 16, y + 15, 9);
   ctx.fillStyle = afford ? '#ffe680' : '#ffffff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x + 30, y + 16);
-  if (/^(expand|wallup|fixtower|rewall|squadup|squad2|egate|table|squad|repair|post|fwdsite)$/.test(p.kind)) { ctx.font = '900 17px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(p.name, p.x, y + 48); ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.x, y + 48); }
+  if (/^(expand|wallup|fixtower|rewall|squadup|squad2|egate|table|squad|repair|post|fwdsite|fsquad)$/.test(p.kind)) { ctx.font = '900 17px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(p.name, p.x, y + 48); ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.x, y + 48); }
   ctx.textBaseline = 'alphabetic';
   // bouncing arrow over the pad when you can afford it
   if (!p.spot && (afford || g.built === 0)) {
