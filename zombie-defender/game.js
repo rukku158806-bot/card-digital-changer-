@@ -106,7 +106,7 @@ placeSections();
 const POSTS = [[860, 1820], [940, 1820], [700, 1915], [1100, 1915], [900, 1860], [700, 1990], [1100, 1990], [900, 1950],
   [690, 1770], [1110, 1770], [690, 2120], [1110, 2120], [760, 2455], [1040, 2455]];
 const BARRACKS2 = { x: 900, y: 2400 };
-const WALL_HP = [0, 220, 520, 820], WALL_NAME = ['', 'Wall', 'Steel Walls', 'Spiked Walls'];
+const WALL_HP = [0, 320, 600, 900], WALL_NAME = ['', 'Wall', 'Steel Walls', 'Spiked Walls'];
 const TEST = /[?&]test\b/.test(location.search);
 const wallStep = (id, cost) => ({ id, kind: 'wall', get x() { return SEC[id].pad[0]; }, get y() { return SEC[id].pad[1]; }, cost, name: 'Wall' });
 const gateStep = (gid, cost, route) => ({ id: 'gate' + gid, kind: 'gate', gid, route, x: GATES[gid].pad[0], y: GATES[gid].pad[1], cost, name: 'Barricade' });
@@ -360,10 +360,13 @@ function expandBase() {
 // ---------- waves ----------
 function startWave() {
   g.wave++;
-  const n = g.wave === 1 ? 12 : 12 + g.wave * 7;
+  // the horde grows with the waves and with your base: every 5th wave is a massive one
+  const big = g.wave % 5 === 0 && g.wave >= 10;
+  let n = g.wave === 1 ? 12 : 12 + g.wave * 6 + Math.floor(g.done.size * 1.5) + (g.expanded ? g.wave * 5 : 0);
+  if (big) n = Math.round(n * (g.wave <= 10 ? 1.35 : 1.6));
   g.toSpawn = n; g.waveTotal = n + (g.wave % 5 === 0 ? 1 : 0); g.waveKills = 0; g.spawnT = 1.2;
   g.bossLeft = g.wave % 5 === 0 ? 1 : 0;
-  g.banner = { text: g.bossLeft ? 'WAVE ' + g.wave + ' · BOSS' : 'WAVE ' + g.wave, t: 0, col: g.bossLeft ? '#ff5050' : '#ffffff' };
+  g.banner = { text: big ? 'MASSIVE HORDE!' : 'WAVE ' + g.wave, t: 0, col: big ? '#ff5050' : '#ffffff' };
   // a new side of the base comes under attack at waves 3 and 5 (which side is random each game)
   const side = g.wave === 3 ? g.sideOrder[1] : g.wave === 5 ? g.sideOrder[2] : null;
   let fresh = null;
@@ -392,7 +395,7 @@ const hpMul = () => 1 + 0.2 * (g.wave - 1) + 0.012 * (g.wave - 1) * (g.wave - 1)
 function pickType() {
   const w = g.wave, r = Math.random();
   if (w >= 4 && r < Math.min(0.14, 0.03 * (w - 3))) return 'brute';
-  if (w >= 3 && r < Math.min(0.26, 0.14 + 0.03 * (w - 3))) return 'wrecker';
+  if (w >= 4 && r < Math.min(0.24, 0.12 + 0.03 * (w - 4))) return 'wrecker';
   if (w >= 3 && r < 0.3) return 'runner';
   return 'walker';
 }
@@ -414,9 +417,9 @@ function updateWaves(dt) {
     return;
   }
   g.spawnT -= dt;
-  if (g.toSpawn > 0 && g.spawnT <= 0) {
+  if (g.toSpawn > 0 && g.spawnT <= 0 && g.zombies.length < 240) {
     // hordes: a pack, then a short pause
-    const pack = Math.min(g.toSpawn, Math.round(rand(4, 6 + g.wave * 0.8)));
+    const pack = Math.min(g.toSpawn, Math.round(rand(4, 6 + g.wave * 0.8) * (1 + g.done.size / 35) * (g.wave % 5 === 0 && g.wave >= 10 ? 1.5 : 1)));
     for (let i = 0; i < pack; i++) spawnZombie(pickType());
     g.toSpawn -= pack;
     g.spawnT = rand(2.2, 3.6) * (g.wave < 3 ? 1.3 : 1);
@@ -672,16 +675,36 @@ function updateSoldiers(dt) {
   }
   for (const s of g.soldiers) {
     if (s.hp <= 0) { s.respawnT -= dt; if (s.respawnT <= 0) { s.hp = s.max; s.x = s.home.x; s.y = s.home.y; } continue; }
-    const [px, py] = POSTS[s.i], dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy);
-    if (d > 4) { const k = Math.min(1, 150 * dt / d); s.x += dx * k; s.y += dy * k; s.walk += 150 * dt / 16; s.ang = Math.atan2(dy, dx); }
+    // defend: run to the stretch of wall under attack (or at whatever got inside), then fall back to the post
+    let px, py; const th = threatFor(s);
+    if (th) {
+      const k = s.i * 2.399, ox = Math.cos(k) * 46, oy = Math.sin(k) * 30;
+      if (inside(th)) { px = th.x + ox; py = th.y + oy; if (dist(s, th) < 150) { px = s.x; py = s.y; } }
+      else { px = clamp(th.x, C.x0 + 60, C.x1 - 60) + ox; py = clamp(th.y, C.y0 + 75, C.y1 - 55) + oy * 0.6; }
+      px = clamp(px, C.x0 + 45, C.x1 - 45); py = clamp(py, C.y0 + 60, C.y1 - 40);
+    } else [px, py] = POSTS[s.i];
+    const dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy), run = th ? 190 : 150;
+    if (d > 6) { const k = Math.min(1, run * dt / d); s.x += dx * k; s.y += dy * k; s.walk += run * dt / 16; s.ang = Math.atan2(dy, dx); }
     s.hp = Math.min(s.max, s.hp + 3 * dt);
     s.cd -= dt;
-    const z = nearestZombie(s, 280);
+    const z = nearestZombie(s, 300);
     if (z) {
       s.ang = Math.atan2(z.y - s.y, z.x - s.x);
-      if (s.cd <= 0) { s.cd = 1 / 2.4; shoot(s, s.x + Math.cos(s.ang) * 20, s.y - 32, z, 1.7, '#fff3b0'); }
+      if (s.cd <= 0) { s.cd = 1 / 2.6; shoot(s, s.x + Math.cos(s.ang) * 20, s.y - 32, z, Math.min(6, 1.6 + 0.3 * g.wave), '#fff3b0'); }
     }
   }
+}
+// the zombie a soldier should deal with: anything inside, or hitting the walls, nearest first
+function threatFor(s) {
+  let best = null, bd = 1e9;
+  for (const z of g.zombies) {
+    if (z.hp <= 0) continue;
+    const near = inside(z) || (z.x > C.x0 - 170 && z.x < C.x1 + 170 && z.y > C.y0 - 170 && z.y < C.y1 + 170);
+    if (!near) continue;
+    const d = dist(s, z) - (inside(z) ? 400 : 0);
+    if (d < bd) { bd = d; best = z; }
+  }
+  return best;
 }
 function updateStructs(dt) {
   for (const s of g.structs) {
@@ -832,8 +855,9 @@ function currentPads() {
     let best = null;
     for (const s of g.structs) if (s.kind === 'tower' && !s.broken && s.lvl < 3 && (!best || s.lvl < best.lvl || (s.lvl === best.lvl && s.base < best.base))) best = s;
     if (best) out.push({ id: best.id + 'L' + (best.lvl + 1), kind: 'up', s: best, x: best.x, y: best.y + 58, cost: stepCost(best.base, best.lvl), name: 'Upgrade' });
-    else if (g.squadLvl < 4 && g.squadLvl) out.push({ id: 'squadL' + (g.squadLvl + 1), kind: 'squadup', x: 770, y: 2130, cost: 120 * g.squadLvl, name: '+2 Soldiers' });
   }
+  // more soldiers can be hired as soon as the first squad is in
+  if (g.squadLvl && g.squadLvl < 4) out.push({ id: 'squadL' + (g.squadLvl + 1), kind: 'squadup', x: 770, y: 2140, cost: 60 + 50 * g.squadLvl, name: '+2 Soldiers' });
   if (g.done.size >= 4) for (const q of SPOTS) if (!g.done.has(q.id) && spotOpen(q)) out.push(q);
   if (g.table && g.hero.gun < GUNS.length - 1) { const n = g.hero.gun + 1; out.push({ id: 'gun' + n, kind: 'weapon', x: TABLE_POS.x, y: TABLE_POS.y + 55, cost: GUNS[n].cost, name: GUNS[n].name }); }
   return out;
