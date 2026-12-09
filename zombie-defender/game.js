@@ -166,6 +166,7 @@ const ZT = {
   wrecker: { hp: 16, sp: 58, w: 54, dmg: 16, coins: 4 },     // goes for your towers
   exploder: { hp: 7, sp: 74, w: 46, dmg: 0, coins: 3 },      // runs at a wall and blows up
   spitter: { hp: 9, sp: 46, w: 44, dmg: 5, coins: 3 },       // spits acid at walls from range
+  nest:    { hp: 420, sp: 0, w: 120, dmg: 0, coins: 40 },     // doesn't move: pumps out zombies and spreads infection
   boss:   { hp: 280, sp: 26, w: 104, dmg: 60, coins: 30 },
 };
 
@@ -340,7 +341,7 @@ function newGame() {
     time: 0, coins: 0, shown: 0, bump: 0, wave: 0, toSpawn: 0, spawnT: 2, waveKills: 0, waveTotal: 0, breakT: 2.5, bossLeft: 0,
     hero: { x: 900, y: 1880, ang: -1.57, cd: 0, hp: 100, max: 100, dead: false, respawnT: 0, gun: 0, walk: 0, hitT: 0 },
     hq: { hp: 250, max: 250, hitT: 0 }, gates: {}, electric: false, routes: ['N'], sideOrder: ['N', ...shuffle(['W', 'E'])], ents: ['eN'], hot: ['eN'], hotEdges: new Set(), openEdges: new Set(), entT: {}, routeT: {}, walls: new Set(), wallPop: {}, wallHp: {}, wallLvl: 1, wallLost: new Set(), expanded: false, b2: false, edgeOn: new Set(), done: new Set(), table: false, squadLvl: 0, squadT: 0,
-    zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], globs: [], bombs: [], plane: null, strikes: 0, strikeT: 0, fx: [], decals: [], corpses: [], texts: [],
+    zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], globs: [], infect: [], nestsFound: 0, won: false, bombs: [], plane: null, strikes: 0, strikeT: 0, fx: [], decals: [], corpses: [], texts: [],
     step: 0, paid: {}, payT: 0, banner: null, shake: 0, cam: { x: 0, y: 0 }, joy: null, keys: {}, built: 0, over: false,
   };
   resetBase(); randomRoads(); resetScenery(); buildBackground();
@@ -358,6 +359,72 @@ function expandBase() {
   buildBackground(); g.shake = 0.3;
   for (let i = 0; i < 24; i++) g.fx.push({ k: 'dust', x: rand(C.x0, C.x1), y: rand(2240, EXP_Y1), t: 0, life: 0.9 });
   g.banner = { text: 'BASE EXPANDED!', t: 0, col: '#7dff6a', sub: 'BUILD THE NEW WALLS' };
+}
+// ---------- nests and infection ----------
+const NEST_WAVE = 5;
+const nests = () => g.zombies.filter(z => z.type === 'nest' && z.hp > 0);
+const infected = p => g.infect.some(n => Math.hypot(p.x - n.x, (p.y - n.y) * 1.4) < n.r);
+function spawnNests() {
+  // spots off the roads, out towards the map edge, far apart
+  const cands = [];
+  for (let i = 0; i < 400 && cands.length < 3; i++) {
+    const x = rand(140, WW - 140), y = rand(120, 1450);
+    if (distToPath(x, y) < 130 || Math.hypot(x - HQ.x, y - HQ.y) < 900 || cands.some(c => Math.hypot(c.x - x, c.y - y) < 600) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 150)) continue;
+    cands.push({ x, y });
+  }
+  for (const c of cands) {
+    const z = spawnZombie('nest', c); z.max = z.hp = ZT.nest.hp * hpMul(); z.spawnT = rand(3, 6);
+    g.infect.push({ x: c.x, y: c.y, r: 90, nest: z });
+  }
+  g.nestsFound = cands.length;
+  g.banner = { text: '☣ ZOMBIE NESTS FOUND ☣', t: 0, col: '#c46bff', sub: 'DESTROY THEM ALL TO WIN' };
+}
+function updateNests(dt) {
+  const fighting = g.toSpawn > 0;
+  for (const n of nests()) {
+    n.spawnT -= dt;
+    if (n.spawnT <= 0 && g.zombies.length < 240) {
+      n.spawnT = fighting ? rand(8, 11) : rand(16, 20);
+      const k = fighting ? 1 + Math.floor(g.wave / 5) : 1;
+      // nest spawn doesn't hold the wave open, so you still get breaks between waves
+      for (let i = 0; i < k; i++) spawnZombie(pickType(), { x: n.x + rand(-60, 60), y: n.y + rand(20, 60) }).fromNest = true;
+      g.fx.push({ k: 'acid', x: n.x, y: n.y + 20, t: 0, life: 0.6 });
+    }
+  }
+  for (const f of g.infect) if (f.nest.hp > 0) f.r = Math.min(420, f.r + dt * (fighting ? 5 : 2));
+  else f.r -= dt * 120;
+  g.infect = g.infect.filter(f => f.r > 0);
+  // the rot: towers standing on infected ground slowly fall apart
+  for (const s of g.structs) if (s.kind === 'tower' && !s.broken && infected(s)) { s.hp -= 4 * dt; if (s.hp <= 0) towerBroken(s); }
+  if (g.nestsFound && !g.won && !nests().length) mapCleared();
+}
+function mapCleared() {
+  g.won = true; g.banner = { text: 'MAP CLEARED!', t: 0, col: '#7dff6a' }; sfx('build');
+  for (let i = 0; i < 20; i++) g.fx.push({ k: 'spark', x: HQ.x + rand(-200, 200), y: HQ.y - 100, vx: rand(-200, 200), vy: rand(-300, -80), t: 0, life: 1 });
+  const best = Math.max(save.best || 0, g.wave); save.best = best; save.wins = (save.wins || 0) + 1; persist();
+  setTimeout(() => { if (state !== 'play') return; state = 'won'; $('winText').textContent = 'All nests destroyed on wave ' + g.wave + '. Keep going in endless mode, or start a new map.'; show('win'); }, TEST ? 0 : 1600);
+}
+function drawInfection() {
+  for (const f of g.infect) {
+    const gr = ctx.createRadialGradient(f.x, f.y, f.r * 0.2, f.x, f.y, f.r);
+    gr.addColorStop(0, 'rgba(70,20,90,0.55)'); gr.addColorStop(0.75, 'rgba(90,30,110,0.35)'); gr.addColorStop(1, 'rgba(90,30,110,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r / 1.4, 0, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = 'rgba(196,107,255,' + (0.35 + 0.2 * Math.sin(g.time * 3)) + ')'; ctx.lineWidth = 3; ctx.setLineDash([10, 10]); ctx.lineDashOffset = g.time * 12;
+    ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r * 0.92, f.r / 1.4 * 0.92, 0, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+function drawNest(z) {
+  const p = 1 + Math.sin(g.time * 3 + z.x) * 0.05, hit = z.hitT > 0;
+  ctx.save(); ctx.translate(z.x, z.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(0, 4, 72, 26, 0, 0, 6.283); ctx.fill();
+  ctx.scale(p, p);
+  // a heaving mound of flesh with glowing pustules
+  ctx.fillStyle = hit ? '#e0b0ff' : '#5b2a63'; ctx.beginPath(); ctx.ellipse(0, -30, 64, 44, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = hit ? '#f0d0ff' : '#7a3a82'; ctx.beginPath(); ctx.ellipse(-8, -44, 44, 28, 0, 0, 6.283); ctx.fill();
+  for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.4, r = 6 + (i % 3) * 3; ctx.fillStyle = 'rgba(190,255,60,' + (0.6 + 0.4 * Math.sin(g.time * 4 + i)) + ')'; ctx.beginPath(); ctx.arc(Math.cos(a) * 40, -34 + Math.sin(a) * 20, r, 0, 6.283); ctx.fill(); }
+  ctx.fillStyle = '#1a0a1c'; ctx.beginPath(); ctx.ellipse(0, -20, 20, 10, 0, 0, 6.283); ctx.fill();
+  ctx.restore();
+  bar(z.x, z.y - 100, 110, 9, z.hp / z.max, '#c46bff');
 }
 // ---------- waves ----------
 function startWave() {
@@ -384,6 +451,7 @@ function startWave() {
     if (c.length) { fresh = c[Math.floor(Math.random() * c.length)]; g.ents.push(fresh); }
   }
   if (fresh) g.entT[fresh] = g.time;
+  if (g.wave === NEST_WAVE && !g.nestsFound) spawnNests();
   if (g.wave >= 4 && g.wave % 4 === 0 && shiftRoads()) g.banner = { text: '⚠ THE ROADS HAVE CHANGED ⚠', t: 0, col: '#ff7a3a' };
   // pick this wave's entrances at random: more of them as the waves grow
   const k = g.wave === 1 ? 1 : Math.min(g.ents.length, g.wave < 4 ? 1 + (Math.random() < 0.5) : g.wave < 8 ? 2 : 2 + (Math.random() < 0.5));
@@ -415,7 +483,7 @@ function spawnZombie(type, at) {
   return z;
 }
 function updateWaves(dt) {
-  if (g.wave === 0 || (g.toSpawn === 0 && g.bossLeft === 0 && g.zombies.length === 0)) {
+  if (g.wave === 0 || (g.toSpawn === 0 && g.bossLeft === 0 && !g.zombies.some(z => z.type !== 'nest' && !z.fromNest))) {
     g.breakT -= dt;
     if (g.breakT <= 0) { startWave(); g.breakT = 5; }
     return;
@@ -438,7 +506,7 @@ function updateWaves(dt) {
 function hurtZombie(z, dmg, from) {
   if (z.hp <= 0) return;
   z.hp -= dmg; z.hitT = 0.08;
-  if (from) { const a = Math.atan2(z.y - from.y, z.x - from.x), k = z.type === 'boss' ? 0.3 : z.type === 'brute' ? 1 : 3; z.x += Math.cos(a) * k; z.y += Math.sin(a) * k; }
+  if (from) { const a = Math.atan2(z.y - from.y, z.x - from.x), k = z.type === 'nest' ? 0 : z.type === 'boss' ? 0.3 : z.type === 'brute' ? 1 : 3; z.x += Math.cos(a) * k; z.y += Math.sin(a) * k; }
   if (z.hp <= 0) killZombie(z);
 }
 function killZombie(z) {
@@ -456,6 +524,7 @@ function killZombie(z) {
   g.decals.push({ x: z.x + rand(-8, 8), y: z.y + rand(-4, 6), s: z.w / 46 * rand(0.5, 0.8), a: rand(0, 6.28), im: Math.random() < 0.5 ? 'splat' : 'splat2' });
   if (g.decals.length > 70) g.decals.shift();
   sfx('die');
+  if (z.type === 'nest') { boom(z.x, z.y, 260); boom(z.x + 50, z.y - 30, 180); g.shake = 0.6; g.banner = { text: '☣ NEST DESTROYED ☣', t: 0, col: '#c46bff', sub: nests().length ? nests().length + ' LEFT' : '' }; }
   if (z.type === 'boss') { boom(z.x, z.y, 200); g.shake = 0.5; g.banner = { text: 'BOSS DOWN!', t: 0, col: '#ffd34d' }; }
 }
 function dropCoins(x, y, n, val) {
@@ -473,6 +542,7 @@ function updateZombies(dt) {
   for (const z of zs) {
     if (z.hp <= 0) continue;
     z.hitT -= dt; z.atkT -= dt; z.wall = null;
+    if (z.type === 'nest') continue;
     // who is close enough to bite?
     let prey = null, pd = 115;
     const sameSide = p => inside(p) === inside(z);
@@ -537,7 +607,7 @@ function updateZombies(dt) {
         z.walk += 1;
       }
     } else {
-      const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1, sp = z.sp * (z.slow > 0 ? 0.5 : 1);
+      const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1, sp = z.sp * (z.slow > 0 ? 0.5 : 1) * (g.infect.length && infected(z) ? 1.35 : 1);
       z.x += dx / d * sp * dt; z.y += dy / d * sp * dt;
       z.ang = Math.atan2(dy, dx); z.walk += sp * dt / 14;
     }
@@ -552,12 +622,12 @@ function updateZombies(dt) {
       const d = Math.hypot(dx, dy);
       if (d < m && d > 0.01) {
         const push = (m - d) * 0.5, nx = dx / d, ny = dy / d;
-        const wa = a.type === 'boss' ? 0.1 : 1, wb = b.type === 'boss' ? 0.1 : 1;
+        const wa = a.type === 'nest' ? 0 : a.type === 'boss' ? 0.1 : 1, wb = b.type === 'nest' ? 0 : b.type === 'boss' ? 0.1 : 1;
         a.x -= nx * push * wa; a.y -= ny * push * wa; b.x += nx * push * wb; b.y += ny * push * wb;
       }
     }
   }
-  for (const z of zs) collideWalls(z, z.r, true);
+  for (const z of zs) if (z.type !== 'nest') collideWalls(z, z.r, true);
   g.zombies = zs.filter(z => z.hp > 0);
 }
 // a zombie at the end of the road looks for a hole in the wall or an open gate,
@@ -940,7 +1010,7 @@ function updateCoins(dt) {
 
 // ---------- build pads ----------
 // a build spot unlocks once a road the horde has used runs past it
-function spotOpen(q) { return EDGES.some(e => g.openEdges.has(e.i) && segDist(q.x, q.y, e.pts) < 260); }
+function spotOpen(q) { if (g.infect.length && infected(q)) return false; return EDGES.some(e => g.openEdges.has(e.i) && segDist(q.x, q.y, e.pts) < 260); }
 function segDist(x, y, P) {
   let best = 1e9;
   for (let i = 0; i < P.length - 1; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1], dx = bx - ax, dy = by - ay; const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1); best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t)); }
@@ -1026,6 +1096,7 @@ function update(dt) {
   updateMissiles(dt);
   updateStrike(dt);
   updateGlobs(dt);
+  updateNests(dt);
   updateCoins(dt);
   updatePads(dt);
   for (const t of g.tracers) t.t += dt; g.tracers = g.tracers.filter(t => t.t < 0.07);
@@ -1512,6 +1583,7 @@ function drawPadLabel(p) {
   }
 }
 function drawZombie(z) {
+  if (z.type === 'nest') return drawNest(z);
   if (z.type === 'exploder' && Math.sin(g.time * 18 + z.off) > 0) { ctx.fillStyle = 'rgba(255,90,0,0.35)'; ctx.beginPath(); ctx.arc(z.x, z.y - z.w * 0.5, z.w * 0.5, 0, 6.283); ctx.fill(); }   // fizzing fuse glow
   ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(z.x, z.y, z.w * 0.36, z.w * 0.13, 0, 0, 6.283); ctx.fill();
   drawChar(z.type, z.x, z.y, z.w, Math.floor(z.walk), z.ang, z.hitT > 0);
@@ -1601,6 +1673,7 @@ function drawWorld() {
   const sx = Math.max(0, vx), sy = Math.max(0, vy);
   ctx.drawImage(bg, sx, sy, Math.min(WW - sx, vw + 2), Math.min(WH - sy, vh + 2), sx, sy, Math.min(WW - sx, vw + 2), Math.min(WH - sy, vh + 2));
   for (const d of g.decals) { const im = IMG[d.im]; if (!im) continue; ctx.save(); ctx.globalAlpha = 0.55; ctx.translate(d.x, d.y); ctx.rotate(d.a); ctx.scale(d.s, d.s * 0.6); ctx.drawImage(im, -im.width / 2, -im.height / 2); ctx.restore(); }
+  drawInfection();
   drawChevrons();
   const pads = state === 'play' || state === 'pause' ? currentPads() : [];
   for (const p of pads) if (p.kind === 'expand') { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 6; ctx.setLineDash([22, 14]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.fillStyle = 'rgba(125,255,106,0.08)'; ctx.fillRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.restore(); }
@@ -1669,6 +1742,14 @@ function drawHUD(pads) {
     ctx.fillStyle = g.banner.col; ctx.fillText(g.banner.text, 0, 0);
     if (g.banner.sub) { ctx.font = '900 22px system-ui'; ctx.lineWidth = 6; const sf = Math.min(1, (W - 30) / fit / ctx.measureText(g.banner.sub).width); ctx.scale(sf, sf); ctx.strokeText(g.banner.sub, 0, 40); ctx.fillStyle = '#ffd24a'; ctx.fillText(g.banner.sub, 0, 40); }
     ctx.restore();
+  }
+  for (const n of nests()) {
+    const sx = (n.x - g.cam.x) * ZOOM, sy = (n.y - g.cam.y) * ZOOM;
+    if (sx > 0 && sx < W && sy > 80 && sy < H - 40) continue;
+    const cx = W / 2, cy = H / 2, a = Math.atan2(sy - cy, sx - cx), k = Math.min((W / 2 - 40) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - 120) / Math.abs(Math.sin(a) || 1e-6));
+    const ax = cx + Math.cos(a) * k, ay = cy + Math.sin(a) * k;
+    ctx.save(); ctx.translate(ax, ay); ctx.fillStyle = '#8a3aa8'; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 17, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e8c8ff'; ctx.font = '20px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☣', 0, 1); ctx.restore();
   }
   // incoming! red markers at the screen edge pointing at this wave's entrances
   if (g.wave && g.time - (g.hotT || -99) < 9 && !g.over) {
@@ -1760,6 +1841,8 @@ $('resumeBtn').onclick = resume;
 $('restartBtn').onclick = play;
 $('quitBtn').onclick = () => { state = 'menu'; newGame(); show('menu'); menuBest(); };
 $('retryBtn').onclick = play;
+$('keepBtn').onclick = () => { state = 'play'; show(null); };
+$('winMenuBtn').onclick = () => { state = 'menu'; newGame(); show('menu'); menuBest(); };
 $('loseMenuBtn').onclick = () => { state = 'menu'; newGame(); show('menu'); menuBest(); };
 function menuBest() { $('bestText').textContent = save.best ? 'Best: wave ' + save.best : ''; }
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
