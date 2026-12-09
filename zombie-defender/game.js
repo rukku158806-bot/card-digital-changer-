@@ -10,13 +10,19 @@ const W = 540;                       // logical canvas width
 const ZOOM = 0.8;
 const WW = 1800, WH = 2600;          // world size
 const C = { x0: 600, x1: 1200, y0: 1680, y1: 2240, t: 30 };   // walled compound
+const MAINBOX = C;
 const HQ = { x: 900, y: 2090 };
 // three ways in: a gate opening on the north, west and east walls
 const GATES = {
   N: { id: 'N', x: 850, y: 1680, w: 100, h: 30, horiz: true, out: [900, 1646], inn: [900, 1770], pad: [900, 1790] },
   W: { id: 'W', x: 600, y: 1900, w: 30, h: 100, horiz: false, out: [566, 1950], inn: [690, 1950], pad: [690, 1950] },
   E: { id: 'E', x: 1170, y: 1900, w: 30, h: 100, horiz: false, out: [1234, 1950], inn: [1110, 1950], pad: [1110, 1950] },
+  // the forward base: a gatehouse across the north road, out at the H-M stretch
+  F1: { id: 'F1', fwd: true, x: 870, y: 1110, w: 60, h: 30, horiz: true, out: [900, 1080], inn: [900, 1170], pad: [900, 1172] },
+  F2: { id: 'F2', fwd: true, x: 870, y: 1270, w: 60, h: 30, horiz: true, out: [900, 1330], inn: [900, 1240], pad: [900, 1236] },
 };
+const FB = { x0: 790, x1: 1010, y0: 1110, y1: 1300 };      // forward base box
+const MAIN_GATES = ['N', 'W', 'E'];
 // the road network: entrances on the map edge, forks and crossings, all ending at one of the three gates.
 // every wave picks random entrances and every zombie picks a random branch at each fork.
 const NODES = {
@@ -56,7 +62,7 @@ function liveEdges(ents) {
   const out = new Set(), walk = n => { for (const e of EDGES) if (e.a === n && edgeOn(e) && reaches(e.b, g.routes) && !out.has(e.i)) { out.add(e.i); walk(e.b); } };
   ents.forEach(walk); return out;
 }
-const ROUTE_NAME = { N: 'NORTH', W: 'WEST', E: 'EAST' };
+const ROUTE_NAME = { N: 'NORTH', W: 'WEST', E: 'EAST', F1: 'FORWARD', F2: 'FORWARD' };
 const roadsValid = () => reaches('eN', ['N']) && g.ents.every(e => reaches(e, g.routes)) && ENTRANCES.every(e => reaches(e, ['N', 'W', 'E']));
 function randomRoads() {
   const opt = EDGES.filter(e => e.opt);
@@ -86,6 +92,10 @@ const SECTIONS = [
   { id: 'wB1', side: 'bottom', x: 600, y: 2210, w: 300, h: 30 }, { id: 'wB2', side: 'bottom', x: 900, y: 2210, w: 300, h: 30 },
   // the south yard: these only exist once you expand the base
   { id: 'wL3', side: 'left', x: 600, y: 2240, w: 30, h: 250, ext: true }, { id: 'wR3', side: 'right', x: 1170, y: 2240, w: 30, h: 250, ext: true },
+  // forward base walls
+  { id: 'fT1', side: 'top', x: 790, y: 1110, w: 80, h: 30, fwd: true }, { id: 'fT2', side: 'top', x: 930, y: 1110, w: 80, h: 30, fwd: true },
+  { id: 'fB1', side: 'bottom', x: 790, y: 1270, w: 80, h: 30, fwd: true }, { id: 'fB2', side: 'bottom', x: 930, y: 1270, w: 80, h: 30, fwd: true },
+  { id: 'fL', side: 'left', x: 790, y: 1140, w: 30, h: 130, fwd: true }, { id: 'fR', side: 'right', x: 980, y: 1140, w: 30, h: 130, fwd: true },
 ];
 const EXP_Y1 = 2520;                      // the compound's south edge after expanding
 const SEC = Object.fromEntries(SECTIONS.map(q => [q.id, q]));
@@ -94,6 +104,7 @@ function placeSections() {           // where a zombie stands outside a hole, an
   CORNERS = [[C.x0 - 48, C.y0 - 48], [C.x1 + 48, C.y0 - 48], [C.x1 + 48, C.y1 + 48], [C.x0 - 48, C.y1 + 48]];
 }
 function placeSection(q) {
+  const C = q.fwd ? FB : MAINBOX;
   const cx = q.x + q.w / 2, cy = q.y + q.h / 2;
   if (q.side === 'top') { q.out = [cx, C.y0 - 32]; q.inn = [cx, C.y0 + 70]; q.pad = [cx, C.y0 + 65]; }
   if (q.side === 'left') { q.out = [C.x0 - 32, cy]; q.inn = [C.x0 + 70, cy]; q.pad = [C.x0 + 65, cy]; }
@@ -101,7 +112,7 @@ function placeSection(q) {
   if (q.side === 'bottom') { q.out = [cx, C.y1 + 32]; q.inn = [cx, C.y1 - 70]; q.pad = [cx, C.y1 - 65]; }
 }
 let CORNERS = [];
-const secLive = q => !q.ext || (g && g.expanded);
+const secLive = q => q.fwd ? !!(g && g.fwdSite) : !q.ext || (g && g.expanded);
 placeSections();
 const POSTS = [[860, 1820], [940, 1820], [700, 1915], [1100, 1915], [900, 1860], [700, 1990], [1100, 1990], [900, 1950],
   [690, 1770], [1110, 1770], [690, 2120], [1110, 2120], [760, 2455], [1040, 2455]];
@@ -136,9 +147,23 @@ const STEPS = [
   { id: 't8', kind: 'tower', type: 'gun', x: 1080, y: 2320, cost: 160, name: 'Machine Gun' },
   { id: 'wallL3', kind: 'wallup', lvl: 3, x: 980, y: 2160, cost: 300, name: 'Spiked Walls' },
 ];
+// the forward base: supply line first, then the site, its walls, gates and guns
+const FWD_STEPS = [
+  { id: 'post2', kind: 'post', x: 985, y: 1575, cost: 80, name: 'Supply Post' },
+  { id: 'post1', kind: 'post', x: 985, y: 1470, cost: 80, name: 'Supply Post' },
+  { id: 'fwdsite', kind: 'fwdsite', x: 900, y: 1205, cost: 150, name: 'Forward Base' },
+  wallStep('fT1', 40), wallStep('fT2', 40),
+  { id: 'gateF1', kind: 'gate', gid: 'F1', x: 900, y: 1172, cost: 70, name: 'Barricade' },
+  { id: 'f1', kind: 'tower', type: 'mg', x: 835, y: 1215, cost: 160, name: 'Machine Gun', fwd: true },
+  wallStep('fL', 45), wallStep('fR', 45),
+  { id: 'f2', kind: 'tower', type: 'cannon', x: 965, y: 1215, cost: 200, name: 'Cannon', fwd: true },
+  wallStep('fB1', 40), wallStep('fB2', 40),
+  { id: 'gateF2', kind: 'gate', gid: 'F2', x: 900, y: 1236, cost: 70, name: 'Barricade' },
+];
+const fwdConnected = () => ['post1', 'post2'].every(id => g.structs.some(s => s.sid === id && !s.broken));
 // stone platforms along the roads: build a cannon or a machine gun on each
 const SPOTS = [
-  ['sM1', 'cannon', 760, 1220, 90], ['sM2', 'mg', 1040, 1220, 90], ['sW4', 'cannon', 170, 1980, 80], ['sE4', 'cannon', 1630, 1980, 80],
+  ['sM1', 'cannon', 690, 1190, 90], ['sM2', 'mg', 1110, 1190, 90], ['sW4', 'cannon', 170, 1980, 80], ['sE4', 'cannon', 1630, 1980, 80],
   ['sSW2', 'mg', 460, 2190, 80], ['sSE2', 'mg', 1340, 2180, 80], ['sW2', 'cannon', 140, 1700, 110], ['sE2', 'cannon', 1730, 1560, 110],
   ['sSW', 'cannon', 330, 2370, 110], ['sSE', 'mg', 1480, 2400, 110], ['sW3', 'mg', 470, 1130, 120], ['sE3', 'cannon', 1370, 1150, 120],
   ['sH1', 'cannon', 680, 1110, 130], ['sA1', 'mg', 700, 640, 150], ['sB2', 'cannon', 1100, 700, 150],
@@ -329,8 +354,8 @@ const lerpAngle = (a, b, t) => { const d = ((b - a + Math.PI * 3) % (Math.PI * 2
 const angDiff = (a, b) => Math.abs(((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
 const wallUp = id => g.walls.has(id);
 function collideWalls(p, r, isZombie) {
-  for (const q of SECTIONS) if (g.walls.has(q.id) && secLive(q)) pushOut(p, r, q);
-  if (isZombie) for (const gid in g.gates) if (gateUp(gid)) pushOut(p, r, GATES[gid]);
+  for (const q of SECTIONS) if (g.walls.has(q.id) && secLive(q)) { const bx = p.x, by = p.y; pushOut(p, r, q); if (isZombie && q.fwd && (bx !== p.x || by !== p.y)) p.bump = { wall: q.id }; }
+  if (isZombie) for (const gid in g.gates) if (gateUp(gid)) { const bx = p.x, by = p.y; pushOut(p, r, GATES[gid]); if (GATES[gid].fwd && (bx !== p.x || by !== p.y)) p.bump = { gate: gid }; }
   p.x = clamp(p.x, 20, WW - 20); p.y = clamp(p.y, -80, WH - 20);
 }
 
@@ -341,7 +366,7 @@ function newGame() {
     time: 0, coins: 0, shown: 0, bump: 0, wave: 0, toSpawn: 0, spawnT: 2, waveKills: 0, waveTotal: 0, breakT: 2.5, bossLeft: 0,
     hero: { x: 900, y: 1880, ang: -1.57, cd: 0, hp: 100, max: 100, dead: false, respawnT: 0, gun: 0, walk: 0, hitT: 0 },
     hq: { hp: 250, max: 250, hitT: 0 }, gates: {}, electric: false, routes: ['N'], sideOrder: ['N', ...shuffle(['W', 'E'])], ents: ['eN'], hot: ['eN'], hotEdges: new Set(), openEdges: new Set(), entT: {}, routeT: {}, walls: new Set(), wallPop: {}, wallHp: {}, wallLvl: 1, wallLost: new Set(), expanded: false, b2: false, edgeOn: new Set(), done: new Set(), table: false, squadLvl: 0, squadT: 0,
-    zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], globs: [], infect: [], nestsFound: 0, won: false, bombs: [], plane: null, strikes: 0, strikeT: 0, fx: [], decals: [], corpses: [], texts: [],
+    zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], globs: [], fwdSite: false, fwdOn: false, infect: [], nestsFound: 0, won: false, bombs: [], plane: null, strikes: 0, strikeT: 0, fx: [], decals: [], corpses: [], texts: [],
     step: 0, paid: {}, payT: 0, banner: null, shake: 0, cam: { x: 0, y: 0 }, joy: null, keys: {}, built: 0, over: false,
   };
   resetBase(); randomRoads(); resetScenery(); buildBackground();
@@ -543,6 +568,7 @@ function updateZombies(dt) {
     if (z.hp <= 0) continue;
     z.hitT -= dt; z.atkT -= dt; z.wall = null;
     if (z.type === 'nest') continue;
+    const bump = z.bump; z.bump = null;
     // who is close enough to bite?
     let prey = null, pd = 115;
     const sameSide = p => inside(p) === inside(z);
@@ -553,10 +579,10 @@ function updateZombies(dt) {
     const reach = z.type === 'wrecker' ? 320 : z.type === 'brute' || z.type === 'boss' ? 140 : 0;
     if (!prey && reach) {
       let bd = reach;
-      for (const s of g.structs) if (s.kind === 'tower' && !s.broken && inside(s) === inside(z)) { const d = dist(z, s); if (d < bd) { bd = d; prey = s; } }
+      for (const s of g.structs) if ((s.kind === 'tower' || s.kind === 'post') && !s.broken && inside(s) === inside(z)) { const d = dist(z, s); if (d < bd) { bd = d; prey = s; } }
       if (prey) pd = bd;
     }
-    if (prey && prey.kind === 'tower') {
+    if (prey && (prey.kind === 'tower' || prey.kind === 'post')) {
       tx = prey.x; ty = prey.y + 8;
       if (pd < z.r + 34) attack = prey;
     } else if (prey) {
@@ -592,6 +618,11 @@ function updateZombies(dt) {
       if (z.atkT <= 0) { z.atkT = 1.7; g.globs.push({ x0: z.x, y0: z.y - 40, tx, ty, t: 0, dur: 0.7, wall: z.wall, gate: z.gate, dmg: 14 + g.wave * 1.5 }); }
       z.slow -= dt; continue;
     }
+    // walked into the forward base's wall or gate: smash through it
+    if (!attack && bump && !(prey && prey.kind)) {
+      if (bump.gate && gateUp(bump.gate)) { z.gate = bump.gate; attack = g.gates[bump.gate]; }
+      else if (bump.wall && g.wallHp[bump.wall]) { z.wall = bump.wall; z.gate = null; attack = g.wallHp[bump.wall]; }
+    }
     if (attack && z.type === 'exploder') { explode(z, attack); continue; }
     if (attack) {
       z.ang = attack.x != null ? Math.atan2(attack.y - z.y, attack.x - z.x) : z.wall ? Math.atan2(SEC[z.wall].y + 15 - z.y, SEC[z.wall].x + SEC[z.wall].w / 2 - z.x) : z.gate ? Math.atan2(GATES[z.gate].y + 15 - z.y, GATES[z.gate].x + 15 - z.x) : z.ang;
@@ -601,7 +632,7 @@ function updateZombies(dt) {
         if (attack === h) { h.hp -= dmg; h.hitT = 0.15; if (h.hp <= 0) heroDown(); }
         else if (z.gate && attack === g.gates[z.gate]) { attack.hp -= dmg; attack.hitT = 0.12; spikes(z); if (attack.hp <= 0) gateBroken(z.gate); }
         else if (z.wall && attack === g.wallHp[z.wall]) { attack.hp -= dmg; attack.hitT = 0.12; spikes(z); if (attack.hp <= 0) wallBroken(z.wall); }
-        else if (attack.kind === 'tower') { attack.hp -= dmg; attack.hitT = 0.12; sfx('hit'); if (attack.hp <= 0) towerBroken(attack); }
+        else if (attack.kind === 'tower' || attack.kind === 'post') { attack.hp -= dmg; attack.hitT = 0.12; sfx('hit'); if (attack.hp <= 0) towerBroken(attack); }
         else if (attack === g.hq) { g.hq.hp -= dmg * 0.3; g.hq.hitT = 0.15; sfx('hit'); g.shake = Math.max(g.shake, 0.12); if (g.hq.hp <= 0) gameOver(); }
         else { attack.hp -= dmg; if (attack.hp <= 0) { attack.hp = 0; attack.respawnT = 7; } }
         z.walk += 1;
@@ -658,8 +689,8 @@ function routeOpen(id) { return id[0] === 'g' ? !gateUp(id[1]) : !g.walls.has(id
 function pickRoute(z) {
   if (z.route && z.route.length && routeOpen(z.routeId)) return true;
   let best = null, bl = 1e9;
-  const opts = SECTIONS.filter(q => !g.walls.has(q.id) && secLive(q)).map(q => [q.id, q.out, q.inn]);
-  for (const gid in GATES) if (!gateUp(gid)) opts.push(['g' + gid, GATES[gid].out, GATES[gid].inn]);
+  const opts = SECTIONS.filter(q => !q.fwd && !g.walls.has(q.id) && secLive(q)).map(q => [q.id, q.out, q.inn]);
+  for (const gid of MAIN_GATES) if (!gateUp(gid)) opts.push(['g' + gid, GATES[gid].out, GATES[gid].inn]);
   for (const [id, out, inn] of opts) {
     const r = [...routeVia(z.x, z.y, out), out, inn];
     let L = 0, px = z.x, py = z.y;
@@ -674,14 +705,14 @@ function pickRoute(z) {
 // every way in is closed: go and smash the nearest gate
 function nearGate(z) {
   let best = null, bd = 1e9;
-  for (const gid in g.gates) if (gateUp(gid)) { const G = GATES[gid], raw = Math.hypot(G.out[0] - z.x, G.out[1] - z.y), d = raw + (gid === z.road ? -150 : 0); if (d < bd) { bd = d; best = gid; z.gateD = raw; } }
+  for (const gid in g.gates) if (gateUp(gid) && !GATES[gid].fwd) { const G = GATES[gid], raw = Math.hypot(G.out[0] - z.x, G.out[1] - z.y), d = raw + (gid === z.road ? -150 : 0); if (d < bd) { bd = d; best = gid; z.gateD = raw; } }
   if (!best) z.gateD = 1e9; return best;
 }
 // some of the horde goes for the wall next to the gate instead
 function nearWall(z) {
   if (z.pick == null) z.pick = rand(-130, 170);
   let best = null, bd = 1e9;
-  for (const q of SECTIONS) if (g.walls.has(q.id) && secLive(q) && g.wallHp[q.id]) { const d = Math.hypot(q.out[0] - z.x, q.out[1] - z.y) + z.pick; if (d < bd) { bd = d; best = q.id; } }
+  for (const q of SECTIONS) if (!q.fwd && g.walls.has(q.id) && secLive(q) && g.wallHp[q.id]) { const d = Math.hypot(q.out[0] - z.x, q.out[1] - z.y) + z.pick; if (d < bd) { bd = d; best = q.id; } }
   z.wallD = bd; return best;
 }
 function wallBroken(id) {
@@ -793,12 +824,28 @@ function threatFor(s) {
   return best;
 }
 function updateStructs(dt) {
+  const on = fwdConnected();
+  if (g.fwdSite && g.fwdOn && !on) g.banner = { text: '⚡ SUPPLY LINE CUT ⚡', t: 0, col: '#ff5050', sub: 'FORWARD GUNS ARE DOWN' };
+  g.fwdOn = on;
+  // while the supply line holds, the forward base patches itself up between waves
+  const calm = g.toSpawn === 0 && !g.zombies.some(z => z.type !== 'nest' && !z.fromNest);
+  if (on && calm && g.fwdSite) {
+    g.fwdFixT = (g.fwdFixT || 0) - dt;
+    if (g.fwdFixT <= 0) {
+      g.fwdFixT = 1.2;
+      const lost = [...g.wallLost].find(id => SEC[id].fwd), gate = ['F1', 'F2'].find(id => g.gates[id] && g.gates[id].hp <= 0);
+      if (lost) { g.wallLost.delete(lost); raiseWall(lost); sfx('build'); }
+      else if (gate) { g.gates[gate] = newGate(); sfx('build'); }
+    }
+  }
   for (const s of g.structs) {
+    if (s.kind === 'post') { s.pop = (s.pop || 0) + dt; s.hitT = (s.hitT || 0) - dt; if (!s.broken && g.zombies.length === 0) s.hp = Math.min(s.max, s.hp + s.max * 0.2 * dt); continue; }
     s.pop += dt; s.fireT += dt;
     if (s.kind !== 'tower') continue;
     s.hitT = (s.hitT || 0) - dt;
     if (s.broken) { if (Math.random() < dt * 4) g.fx.push({ k: 'smoke', x: s.x + rand(-20, 20), y: s.y - 30, t: 0, life: 1.2, sz: rand(16, 26) }); continue; }
     if (g.zombies.length === 0) s.hp = Math.min(s.max, s.hp + s.max * 0.2 * dt);
+    if (s.fwd && !g.fwdOn) continue;
     const T = TOWER[s.type], range = T.range + 15 * (s.lvl - 1);
     const z = nearestZombie(s, range);
     s.cd -= dt; s.beam = null;
@@ -941,7 +988,7 @@ function explode(z, target) {
   if (target === g.hero) { g.hero.hp -= 40; if (g.hero.hp <= 0) heroDown(); }
   else if (z.gate && target === g.gates[z.gate]) { target.hp -= dmg; if (target.hp <= 0) gateBroken(z.gate); }
   else if (z.wall && target === g.wallHp[z.wall]) { target.hp -= dmg; if (target.hp <= 0) wallBroken(z.wall); }
-  else if (target.kind === 'tower') { target.hp -= dmg; if (target.hp <= 0) towerBroken(target); }
+  else if (target.kind === 'tower' || target.kind === 'post') { target.hp -= dmg; if (target.hp <= 0) towerBroken(target); }
   else if (target === g.hq) { g.hq.hp -= dmg * 0.2; if (g.hq.hp <= 0) gameOver(); }
   else if (target.hp != null) { target.hp = 0; target.respawnT = 7; }
   z.blown = true; killZombie(z);
@@ -956,6 +1003,35 @@ function updateGlobs(dt) {
     }
   }
   g.globs = g.globs.filter(b => !b.done);
+}
+function drawFwdGround() {
+  if (g.fwdSite) {
+    ctx.fillStyle = '#9aa0a6'; ctx.fillRect(FB.x0, FB.y0, FB.x1 - FB.x0, FB.y1 - FB.y0);
+    ctx.strokeStyle = 'rgba(60,64,70,0.35)'; ctx.lineWidth = 1.5;
+    for (let y = FB.y0; y < FB.y1; y += 50) for (let x = FB.x0; x < FB.x1; x += 50) ctx.strokeRect(x + 0.5, y + 0.5, Math.min(49, FB.x1 - x - 1), Math.min(49, FB.y1 - y - 1));
+    ctx.fillStyle = 'rgba(168,135,92,0.55)'; ctx.fillRect(870, FB.y0, 60, FB.y1 - FB.y0);       // the road runs through it
+  }
+  // the supply line: main base -> posts -> forward base
+  const posts = ['post2', 'post1'].map(id => g.structs.find(s => s.sid === id));
+  if (!posts.some(Boolean)) return;
+  const pts = [[1000, 1680], ...posts.map((s, i) => s ? [s.x, s.y - 70] : [985, [1575, 1470][i] - 70]), [990, 1300]];
+  ctx.save(); ctx.lineWidth = 4;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const live = g.fwdOn; ctx.strokeStyle = live ? 'rgba(90,230,255,0.8)' : 'rgba(255,70,60,0.7)'; ctx.setLineDash(live ? [] : [10, 8]);
+    ctx.beginPath(); ctx.moveTo(pts[i][0], pts[i][1]); ctx.quadraticCurveTo((pts[i][0] + pts[i + 1][0]) / 2 + 6, (pts[i][1] + pts[i + 1][1]) / 2 + 22, pts[i + 1][0], pts[i + 1][1]); ctx.stroke();
+    if (live) { const k = (g.time * 0.8 + i * 0.3) % 1; ctx.fillStyle = '#d8faff'; ctx.beginPath(); ctx.arc(pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k + Math.sin(k * Math.PI) * 11, 4, 0, 6.283); ctx.fill(); }
+  }
+  ctx.restore();
+}
+function drawPost(s) {
+  if (s.broken) { drawRubble(s.x - 22, s.y - 12, 44, 12); return; }
+  const sh = s.hitT > 0 ? Math.sin(g.time * 60) * 2 : 0, p = easeBack((s.pop || 0) / 0.45);
+  ctx.save(); ctx.translate(s.x + sh, s.y); ctx.scale(p, p);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(3, 2, 26, 10, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#3b414c'; ctx.fillRect(-16, -12, 32, 12); ctx.fillStyle = '#6b7380'; ctx.fillRect(-5, -78, 10, 68);
+  ctx.fillStyle = '#4a515c'; ctx.fillRect(-18, -80, 36, 8);
+  ctx.fillStyle = g.fwdOn ? '#5ae6ff' : '#ff4a3a'; ctx.beginPath(); ctx.arc(0, -86, 6 + Math.sin(g.time * 6) * 1.5, 0, 6.283); ctx.fill();
+  ctx.restore();
 }
 function drawGlobs() {
   for (const b of g.globs) {
@@ -1019,9 +1095,11 @@ function segDist(x, y, P) {
 function stepCost(base, lvl) { return Math.round(base * (0.9 + 0.8 * lvl) / 5) * 5; }
 function currentPads() {
   const out = [];
-  for (const gid in g.gates) if (g.gates[gid].hp <= 0) out.push({ id: 'repair' + gid + g.wave, kind: 'repair', gid, x: GATES[gid].pad[0], y: GATES[gid].pad[1], cost: 20 + 5 * g.wave, name: 'Rebuild Gate' });
-  for (const id of g.wallLost) if (secLive(SEC[id])) out.push({ id: 'rewall' + id + g.wave, kind: 'rewall', wid: id, x: SEC[id].pad[0], y: SEC[id].pad[1], cost: 10 + 3 * g.wave, name: 'Rebuild Wall' });
-  for (const s of g.structs) if (s.broken) out.push({ id: 'fix' + s.id + g.wave, kind: 'fixtower', s, x: s.x, y: s.y + 58, cost: Math.round(s.base * 0.35 / 5) * 5 + 10, name: 'Repair Tower' });
+  for (const gid in g.gates) if (g.gates[gid].hp <= 0 && !GATES[gid].fwd) out.push({ id: 'repair' + gid + g.wave, kind: 'repair', gid, x: GATES[gid].pad[0], y: GATES[gid].pad[1], cost: 20 + 5 * g.wave, name: 'Rebuild Gate' });
+  for (const id of g.wallLost) if (secLive(SEC[id]) && !SEC[id].fwd) out.push({ id: 'rewall' + id + g.wave, kind: 'rewall', wid: id, x: SEC[id].pad[0], y: SEC[id].pad[1], cost: 10 + 3 * g.wave, name: 'Rebuild Wall' });
+  for (const s of g.structs) if (s.broken) out.push({ id: 'fix' + s.id + g.wave, kind: 'fixtower', s, x: s.x, y: s.y + 58, cost: Math.round(s.base * 0.35 / 5) * 5 + 10, name: s.kind === 'post' ? 'Repair Post' : 'Repair Tower' });
+  // the forward base opens up once the main base has its first big guns
+  if (g.done.has('t3') || g.wave >= 8) out.push(...FWD_STEPS.filter(q => !g.done.has(q.id) && (q.kind === 'post' || g.done.has('post1') && g.done.has('post2')) && (q.kind === 'post' || q.kind === 'fwdsite' || g.fwdSite)).slice(0, 2));
   const next = STEPS.filter(q => !g.done.has(q.id) && (!q.route || g.routes.includes(q.route)) && (!q.id.match(/^(wL3|wR3|barracks2|t7|t8)$/) || g.expanded)).slice(0, 2);
   out.push(...next);
   if (!next.length) {
@@ -1064,7 +1142,9 @@ function addStruct(o) {
 function complete(p) {
   g.built++;
   let px = p.x, py = p.y;
-  if (p.kind === 'tower') addStruct({ kind: 'tower', type: p.type, x: p.x, y: p.y, base: p.cost, hp: 160, max: 160 });
+  if (p.kind === 'tower') addStruct({ kind: 'tower', type: p.type, x: p.x, y: p.y, base: p.cost, hp: 160, max: 160, fwd: !!p.fwd });
+  else if (p.kind === 'post') addStruct({ kind: 'post', sid: p.id, x: p.x, y: p.y, base: p.cost, hp: 140, max: 140 });
+  else if (p.kind === 'fwdsite') { g.fwdSite = true; g.banner = { text: 'FORWARD BASE!', t: 0, col: '#7dff6a', sub: 'BUILD ITS WALLS AND GATES' }; for (let i = 0; i < 16; i++) g.fx.push({ k: 'dust', x: rand(FB.x0, FB.x1), y: rand(FB.y0, FB.y1), t: 0, life: 0.9 }); }
   else if (p.kind === 'fixtower') { Object.assign(p.s, { broken: false, hp: p.s.max, pop: 0 }); px = p.s.x; py = p.s.y; }
   else if (p.kind === 'rewall') { g.wallLost.delete(p.wid); raiseWall(p.wid); const q = SEC[p.wid]; px = q.x + q.w / 2; py = q.y + q.h; }
   else if (p.kind === 'wallup') { g.wallLvl = p.lvl; for (const id of g.walls) { g.wallHp[id] = { hp: WALL_HP[p.lvl], max: WALL_HP[p.lvl], hitT: 0 }; g.wallPop[id] = 0; } g.banner = { text: p.name.toUpperCase() + '!', t: 0, col: '#9fd8ff' }; }
@@ -1078,7 +1158,7 @@ function complete(p) {
   else if (p.kind === 'table') { g.table = true; addStruct({ kind: 'table', x: TABLE_POS.x, y: TABLE_POS.y }); px = TABLE_POS.x; py = TABLE_POS.y; }
   else if (p.kind === 'weapon') { g.hero.gun++; px = g.hero.x; py = g.hero.y; }
   else if (p.kind === 'up') { p.s.lvl++; p.s.pop = 0; p.s.max += 70; p.s.hp = p.s.max; px = p.s.x; py = p.s.y; }
-  if (STEPS.includes(p) || SPOTS.includes(p)) { g.done.add(p.id); g.step = g.done.size; }
+  if (STEPS.includes(p) || SPOTS.includes(p) || FWD_STEPS.includes(p)) { g.done.add(p.id); g.step = g.done.size; }
   g.fx.push({ k: 'pillar', x: px, y: py, t: 0, life: 1.1 });
   for (let i = 0; i < 10; i++) g.fx.push({ k: 'spark', x: px, y: py - 30, vx: rand(-160, 160), vy: rand(-260, -60), t: 0, life: rand(0.5, 0.9) });
   g.texts.push({ x: px, y: py - 120, text: p.kind === 'weapon' ? GUNS[g.hero.gun].name + '!' : p.kind === 'up' ? 'Level ' + p.s.lvl + '!' : p.name + '!', t: 0 });
@@ -1186,6 +1266,7 @@ function buildBackground() {
   b.strokeStyle = 'rgba(255,204,51,0.55)'; b.lineWidth = 4; b.setLineDash([16, 12]);
   b.beginPath();
   for (const G of Object.values(GATES)) {
+    if (G.fwd) continue;
     if (G.horiz) { b.moveTo(G.x + 6, G.y + 30); b.lineTo(G.x + 6, G.y + 150); b.moveTo(G.x + G.w - 6, G.y + 30); b.lineTo(G.x + G.w - 6, G.y + 150); }
     else { const dir = G.inn[0] > G.x ? 1 : -1, x0 = dir > 0 ? G.x + G.w : G.x; b.moveTo(x0, G.y + 6); b.lineTo(x0 + dir * 120, G.y + 6); b.moveTo(x0, G.y + G.h - 6); b.lineTo(x0 + dir * 120, G.y + G.h - 6); }
   }
@@ -1559,6 +1640,7 @@ function drawPadGhost(p) {
   else if (p.kind === 'wall' || p.kind === 'rewall') { const q = SEC[p.wid || p.id]; ctx.save(); ctx.globalAlpha *= 0.45; secBlocks(q, (x, y, w, d) => wallBlock(x, y, w, d, 1, g.wallLvl)); ctx.restore(); }
   else if (p.kind === 'wallup') { ctx.save(); ctx.globalAlpha *= 0.5 + 0.2 * Math.sin(g.time * 4); wallBlock(p.x - 40, p.y - 40, 80, 30, 1, p.lvl); ctx.restore(); }
   else if (p.kind === 'squad2') drawBarracks({ x: p.x, y: p.y }, true);
+  else if (p.kind === 'post') { ctx.save(); ctx.globalAlpha *= 0.45; drawPost({ x: p.x, y: p.y, pop: 1 }); ctx.restore(); }
   else if (p.kind === 'gate' || p.kind === 'repair') drawGate(p.gid, g.electric ? 'egate' : 'gate');
   else if (p.kind === 'egate') { for (const gid in g.gates) if (g.gates[gid].hp > 0) drawGate(gid, 'egate'); }
   else if (p.kind === 'squad') drawBarracks({ x: p.x, y: p.y }, true);
@@ -1572,7 +1654,7 @@ function drawPadLabel(p) {
   ctx.fillStyle = 'rgba(10,14,20,0.78)'; rr(ctx, x, y, w, 30, 15); ctx.fill();
   coinIcon(x + 16, y + 15, 9);
   ctx.fillStyle = afford ? '#ffe680' : '#ffffff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x + 30, y + 16);
-  if (/^(expand|wallup|fixtower|rewall|squadup|squad2|egate|table|squad|repair)$/.test(p.kind)) { ctx.font = '900 17px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(p.name, p.x, y + 48); ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.x, y + 48); }
+  if (/^(expand|wallup|fixtower|rewall|squadup|squad2|egate|table|squad|repair|post|fwdsite)$/.test(p.kind)) { ctx.font = '900 17px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(p.name, p.x, y + 48); ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.x, y + 48); }
   ctx.textBaseline = 'alphabetic';
   // bouncing arrow over the pad when you can afford it
   if (!p.spot && (afford || g.built === 0)) {
@@ -1675,6 +1757,7 @@ function drawWorld() {
   for (const d of g.decals) { const im = IMG[d.im]; if (!im) continue; ctx.save(); ctx.globalAlpha = 0.55; ctx.translate(d.x, d.y); ctx.rotate(d.a); ctx.scale(d.s, d.s * 0.6); ctx.drawImage(im, -im.width / 2, -im.height / 2); ctx.restore(); }
   drawInfection();
   drawChevrons();
+  drawFwdGround();
   const pads = state === 'play' || state === 'pause' ? currentPads() : [];
   for (const p of pads) if (p.kind === 'expand') { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 6; ctx.setLineDash([22, 14]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.fillStyle = 'rgba(125,255,106,0.08)'; ctx.fillRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.restore(); }
   for (const p of pads) drawPad(p);
@@ -1688,12 +1771,12 @@ function drawWorld() {
   wallItems(items);
   for (const gid in g.gates) items.push({ y: GATES[gid].y + GATES[gid].h + 1, d: () => drawGate(gid, false) });
   items.push({ y: HQ.y, d: drawHQ });
-  for (const s of g.structs) items.push({ y: s.y, d: () => s.kind === 'tower' ? drawTower(s) : s.kind === 'barracks' ? drawBarracks(s) : drawTable(s.x, s.y, false, s.pop) });
+  for (const s of g.structs) items.push({ y: s.y, d: () => s.kind === 'post' ? drawPost(s) : s.kind === 'tower' ? drawTower(s) : s.kind === 'barracks' ? drawBarracks(s) : drawTable(s.x, s.y, false, s.pop) });
   for (const z of g.zombies) items.push({ y: z.y, d: () => drawZombie(z) });
   for (const s of g.soldiers) items.push({ y: s.y, d: () => drawSoldier(s) });
   items.push({ y: g.hero.y, d: drawHero });
   for (const t of scenery) if (t.x > vx - 120 && t.x < vx + vw + 120 && t.y > vy - 40 && t.y < vy + vh + 260) items.push({ y: t.y, d: () => drawArt(t.k, t.x, t.y, t.w, { flip: t.flip }) });
-  for (const p of pads) if (p.kind !== 'up' && p.kind !== 'weapon' && p.kind !== 'squadup' && p.kind !== 'fixtower' && p.kind !== 'expand') items.push({ y: p.kind === 'gate' || p.kind === 'repair' ? GATES[p.gid].y + GATES[p.gid].h + 2 : p.kind === 'egate' ? GATES.N.y + GATES.N.h + 2 : p.kind === 'table' ? TABLE_POS.y : p.kind === 'wall' ? SEC[p.id].y + SEC[p.id].h + 1 : p.kind === 'rewall' ? SEC[p.wid].y + SEC[p.wid].h + 1 : p.y - 30, d: () => drawPadGhost(p) });
+  for (const p of pads) if (p.kind !== 'up' && p.kind !== 'weapon' && p.kind !== 'squadup' && p.kind !== 'fixtower' && p.kind !== 'expand' && p.kind !== 'fwdsite') items.push({ y: p.kind === 'gate' || p.kind === 'repair' ? GATES[p.gid].y + GATES[p.gid].h + 2 : p.kind === 'egate' ? GATES.N.y + GATES.N.h + 2 : p.kind === 'table' ? TABLE_POS.y : p.kind === 'wall' ? SEC[p.id].y + SEC[p.id].h + 1 : p.kind === 'rewall' ? SEC[p.wid].y + SEC[p.wid].h + 1 : p.y - 30, d: () => drawPadGhost(p) });
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.d();
   drawFx();
@@ -1705,8 +1788,9 @@ function drawWorld() {
   for (const s of g.soldiers) if (s.hp > 0 && s.hp < s.max) bar(s.x, s.y - 64, 36, 5, s.hp / s.max, '#5bea4a');
   for (const gid in g.gates) { const gt = g.gates[gid], G = GATES[gid]; if (gt.hp > 0) bar(G.x + G.w / 2, G.horiz ? G.y - 90 : G.y - 80, G.horiz ? 96 : 70, 9, gt.hp / gt.max, gt.electric ? '#3fd0ff' : '#ffb02e'); }
   for (const id in g.wallHp) { const w = g.wallHp[id], q = SEC[id]; if (w.hp < w.max && secLive(q)) bar(q.x + q.w / 2, q.y - 64, Math.min(80, Math.max(q.w, q.h) * 0.6), 6, w.hp / w.max, g.wallLvl >= 2 ? '#7fc4ff' : '#c9d0d8'); }
-  for (const s of g.structs) if (s.kind === 'tower' && !s.broken && s.hp < s.max) bar(s.x, s.y - 150, 60, 6, s.hp / s.max, '#ffb02e');
+  for (const s of g.structs) if ((s.kind === 'tower' || s.kind === 'post') && !s.broken && s.hp < s.max) bar(s.x, s.y - 150, 60, 6, s.hp / s.max, '#ffb02e');
   bar(HQ.x, HQ.y - 190, 110, 10, g.hq.hp / g.hq.max, g.hq.hp / g.hq.max > 0.35 ? '#5bea4a' : '#ff4a3a');
+  for (const s of g.structs) if (s.fwd && !s.broken && !g.fwdOn) { ctx.font = '26px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = Math.sin(g.time * 6) > 0 ? '#ff4a3a' : '#ffd24a'; ctx.fillText('⚡', s.x, s.y - 160); }
   for (const p of pads) drawPadLabel(p);
   ctx.restore();
   return pads;
