@@ -17,14 +17,44 @@ const GATES = {
   W: { id: 'W', x: 600, y: 1900, w: 30, h: 100, horiz: false, out: [566, 1950], inn: [690, 1950], pad: [690, 1950] },
   E: { id: 'E', x: 1170, y: 1900, w: 30, h: 100, horiz: false, out: [1234, 1950], inn: [1110, 1950], pad: [1110, 1950] },
 };
-// the roads the hordes walk down; west and east open up in later waves
-const ROADS = {
-  N: [[900, -60], [620, 300], [620, 560], [1180, 820], [1180, 1000], [900, 1250], [900, 1636]],
-  W: [[-60, 1150], [250, 1300], [200, 1650], [420, 1950], [556, 1950]],
-  E: [[1860, 1200], [1550, 1380], [1620, 1700], [1380, 1950], [1244, 1950]],
+// the road network: entrances on the map edge, forks and crossings, all ending at one of the three gates.
+// every wave picks random entrances and every zombie picks a random branch at each fork.
+const NODES = {
+  eN: [900, -60], eNW: [-60, 380], eNE: [1860, 260], eW: [-60, 1250], eE: [1860, 1150], eSW: [-60, 2420], eSE: [1860, 2480],
+  A: [600, 450], B: [1200, 520], H: [900, 1080], M: [900, 1400], Wh: [300, 1500], Eh: [1500, 1450], SWh: [330, 2200], SEh: [1480, 2230],
+  gN: [900, 1636], gW: [556, 1950], gE: [1244, 1950],
 };
-const ROUTE_WAVE = { N: 1, W: 3, E: 5 };
+const EDGES = [
+  ['eN', 'A', [[800, 150]]], ['eN', 'B', [[1000, 180]]], ['eNW', 'A', [[300, 380]]], ['eNE', 'B', [[1550, 300]]],
+  ['A', 'H', [[560, 800], [780, 950]]], ['B', 'H', [[1240, 850], [1020, 960]]], ['A', 'Wh', [[380, 900]]], ['B', 'Eh', [[1450, 950]]],
+  ['H', 'M', []], ['M', 'gN', []], ['Wh', 'M', [[560, 1300]]], ['Eh', 'M', [[1240, 1290]]],
+  ['eW', 'Wh', [[150, 1300]]], ['eE', 'Eh', [[1650, 1200]]],
+  ['Wh', 'gW', [[260, 1800], [420, 1950]]], ['Eh', 'gE', [[1600, 1750], [1380, 1950]]],
+  ['eSW', 'SWh', [[150, 2430]]], ['SWh', 'gW', [[430, 1990]]], ['eSE', 'SEh', [[1650, 2450]]], ['SEh', 'gE', [[1370, 2000]]],
+].map(([a, b, via], i) => ({ i, a, b, pts: [NODES[a], ...via, NODES[b]] }));
+const GATE_NODE = { gN: 'N', gW: 'W', gE: 'E' };
+const ENTRANCES = ['eN', 'eNW', 'eNE', 'eW', 'eE', 'eSW', 'eSE'];
+const ENT_NAME = { eN: 'NORTH', eNW: 'NORTH-WEST', eNE: 'NORTH-EAST', eW: 'WEST', eE: 'EAST', eSW: 'SOUTH-WEST', eSE: 'SOUTH-EAST' };
+// can a zombie standing on this node still reach a gate on an open side?
+function reaches(n, sides) { return GATE_NODE[n] ? sides.includes(GATE_NODE[n]) : EDGES.some(e => e.a === n && reaches(e.b, sides)); }
+// a random walk from an entrance to an open gate
+function randomPath(ent) {
+  let n = ent; const pts = [NODES[n]], used = [];
+  while (!GATE_NODE[n]) {
+    const outs = EDGES.filter(e => e.a === n && reaches(e.b, g.routes));
+    if (!outs.length) break;
+    const e = outs[Math.floor(Math.random() * outs.length)]; used.push(e.i);
+    pts.push(...e.pts.slice(1)); n = e.b;
+  }
+  return { pts, gate: GATE_NODE[n] || 'N', used };
+}
+// the edges a horde from these entrances might walk this wave
+function liveEdges(ents) {
+  const out = new Set(), walk = n => { for (const e of EDGES) if (e.a === n && reaches(e.b, g.routes) && !out.has(e.i)) { out.add(e.i); walk(e.b); } };
+  ents.forEach(walk); return out;
+}
 const ROUTE_NAME = { N: 'NORTH', W: 'WEST', E: 'EAST' };
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 // the wall is built from sections; every one starts as burning rubble
 const SECTIONS = [
   { id: 'wTL1', side: 'top', x: 600, y: 1680, w: 125, h: 30 }, { id: 'wTL2', side: 'top', x: 725, y: 1680, w: 125, h: 30 },
@@ -61,18 +91,16 @@ const STEPS = [
   { id: 't3', kind: 'tower', type: 'laser', x: 520, y: 1600, cost: 110, name: 'Laser Tower' },
   { id: 't4', kind: 'tower', type: 'missile', x: 1280, y: 1600, cost: 140, name: 'Missile Tower' },
   { id: 'egate', kind: 'egate', x: 900, y: 1790, cost: 140, name: 'Electric Gates' },
-  { id: 't5', kind: 'tower', type: 'tesla', x: 640, y: 1420, cost: 180, name: 'Tesla Tower' },
-  { id: 't6', kind: 'tower', type: 'gun', x: 1160, y: 1420, cost: 200, name: 'Machine Gun' },
+  { id: 't5', kind: 'tower', type: 'tesla', x: 720, y: 1530, cost: 180, name: 'Tesla Tower' },
+  { id: 't6', kind: 'tower', type: 'gun', x: 1080, y: 1530, cost: 200, name: 'Machine Gun' },
 ];
 // stone platforms along the roads: build a cannon or a machine gun on each
 const SPOTS = [
-  { id: 'sN1', route: 'N', type: 'mg', x: 770, y: 1560, cost: 60 }, { id: 'sN2', route: 'N', type: 'cannon', x: 1030, y: 1560, cost: 80 },
-  { id: 'sN3', route: 'N', type: 'cannon', x: 1060, y: 1290, cost: 120 }, { id: 'sN4', route: 'N', type: 'mg', x: 760, y: 1250, cost: 120 },
-  { id: 'sW1', route: 'W', type: 'mg', x: 470, y: 1830, cost: 70 }, { id: 'sW2', route: 'W', type: 'cannon', x: 450, y: 2070, cost: 90 },
-  { id: 'sW3', route: 'W', type: 'cannon', x: 330, y: 1500, cost: 130 },
-  { id: 'sE1', route: 'E', type: 'mg', x: 1330, y: 1840, cost: 70 }, { id: 'sE2', route: 'E', type: 'cannon', x: 1350, y: 2070, cost: 90 },
-  { id: 'sE3', route: 'E', type: 'cannon', x: 1480, y: 1560, cost: 130 },
-];
+  ['sM1', 'cannon', 760, 1220, 90], ['sM2', 'mg', 1040, 1220, 90], ['sW4', 'cannon', 170, 1980, 80], ['sE4', 'cannon', 1630, 1980, 80],
+  ['sSW2', 'mg', 460, 2190, 80], ['sSE2', 'mg', 1340, 2180, 80], ['sW2', 'cannon', 140, 1700, 110], ['sE2', 'cannon', 1730, 1560, 110],
+  ['sSW', 'cannon', 330, 2370, 110], ['sSE', 'mg', 1480, 2400, 110], ['sW3', 'mg', 470, 1130, 120], ['sE3', 'cannon', 1370, 1150, 120],
+  ['sH1', 'cannon', 680, 1110, 130], ['sA1', 'mg', 700, 640, 150], ['sB2', 'cannon', 1100, 700, 150],
+].map(([id, type, x, y, cost]) => ({ id, type, x, y, cost }));
 for (const q of SPOTS) Object.assign(q, { kind: 'tower', spot: true, name: q.type === 'mg' ? 'Machine Gun' : 'Cannon' });
 const TABLE_POS = { x: 1030, y: 2000 };
 const TOWER = {
@@ -266,10 +294,11 @@ function newGame() {
   g = {
     time: 0, coins: 0, shown: 0, bump: 0, wave: 0, toSpawn: 0, spawnT: 2, waveKills: 0, waveTotal: 0, breakT: 2.5, bossLeft: 0,
     hero: { x: 900, y: 1880, ang: -1.57, cd: 0, hp: 100, max: 100, dead: false, respawnT: 0, gun: 0, walk: 0, hitT: 0 },
-    hq: { hp: 250, max: 250, hitT: 0 }, gates: {}, electric: false, routes: ['N'], routeT: {}, walls: new Set(), wallPop: {}, done: new Set(), table: false, squadLvl: 0, squadT: 0,
+    hq: { hp: 250, max: 250, hitT: 0 }, gates: {}, electric: false, routes: ['N'], sideOrder: ['N', ...shuffle(['W', 'E'])], ents: ['eN'], hot: ['eN'], hotEdges: new Set(), openEdges: new Set(), entT: {}, routeT: {}, walls: new Set(), wallPop: {}, done: new Set(), table: false, squadLvl: 0, squadT: 0,
     zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], fx: [], decals: [], corpses: [], texts: [],
     step: 0, paid: {}, payT: 0, banner: null, shake: 0, cam: { x: 0, y: 0 }, joy: null, keys: {}, built: 0, over: false,
   };
+  g.hotEdges = liveEdges(g.hot); g.openEdges = liveEdges(g.ents);
   snapCam();
 }
 
@@ -280,10 +309,27 @@ function startWave() {
   g.toSpawn = n; g.waveTotal = n + (g.wave % 5 === 0 ? 1 : 0); g.waveKills = 0; g.spawnT = 1.2;
   g.bossLeft = g.wave % 5 === 0 ? 1 : 0;
   g.banner = { text: g.bossLeft ? 'WAVE ' + g.wave + ' · BOSS' : 'WAVE ' + g.wave, t: 0, col: g.bossLeft ? '#ff5050' : '#ffffff' };
-  for (const r in ROUTE_WAVE) if (ROUTE_WAVE[r] === g.wave && !g.routes.includes(r)) {
-    g.routes.push(r); g.routeT[r] = g.time;
-    g.banner = { text: '⚠ NEW ROUTE: ' + ROUTE_NAME[r] + ' ⚠', t: 0, col: '#ff7a3a' };
+  // a new side of the base comes under attack at waves 3 and 5 (which side is random each game)
+  const side = g.wave === 3 ? g.sideOrder[1] : g.wave === 5 ? g.sideOrder[2] : null;
+  let fresh = null;
+  if (side && !g.routes.includes(side)) {
+    g.routes.push(side); g.routeT[side] = g.time;
+    // make sure the new side gets an entrance that leads to it
+    const c = ENTRANCES.filter(e => !g.ents.includes(e) && EDGES.some(x => x.a === e) && reaches(e, [side]));
+    if (c.length) { fresh = c[Math.floor(Math.random() * c.length)]; g.ents.push(fresh); }
+    g.banner = { text: '⚠ ' + ROUTE_NAME[side] + ' GATE UNDER ATTACK ⚠', t: 0, col: '#ff7a3a' };
+  } else if (g.wave >= 2 && g.wave % 2 === 0) {
+    // every other wave the horde finds another way in
+    const c = ENTRANCES.filter(e => !g.ents.includes(e) && reaches(e, g.routes));
+    if (c.length) { fresh = c[Math.floor(Math.random() * c.length)]; g.ents.push(fresh); }
   }
+  if (fresh) g.entT[fresh] = g.time;
+  // pick this wave's entrances at random: more of them as the waves grow
+  const k = g.wave === 1 ? 1 : Math.min(g.ents.length, g.wave < 4 ? 1 + (Math.random() < 0.5) : g.wave < 8 ? 2 : 2 + (Math.random() < 0.5));
+  g.hot = shuffle(g.ents.filter(e => e !== fresh)).slice(0, fresh ? k - 1 : k);
+  if (fresh) g.hot.unshift(fresh);
+  g.hotEdges = liveEdges(g.hot); g.openEdges = liveEdges(g.ents); g.hotT = g.time;
+  if (!g.banner.sub) g.banner.sub = 'FROM ' + g.hot.map(e => ENT_NAME[e]).join(' + ');
   sfx('wave');
 }
 const hpMul = () => 1 + 0.2 * (g.wave - 1) + 0.012 * (g.wave - 1) * (g.wave - 1);
@@ -295,11 +341,11 @@ function pickType() {
 }
 function spawnZombie(type, at) {
   const d = ZT[type], m = type === 'boss' ? 1 + 0.5 * (g.wave / 5 - 1) : hpMul();
-  // hordes enter somewhere along one of the open roads (wave 1 starts close so the first fight comes fast)
-  const road = at ? 'N' : g.routes[Math.floor(Math.random() * g.routes.length)], P = ROADS[road];
-  const si = type === 'boss' ? 1 : g.wave <= 1 ? P.length - 3 + Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * Math.min(3, P.length - 2)), k = Math.random();
+  // each zombie comes in at one of this wave's entrances and picks its own way through the forks
+  const ent = at ? 'eN' : g.hot[Math.floor(Math.random() * g.hot.length)], path = randomPath(ent), P = path.pts;
+  const si = type === 'boss' ? 1 : g.wave <= 1 ? Math.max(1, P.length - 3 + Math.floor(Math.random() * 2)) : 1 + Math.floor(Math.random() * Math.min(2, P.length - 2)), k = Math.random();
   const sx = P[si - 1][0] + (P[si][0] - P[si - 1][0]) * k, sy = P[si - 1][1] + (P[si][1] - P[si - 1][1]) * k;
-  const z = { type, x: at ? at.x : sx + rand(-30, 30), y: at ? at.y : sy + rand(-20, 20), wp: at ? 99 : si, road, off: rand(-42, 42),
+  const z = { type, x: at ? at.x : sx + rand(-30, 30), y: at ? at.y : sy + rand(-20, 20), wp: at ? 99 : si, road: path.gate, path: P, off: rand(-42, 42),
     hp: d.hp * m, max: d.hp * m, sp: d.sp * rand(0.9, 1.1), w: d.w, dmg: d.dmg, r: d.w * 0.32, ang: 1.57, walk: rand(0, 4), hitT: 0, atkT: 0, slow: 0 };
   g.zombies.push(z);
   return z;
@@ -367,8 +413,8 @@ function updateZombies(dt) {
     if (prey) {
       tx = prey.x; ty = prey.y;
       if (pd < z.r + 16) attack = prey;
-    } else if (z.wp < ROADS[z.road].length) {
-      const P = ROADS[z.road]; tx = P[z.wp][0] + z.off; ty = P[z.wp][1];
+    } else if (z.wp < z.path.length) {
+      const P = z.path; tx = P[z.wp][0] + z.off; ty = P[z.wp][1];
       if (Math.hypot(tx - z.x, ty - z.y) < 30) z.wp++;
     } else if (!inside(z) && pickRoute(z)) {
       const [rx, ry] = z.route[0]; tx = rx + z.off * 0.3; ty = ry;
@@ -665,6 +711,13 @@ function updateCoins(dt) {
 }
 
 // ---------- build pads ----------
+// a build spot unlocks once a road the horde has used runs past it
+function spotOpen(q) { return EDGES.some(e => g.openEdges.has(e.i) && segDist(q.x, q.y, e.pts) < 260); }
+function segDist(x, y, P) {
+  let best = 1e9;
+  for (let i = 0; i < P.length - 1; i++) { const [ax, ay] = P[i], [bx, by] = P[i + 1], dx = bx - ax, dy = by - ay; const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1); best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t)); }
+  return best;
+}
 function stepCost(base, lvl) { return Math.round(base * (0.9 + 0.8 * lvl) / 5) * 5; }
 function currentPads() {
   const out = [];
@@ -678,7 +731,7 @@ function currentPads() {
     if (best) out.push({ id: best.id + 'L' + (best.lvl + 1), kind: 'up', s: best, x: best.x, y: best.y + 58, cost: stepCost(best.base, best.lvl), name: 'Upgrade' });
     else if (g.squadLvl < 4) out.push({ id: 'squadL' + (g.squadLvl + 1), kind: 'squadup', x: 770, y: 2130, cost: 120 * g.squadLvl, name: '+2 Soldiers' });
   }
-  if (g.done.size >= 4) for (const q of SPOTS) if (!g.done.has(q.id) && g.routes.includes(q.route)) out.push(q);
+  if (g.done.size >= 4) for (const q of SPOTS) if (!g.done.has(q.id) && spotOpen(q)) out.push(q);
   if (g.table && g.hero.gun < GUNS.length - 1) { const n = g.hero.gun + 1; out.push({ id: 'gun' + n, kind: 'weapon', x: TABLE_POS.x, y: TABLE_POS.y + 55, cost: GUNS[n].cost, name: GUNS[n].name }); }
   return out;
 }
@@ -780,8 +833,8 @@ function pathPoints(P, step) {
 }
 function distToPath(x, y) {
   let best = 1e9;
-  for (const r in ROADS) {
-    const P = ROADS[r];
+  for (const e of EDGES) {
+    const P = e.pts;
     for (let i = 0; i < P.length - 1; i++) {
       const [ax, ay] = P[i], [bx, by] = P[i + 1], dx = bx - ax, dy = by - ay;
       const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1);
@@ -805,7 +858,7 @@ function buildBackground() {
     b.beginPath(); b.moveTo(x, y); b.lineTo(x + R() * 4 - 2, y - 4 - R() * 5); b.stroke();
   }
   // the road the horde walks down
-  const road = (w, col) => { for (const r in ROADS) { b.strokeStyle = col; b.lineWidth = w; b.lineJoin = 'round'; b.lineCap = 'round'; b.beginPath(); ROADS[r].forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); b.lineTo(GATES[r].x + GATES[r].w / 2, GATES[r].y + GATES[r].h / 2); b.stroke(); } };
+  const road = (w, col) => { for (const e of EDGES) { b.strokeStyle = col; b.lineWidth = w; b.lineJoin = 'round'; b.lineCap = 'round'; b.beginPath(); e.pts.forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); if (GATE_NODE[e.b]) { const G = GATES[GATE_NODE[e.b]]; b.lineTo(G.x + G.w / 2, G.y + G.h / 2); } b.stroke(); } };
   road(138, 'rgba(70,50,30,0.35)'); road(122, '#9b7a52'); road(96, '#a8875c');
   for (let i = 0; i < 700; i++) { const x = R() * WW, y = R() * WH; if (distToPath(x, y) < 55) { b.fillStyle = R() < 0.5 ? 'rgba(80,58,35,0.35)' : 'rgba(200,170,120,0.3)'; b.fillRect(x, y, 3 + R() * 4, 2 + R() * 3); } }
   // compound floor: concrete slabs
@@ -850,14 +903,14 @@ function buildBackground() {
     if (scenery.some(s => Math.hypot(s.x - x, s.y - y) < 80)) continue;
     scenery.push({ k: kinds[Math.floor(R() * kinds.length)], x, y, w: 120 + R() * 50, flip: R() < 0.5 });
   }
-  chevrons = Object.fromEntries(Object.keys(ROADS).map(r => [r, pathPoints(ROADS[r], 64)]));
+  chevrons = EDGES.map(e => pathPoints(e.pts, 64));
 }
 
 // ---------- drawing ----------
 function drawChevrons() {
   ctx.save();
-  for (const r in chevrons) {
-  const open = g.routes.includes(r), fresh = open && g.time - (g.routeT[r] || -99) < 4;
+  for (let r = 0; r < chevrons.length; r++) {
+  const open = g.hotEdges.has(r), fresh = open && g.time - (g.hotT || -99) < 4;
   for (let i = 0; i < chevrons[r].length; i++) {
     const c = chevrons[r][i];
     if (!open) { if (i % 3) continue; ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a); ctx.scale(1, 0.8); ctx.globalAlpha = 0.25; ctx.fillStyle = '#5a4a3a'; ctx.beginPath(); ctx.moveTo(-10, -20); ctx.lineTo(8, 0); ctx.lineTo(-10, 20); ctx.lineTo(-22, 20); ctx.lineTo(-4, 0); ctx.lineTo(-22, -20); ctx.closePath(); ctx.fill(); ctx.restore(); continue; }
@@ -1347,9 +1400,26 @@ function drawHUD(pads) {
     const t = g.banner.t, a = t < 0.2 ? t / 0.2 : t > 1.8 ? (2.2 - t) / 0.4 : 1, s = 1 + Math.max(0, 0.2 - t) * 2;
     ctx.save(); ctx.globalAlpha = clamp(a, 0, 1); ctx.translate(W / 2, H * 0.3); ctx.scale(s, s);
     ctx.font = '900 42px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const fit = Math.min(1, (W - 30) / ctx.measureText(g.banner.text).width); ctx.scale(fit, fit);
     ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(g.banner.text, 0, 0);
     ctx.fillStyle = g.banner.col; ctx.fillText(g.banner.text, 0, 0);
+    if (g.banner.sub) { ctx.font = '900 22px system-ui'; ctx.lineWidth = 6; const sf = Math.min(1, (W - 30) / fit / ctx.measureText(g.banner.sub).width); ctx.scale(sf, sf); ctx.strokeText(g.banner.sub, 0, 40); ctx.fillStyle = '#ffd24a'; ctx.fillText(g.banner.sub, 0, 40); }
     ctx.restore();
+  }
+  // incoming! red markers at the screen edge pointing at this wave's entrances
+  if (g.wave && g.time - (g.hotT || -99) < 9 && !g.over) {
+    for (const e of g.hot) {
+      const [ex, ey] = NODES[e], sx = (clamp(ex, 0, WW) - g.cam.x) * ZOOM, sy = (clamp(ey, 0, WH) - g.cam.y) * ZOOM;
+      const cx = W / 2, cy = H / 2, a = Math.atan2(sy - cy, sx - cx);
+      const k = Math.min((W / 2 - 40) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - 100) / Math.abs(Math.sin(a) || 1e-6));
+      const ax = cx + Math.cos(a) * k, ay = cy + Math.sin(a) * k, pulse = 1 + 0.15 * Math.sin(g.time * 10);
+      ctx.save(); ctx.translate(ax, ay);
+      ctx.save(); ctx.rotate(a); ctx.fillStyle = '#ff3b30'; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(34 * pulse, 0); ctx.lineTo(14, -14); ctx.lineTo(14, 14); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      ctx.scale(pulse, pulse); ctx.fillStyle = '#ff3b30'; ctx.beginPath(); ctx.arc(0, 0, 18, 0, 6.283); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = '900 24px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', 0, 1);
+      ctx.restore();
+    }
   }
   // off-screen arrow to the build pad you can afford
   const p = pads.find(q => q.kind !== 'weapon') || pads[0];
@@ -1450,6 +1520,7 @@ loadAll().then(() => {
 
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
+  get bg() { return bg; }, SPOTS, EDGES, randomPath, liveEdges,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
