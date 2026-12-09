@@ -338,7 +338,7 @@ function newGame() {
     time: 0, coins: 0, shown: 0, bump: 0, wave: 0, toSpawn: 0, spawnT: 2, waveKills: 0, waveTotal: 0, breakT: 2.5, bossLeft: 0,
     hero: { x: 900, y: 1880, ang: -1.57, cd: 0, hp: 100, max: 100, dead: false, respawnT: 0, gun: 0, walk: 0, hitT: 0 },
     hq: { hp: 250, max: 250, hitT: 0 }, gates: {}, electric: false, routes: ['N'], sideOrder: ['N', ...shuffle(['W', 'E'])], ents: ['eN'], hot: ['eN'], hotEdges: new Set(), openEdges: new Set(), entT: {}, routeT: {}, walls: new Set(), wallPop: {}, wallHp: {}, wallLvl: 1, wallLost: new Set(), expanded: false, b2: false, edgeOn: new Set(), done: new Set(), table: false, squadLvl: 0, squadT: 0,
-    zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], fx: [], decals: [], corpses: [], texts: [],
+    zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], bombs: [], plane: null, strikes: 0, strikeT: 0, fx: [], decals: [], corpses: [], texts: [],
     step: 0, paid: {}, payT: 0, banner: null, shake: 0, cam: { x: 0, y: 0 }, joy: null, keys: {}, built: 0, over: false,
   };
   resetBase(); randomRoads(); resetScenery(); buildBackground();
@@ -789,6 +789,57 @@ function bolt(x0, y0, x1, y1) {
   pts.push([x1, y1]);
   return { pts, t: 0 };
 }
+// ---------- airstrike: the super weapon ----------
+const STRIKE_CD = 25;
+const strikeCost = () => 150 + 50 * (g.strikes || 0);
+const strikeBtn = () => ({ x: W - 62, y: H - 170, r: 40 });
+function airstrike() {
+  if (g.wave < 2 || (g.strikeT || 0) > 0 || g.coins < strikeCost()) { sfx('hit'); return false; }
+  // aim at the thickest part of the horde
+  let best = null, bn = -1;
+  for (const z of g.zombies.slice(0, 120)) { let n = 0; for (const o of g.zombies) if (Math.abs(o.x - z.x) < 160 && Math.abs(o.y - z.y) < 160) n++; if (n > bn) { bn = n; best = z; } }
+  if (!best) { sfx('hit'); return false; }
+  g.coins -= strikeCost(); g.strikes = (g.strikes || 0) + 1; g.strikeT = STRIKE_CD;
+  const a = rand(0, Math.PI), dx = Math.cos(a), dy = Math.sin(a);
+  g.plane = { x0: best.x - dx * 1400, y0: best.y - dy * 1400, dx, dy, t: 0 };
+  for (let i = -4; i <= 4; i++) g.bombs.push({ x: best.x + dx * i * 85 + rand(-15, 15), y: best.y + dy * i * 85 + rand(-15, 15), t: -(1.55 + (i + 4) * 0.09) });
+  g.banner = { text: '✈ AIRSTRIKE! ✈', t: 0, col: '#ffd24a' }; sfx('missile');
+  return true;
+}
+function updateStrike(dt) {
+  g.strikeT = Math.max(0, (g.strikeT || 0) - dt);
+  if (g.plane) { g.plane.t += dt; if (g.plane.t > 3.5) g.plane = null; }
+  for (const b of g.bombs) {
+    b.t += dt;
+    if (b.t >= 0 && !b.done) {
+      b.done = true; boom(b.x, b.y, 170); sfx('boom'); g.shake = Math.max(g.shake, 0.35); buzz(25);
+      for (const z of g.zombies) if (Math.hypot(z.x - b.x, z.y - b.y) < 120) hurtZombie(z, 40 + g.wave * 8, { x: b.x, y: b.y });
+      g.decals.push({ x: b.x, y: b.y, s: 1.6, a: rand(0, 6.28), im: 'splat2' });
+    }
+  }
+  g.bombs = g.bombs.filter(b => !b.done);
+}
+function drawPlane() {
+  const p = g.plane; if (!p) return;
+  const x = p.x0 + p.dx * p.t * 800, y = p.y0 + p.dy * p.t * 800, a = Math.atan2(p.dy, p.dx);
+  ctx.save(); ctx.translate(x + 60, y + 90); ctx.rotate(a); ctx.fillStyle = 'rgba(0,0,0,0.25)'; jet(); ctx.restore();       // shadow on the ground
+  ctx.save(); ctx.translate(x, y - 60); ctx.rotate(a); ctx.fillStyle = '#5f6b7a'; ctx.strokeStyle = '#2a3038'; ctx.lineWidth = 3; jet(); ctx.stroke();
+  ctx.fillStyle = '#9fd8ff'; ctx.beginPath(); ctx.ellipse(40, 0, 14, 6, 0, 0, 6.283); ctx.fill(); ctx.restore();
+  function jet() { ctx.beginPath(); ctx.moveTo(70, 0); ctx.lineTo(20, -10); ctx.lineTo(-10, -60); ctx.lineTo(-28, -60); ctx.lineTo(-14, -10); ctx.lineTo(-50, -8); ctx.lineTo(-64, -30); ctx.lineTo(-74, -30); ctx.lineTo(-66, 0); ctx.lineTo(-74, 30); ctx.lineTo(-64, 30); ctx.lineTo(-50, 8); ctx.lineTo(-14, 10); ctx.lineTo(-28, 60); ctx.lineTo(-10, 60); ctx.lineTo(20, 10); ctx.closePath(); ctx.fill(); }
+}
+function drawStrikeBtn() {
+  if (g.wave < 2) return;
+  const b = strikeBtn(), cd = g.strikeT || 0, cost = strikeCost(), ready = cd <= 0 && g.coins >= cost;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, 0, 6.283); ctx.fill();
+  ctx.fillStyle = ready ? '#e8322e' : '#5a5f68'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
+  if (ready) { ctx.strokeStyle = 'rgba(255,220,80,' + (0.5 + 0.5 * Math.sin(g.time * 6)) + ')'; ctx.lineWidth = 4; ctx.stroke(); }
+  if (cd > 0) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.arc(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + 6.283 * cd / STRIKE_CD); ctx.closePath(); ctx.fill(); }
+  ctx.font = '30px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('✈', b.x, b.y - 4);
+  ctx.font = '900 15px system-ui'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+  const lab = cd > 0 ? Math.ceil(cd) + 's' : '● ' + cost; ctx.strokeText(lab, b.x, b.y + b.r + 14); ctx.fillStyle = g.coins >= cost ? '#ffe680' : '#ff8a80'; ctx.fillText(lab, b.x, b.y + b.r + 14);
+  ctx.restore();
+}
 function boom(x, y, r) {
   g.fx.push({ k: 'boom', x, y, t: 0, life: 0.9, r, v: Math.random() < 0.5 ? 1 : 2 });
   for (const z of g.zombies) if (Math.hypot(z.x - x, z.y - y) < r * 0.5) z.slow = 0.3;
@@ -920,6 +971,7 @@ function update(dt) {
   updateStructs(dt);
   updateZombies(dt);
   updateMissiles(dt);
+  updateStrike(dt);
   updateCoins(dt);
   updatePads(dt);
   for (const t of g.tracers) t.t += dt; g.tracers = g.tracers.filter(t => t.t < 0.07);
@@ -1516,6 +1568,7 @@ function drawWorld() {
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.d();
   drawFx();
+  drawPlane();
   // bars and labels on top
   const h = g.hero;
   if (!h.dead) bar(h.x, h.y - 80, 56, 7, h.hp / h.max, '#5bea4a');
@@ -1529,6 +1582,7 @@ function drawWorld() {
   return pads;
 }
 function drawHUD(pads) {
+  drawStrikeBtn();
   // top-right: the big coin counter
   const b = 1 + g.bump * 1.6, n = String(Math.round(g.shown));
   ctx.save(); ctx.translate(W - 16, 40); ctx.scale(b, b);
@@ -1621,7 +1675,8 @@ function toLocal(e) { const r = canvas.getBoundingClientRect(); return { x: (e.c
 canvas.addEventListener('pointerdown', e => {
   audioInit();
   if (state !== 'play') return;
-  const p = toLocal(e);
+  const p = toLocal(e), sb = strikeBtn();
+  if (g.wave >= 2 && Math.hypot(p.x - sb.x, p.y - sb.y) < sb.r + 8) { airstrike(); return; }
   g.joy = { on: true, id: e.pointerId, sx: p.x, sy: p.y, x: p.x, y: p.y };
   try { canvas.setPointerCapture(e.pointerId); } catch (er) {}
 });
@@ -1673,7 +1728,7 @@ loadAll().then(() => {
 
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
-  get bg() { return bg; }, SPOTS, EDGES, randomPath, liveEdges,
+  get bg() { return bg; }, airstrike, SPOTS, EDGES, randomPath, liveEdges,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
