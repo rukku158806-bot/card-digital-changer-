@@ -368,7 +368,7 @@ function newGame() {
   g = {
     time: 0, coins: 0, shown: 0, bump: 0, wave: 0, toSpawn: 0, spawnT: 2, waveKills: 0, waveTotal: 0, breakT: 2.5, bossLeft: 0,
     hero: { x: 900, y: 1880, ang: -1.57, cd: 0, hp: 100, max: 100, dead: false, respawnT: 0, gun: 0, walk: 0, hitT: 0 },
-    hq: { hp: 250, max: 250, hitT: 0 }, gates: {}, electric: false, routes: ['N'], sideOrder: ['N', ...shuffle(['W', 'E'])], ents: ['eN'], hot: ['eN'], hotEdges: new Set(), openEdges: new Set(), entT: {}, routeT: {}, walls: new Set(), wallPop: {}, wallHp: {}, wallLvl: 1, wallLost: new Set(), expanded: false, b2: false, edgeOn: new Set(), done: new Set(), table: false, squadLvl: 0, squadT: 0,
+    hq: { hp: 250, max: 250, hitT: 0 }, gates: {}, electric: false, routes: ['N'], sideOrder: ['N', ...shuffle(['W', 'E'])], ents: ['eN'], hot: ['eN'], hotEdges: new Set(), openEdges: new Set(), entT: {}, routeT: {}, walls: new Set(), wallPop: {}, wallHp: {}, wallLvl: 1, wallLost: new Set(), expanded: false, b2: false, edgeOn: new Set(), done: new Set(), table: false, squadLvl: 0, squadT: 0, shelter: {}, shelterPop: {},
     zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], globs: [], fwdSite: false, fwdOn: false, infect: [], nestsFound: 0, won: false, bombs: [], plane: null, strikes: 0, strikeT: 0, fx: [], decals: [], corpses: [], texts: [],
     step: 0, paid: {}, payT: 0, banner: null, shake: 0, cam: { x: 0, y: 0 }, joy: null, keys: {}, built: 0, over: false,
   };
@@ -461,9 +461,10 @@ function startWave() {
   const big = g.wave % 5 === 0 && g.wave >= 10;
   let n = g.wave === 1 ? 12 : 12 + g.wave * 6 + Math.floor(g.done.size * 1.5) + (g.expanded ? g.wave * 5 : 0);
   if (big) n = Math.round(n * (g.wave <= 10 ? 1.35 : 1.6));
+  const farmV = roomOn('farm') && g.wave > 1 ? 20 + g.wave * 6 : 0; g.coins += farmV;
   g.toSpawn = n; g.waveTotal = n + (g.wave % 5 === 0 ? 1 : 0); g.waveKills = 0; g.spawnT = 1.2;
   g.bossLeft = g.wave % 5 === 0 ? 1 : 0;
-  g.banner = { text: big ? 'MASSIVE HORDE!' : 'WAVE ' + g.wave, t: 0, col: big ? '#ff5050' : '#ffffff' };
+  g.banner = { text: big ? 'MASSIVE HORDE!' : 'WAVE ' + g.wave, t: 0, col: big ? '#ff5050' : '#ffffff', sub: farmV ? 'HYDRO FARM +' + farmV + ' COINS' : undefined };
   // a new side of the base comes under attack at waves 3 and 5 (which side is random each game)
   const side = g.wave === 3 ? g.sideOrder[1] : g.wave === 5 ? g.sideOrder[2] : null;
   let fresh = null;
@@ -747,7 +748,7 @@ function shoot(from, mx, my, z, dmg, col) {
   g.tracers.push({ x0: mx, y0: my, x1: z.x + rand(-5, 5), y1: z.y - z.w * 0.55 + rand(-5, 5), t: 0, col });
   g.fx.push({ k: 'mflash', x: mx, y: my, a: Math.atan2(z.y - z.w * 0.55 - my, z.x - mx), f: Math.floor(rand(0, 6)), sz: from && from.kind ? 64 : 40, t: 0, life: 0.06 });
   if (Math.random() < 0.35) g.fx.push({ k: 'blood', x: z.x + rand(-6, 6), y: z.y - z.w * 0.45, t: 0, life: 0.3, sz: z.w * 0.9, flip: Math.random() < 0.5 });
-  hurtZombie(z, dmg, from);
+  hurtZombie(z, from && from.kind && roomOn('work') ? dmg * 1.2 : dmg, from);
   sfx('shot');
 }
 function updateHero(dt) {
@@ -791,7 +792,7 @@ function updateSoldiers(dt) {
   for (let i = 0; i < 18 && g.soldiers.length < want; i++) {
     if (g.soldiers.some(s => s.i === i) || (i < 8 && i >= (g.squadLvl ? 1 + 2 * g.squadLvl : 0)) || (i >= 8 && i < 14 && !g.b2) || (i >= 14 && !g.fSquad)) continue;
     const home = i >= 14 ? { x: 900, y: 1170, fwd: true } : i < 8 ? { x: 770, y: 2060 } : BARRACKS2;
-    g.soldiers.push({ i, home, x: home.x, y: home.y, hp: 40, max: 40, cd: rand(0, 0.5), ang: -1.57, walk: 0, respawnT: 0, skin: 'soldier' + (1 + i % 4) });
+    g.soldiers.push({ i, home, x: home.x, y: home.y, hp: roomOn('bunk') ? 60 : 40, max: roomOn('bunk') ? 60 : 40, cd: rand(0, 0.5), ang: -1.57, walk: 0, respawnT: 0, skin: 'soldier' + (1 + i % 4) });
   }
   for (const s of g.soldiers) {
     if (s.hp <= 0) { s.respawnT -= dt; if (s.respawnT <= 0) { s.hp = s.max; s.x = s.home.x; s.y = s.home.y; } continue; }
@@ -984,7 +985,7 @@ function drawSpeedBtn() {
   ctx.restore();
 }
 function drawStrikeBtn() {
-  drawSpeedBtn();
+  drawSpeedBtn(); drawShelterBtn();
   if (g.wave < 2) return;
   const b = strikeBtn(), cd = g.strikeT || 0, cost = strikeCost(), ready = cd <= 0 && g.coins >= cost;
   ctx.save();
@@ -1631,6 +1632,15 @@ function drawHQ() {
   ctx.fillStyle = '#1c2230'; rr(ctx, -15, -62, 30, 28, 4); ctx.fill();
   ctx.fillStyle = 'rgba(63,208,255,' + pulse + ')'; ctx.fillRect(-12, -59, 24, 4);
   for (const wx of [-32, 18]) { ctx.fillStyle = 'rgba(63,208,255,' + (0.5 + 0.5 * pulse) + ')'; ctx.fillRect(wx, -94, 14, 16); }
+  // every restored shelter floor adds a lit storey to the tower
+  const ns = shelterCount();
+  for (let k = 0; k < ns; k++) {
+    const sy = -104 - (k + 1) * 30, rm = ROOMS.filter(r => roomOn(r.id))[k];
+    ctx.fillStyle = '#e0b040'; ctx.fillRect(-40, sy + 26, 80, 4);
+    ctx.fillStyle = wall; rr(ctx, -36, sy, 72, 28, 4); ctx.fill(); ctx.strokeStyle = '#141820'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = rm.light; ctx.globalAlpha = 0.6 + 0.4 * pulse; for (const wx of [-26, -6, 14]) ctx.fillRect(wx, sy + 7, 12, 12); ctx.globalAlpha = 1;
+  }
+  ctx.translate(0, -ns * 30);
   ctx.fillStyle = '#e0b040'; ctx.fillRect(-40, -108, 80, 6);
   ctx.fillStyle = '#4a5568'; ctx.beginPath(); ctx.ellipse(0, -108, 26, 13, 0, Math.PI, 0); ctx.fill();
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; circle(0, -114, 8 + pulse * 4, 'rgba(63,208,255,0.5)'); ctx.restore();
@@ -1805,7 +1815,7 @@ function drawWorld() {
   for (const gid in g.gates) { const gt = g.gates[gid], G = GATES[gid]; if (gt.hp > 0) bar(G.x + G.w / 2, G.horiz ? G.y - 90 : G.y - 80, G.horiz ? 96 : 70, 9, gt.hp / gt.max, gt.electric ? '#3fd0ff' : '#ffb02e'); }
   for (const id in g.wallHp) { const w = g.wallHp[id], q = SEC[id]; if (w.hp < w.max && secLive(q)) bar(q.x + q.w / 2, q.y - 64, Math.min(80, Math.max(q.w, q.h) * 0.6), 6, w.hp / w.max, g.wallLvl >= 2 ? '#7fc4ff' : '#c9d0d8'); }
   for (const s of g.structs) if ((s.kind === 'tower' || s.kind === 'post') && !s.broken && s.hp < s.max) bar(s.x, s.y - 150, 60, 6, s.hp / s.max, '#ffb02e');
-  bar(HQ.x, HQ.y - 190, 110, 10, g.hq.hp / g.hq.max, g.hq.hp / g.hq.max > 0.35 ? '#5bea4a' : '#ff4a3a');
+  bar(HQ.x, HQ.y - 190 - shelterCount() * 30, 110, 10, g.hq.hp / g.hq.max, g.hq.hp / g.hq.max > 0.35 ? '#5bea4a' : '#ff4a3a');
   for (const s of g.structs) if (s.fwd && !s.broken && !g.fwdOn) { ctx.font = '26px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = Math.sin(g.time * 6) > 0 ? '#ff4a3a' : '#ffd24a'; ctx.fillText('⚡', s.x, s.y - 160); }
   for (const p of pads) drawPadLabel(p);
   ctx.restore();
@@ -1904,16 +1914,153 @@ function render() {
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
   if (!g || !bg) return;
+  if (state === 'shelter') { drawShelter(1 / 60); return; }
   const pads = drawWorld();
   if (state !== 'menu') drawHUD(pads);
+}
+
+// ---------- the shelter: a cutaway of the HQ, restore its ruined floors for bonuses ----------
+const ROOMS = [   // top floor first
+  { id: 'work', name: 'Workshop', cost: 500, perk: 'Towers deal +20% damage', wall: ['#4a4f5c', '#2c3038'], light: '#9fd8ff' },
+  { id: 'bunk', name: 'Bunk Room', cost: 200, perk: 'Soldiers +50% health', wall: ['#a2766a', '#6e4a42'], light: '#ff9ec0' },
+  { id: 'farm', name: 'Hydro Farm', cost: 300, perk: '+coins at every wave', wall: ['#3c4a58', '#222a33'], light: '#7fe8ff' },
+  { id: 'kitchen', name: 'Kitchen', cost: 250, perk: 'HQ +150 max health', wall: ['#b07a42', '#704a24'], light: '#ffc46a' },
+];
+const shelterBtn = () => ({ x: W - 62, y: H - 350, r: 30 });
+const roomOn = id => !!(g.shelter && g.shelter[id]);
+const shelterCount = () => ROOMS.filter(r => roomOn(r.id)).length;
+function shelterLayout() {
+  const top = 92, bot = H - 96, fh = (bot - top) / ROOMS.length;
+  return { top, bot, fh, x0: 14, x1: W - 14, close: { x: W / 2, y: H - 50, w: 220, h: 56 } };
+}
+function openShelter() { if (state !== 'play') return; state = 'shelter'; g.joy = null; $('pauseBtn').style.display = 'none'; sfx('pay'); }
+function closeShelter() { state = 'play'; $('pauseBtn').style.display = 'block'; }
+function restoreRoom(r) {
+  if (roomOn(r.id)) return;
+  if (g.coins < r.cost) { sfx('hit'); return; }
+  g.coins -= r.cost; g.shelter[r.id] = true; g.shelterPop[r.id] = 0; sfx('build'); buzz(30);
+  if (r.id === 'kitchen') { g.hq.max += 150; g.hq.hp = g.hq.max; }
+  if (r.id === 'bunk') for (const s of g.soldiers) { s.max = 60; s.hp = 60; }
+}
+function shelterTap(p) {
+  const L = shelterLayout(), c = L.close;
+  if (Math.abs(p.x - c.x) < c.w / 2 && Math.abs(p.y - c.y) < c.h / 2) { closeShelter(); return; }
+  const i = Math.floor((p.y - L.top) / L.fh);
+  if (i >= 0 && i < ROOMS.length) restoreRoom(ROOMS[i]);
+}
+function drawShelter(dt) {
+  const L = shelterLayout(), t = g.time;
+  for (const k in g.shelterPop) g.shelterPop[k] = Math.min(1, g.shelterPop[k] + dt * 1.5);
+  ctx.save();
+  ctx.fillStyle = '#d9b884'; ctx.fillRect(0, 0, W, H);                                     // desert outside
+  ctx.fillStyle = '#3a2c20'; ctx.fillRect(L.x0 - 8, L.top - 10, L.x1 - L.x0 + 16, L.bot - L.top + 18);   // outer walls
+  ROOMS.forEach((r, i) => drawRoom(r, L.x0, L.top + i * L.fh, L.x1 - L.x0, L.fh, i, t));
+  // the staircase down the right side ties the floors together
+  const sx = L.x1 - 120;
+  for (let i = 0; i < ROOMS.length - 1; i++) {
+    const y0 = L.top + i * L.fh + L.fh - 12, y1 = y0 + L.fh;
+    ctx.strokeStyle = '#c79a6a'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(sx + (i % 2 ? 100 : 0), y0); ctx.lineTo(sx + (i % 2 ? 0 : 100), y1); ctx.stroke();
+    ctx.strokeStyle = '#8a6440'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx + (i % 2 ? 100 : 0), y0 - 30); ctx.lineTo(sx + (i % 2 ? 0 : 100), y1 - 30); ctx.stroke();
+    for (let k = 1; k < 6; k++) { const f = k / 6, x = sx + (i % 2 ? 100 - 100 * f : 100 * f), y = y0 + (y1 - y0) * f; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 30); ctx.stroke(); }
+  }
+  // header
+  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, W, 80);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffd24a'; ctx.font = '900 30px system-ui'; ctx.fillText('SHELTER', W / 2, 30);
+  ctx.fillStyle = '#fff'; ctx.font = '800 17px system-ui'; ctx.fillText('● ' + Math.floor(g.coins) + '   ·   tap a floor to restore it', W / 2, 62);
+  const c = L.close; ctx.fillStyle = '#2fbf4a'; rr(ctx, c.x - c.w / 2, c.y - c.h / 2, c.w, c.h, 16); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = '900 22px system-ui'; ctx.fillText('BACK TO BATTLE', c.x, c.y + 1);
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
+}
+function drawRoom(r, x, y, w, h, i, t) {
+  const on = roomOn(r.id), pop = on ? g.shelterPop[r.id] ?? 1 : 0, fy = y + h - 14;
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  // back wall
+  const gr = ctx.createLinearGradient(0, y, 0, fy);
+  if (on) { gr.addColorStop(0, r.wall[0]); gr.addColorStop(1, r.wall[1]); } else { gr.addColorStop(0, '#6d6458'); gr.addColorStop(1, '#4a4238'); }
+  ctx.fillStyle = gr; ctx.fillRect(x, y, w, h);
+  // window
+  const wx = x + w * 0.42, wy = y + 18, ww = 84, wh = Math.min(56, h * 0.36);
+  ctx.fillStyle = '#f2c98e'; ctx.fillRect(wx, wy, ww, wh);
+  ctx.strokeStyle = on ? '#2a2a2a' : '#3a2a1a'; ctx.lineWidth = 3; ctx.strokeRect(wx, wy, ww, wh);
+  for (let k = 1; k < 6; k++) { ctx.beginPath(); ctx.moveTo(wx + k * ww / 6, wy); ctx.lineTo(wx + k * ww / 6, wy + wh); ctx.stroke(); }
+  if (!on) {
+    // ruined: cracks, rubble and dusty light through a hole in the roof
+    ctx.strokeStyle = 'rgba(30,22,14,0.6)'; ctx.lineWidth = 2;
+    for (let k = 0; k < 4; k++) { const cx = x + 40 + ((k * 137 + i * 61) % (w - 160)); ctx.beginPath(); ctx.moveTo(cx, y + 6); ctx.lineTo(cx + 12, y + 26); ctx.lineTo(cx - 4, y + 44); ctx.lineTo(cx + 8, y + 62); ctx.stroke(); }
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; const lg = ctx.createLinearGradient(0, y, 0, fy);
+    lg.addColorStop(0, 'rgba(255,220,150,0.28)'); lg.addColorStop(1, 'rgba(255,220,150,0)'); ctx.fillStyle = lg;
+    const bx = x + 70 + (i * 90) % 160; ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx + 50, y); ctx.lineTo(bx + 110, fy); ctx.lineTo(bx + 20, fy); ctx.fill(); ctx.restore();
+    ctx.fillStyle = '#5a4e40';
+    for (let k = 0; k < 7; k++) { const rx = x + 20 + ((k * 89 + i * 41) % (w - 170)); ctx.beginPath(); ctx.ellipse(rx, fy, 10 + (k % 3) * 7, 6 + (k % 2) * 4, 0, Math.PI, 0); ctx.fill(); }
+  } else {
+    ctx.globalAlpha = pop;
+    // ceiling light strip
+    ctx.fillStyle = r.light; ctx.shadowColor = r.light; ctx.shadowBlur = 14; ctx.fillRect(x + w * 0.2, y + 5, w * 0.3, 5); ctx.shadowBlur = 0;
+    furniture(r.id, x, fy, w);
+    // survivors going about their day
+    for (let k = 0; k < 2; k++) {
+      const span = w - 220, ph = t * (0.12 + k * 0.05) + i + k * 0.5, f = (ph % 2 < 1) ? ph % 1 : 1 - ph % 1;
+      const sx = x + 40 + span * f, dir = (ph % 2 < 1) ? 0 : Math.PI;
+      drawChar('soldier' + (1 + (i + k) % 4), sx, fy + 2, 40, Math.floor(t * 8 + k * 2), dir, false);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // floor slab
+  ctx.fillStyle = on ? '#9a8a78' : '#5e554a'; ctx.fillRect(x, fy, w, 14);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x, fy + 10, w, 4);
+  ctx.restore();
+  // label
+  ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x + 8, y + 8, 200, 50, 10); ctx.fill();
+  ctx.fillStyle = on ? '#7dff6a' : '#fff'; ctx.font = '900 18px system-ui'; ctx.fillText(r.name, x + 18, y + 24);
+  ctx.fillStyle = '#ddd'; ctx.font = '700 12px system-ui'; ctx.fillText(r.perk, x + 18, y + 45);
+  if (!on) {
+    const can = g.coins >= r.cost, bx = x + w / 2 - 80, by = y + h / 2 - 4;
+    ctx.fillStyle = can ? '#2fbf4a' : '#6a6f78'; rr(ctx, bx, by, 160, 44, 12); ctx.fill();
+    if (can) { ctx.strokeStyle = 'rgba(255,230,120,' + (0.5 + 0.5 * Math.sin(t * 5)) + ')'; ctx.lineWidth = 3; ctx.stroke(); }
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 17px system-ui'; ctx.fillText('RESTORE ● ' + r.cost, bx + 80, by + 23);
+  } else { ctx.textAlign = 'right'; ctx.fillStyle = '#7dff6a'; ctx.font = '900 15px system-ui'; ctx.fillText('✓ ACTIVE', x + w - 14, y + 20); }
+  ctx.restore();
+}
+function furniture(id, x, fy, w) {
+  const box = (bx, by, bw, bh, c) => { ctx.fillStyle = c; ctx.fillRect(bx, by, bw, bh); };
+  if (id === 'bunk') {
+    for (const bx of [x + 20, x + 150]) { box(bx, fy - 34, 110, 22, '#5a3a30'); box(bx + 4, fy - 44, 100, 14, '#f0d8d0'); box(bx + 30, fy - 44, 74, 14, '#b85a6a'); box(bx + 4, fy - 52, 22, 10, '#fff'); }
+    box(x + w - 250, fy - 60, 12, 48, '#3a2a22'); ctx.fillStyle = '#ffd890'; ctx.beginPath(); ctx.arc(x + w - 244, fy - 64, 9, 0, 6.283); ctx.fill();
+  } else if (id === 'farm') {
+    for (const bx of [x + 20, x + 160]) { box(bx, fy - 74, 120, 74, '#2a3440'); for (let k = 0; k < 3; k++) { box(bx + 6, fy - 66 + k * 22, 108, 4, '#9fd8ff'); for (let j = 0; j < 6; j++) { ctx.fillStyle = '#8cd94a'; ctx.beginPath(); ctx.arc(bx + 15 + j * 18, fy - 56 + k * 22, 7, 0, 6.283); ctx.fill(); } } }
+    box(x + w - 260, fy - 50, 60, 50, '#5a6878'); box(x + w - 252, fy - 44, 44, 8, '#9fd8ff');
+  } else if (id === 'kitchen') {
+    box(x + 16, fy - 80, 46, 80, '#c8ccd2'); box(x + 38, fy - 70, 3, 30, '#666');
+    box(x + 70, fy - 40, 130, 40, '#e8d2b0'); box(x + 70, fy - 44, 130, 6, '#8a6a4a');
+    box(x + 110, fy - 86, 50, 18, '#9aa0a8'); box(x + 126, fy - 104, 18, 20, '#9aa0a8');
+    box(x + 220, fy - 34, 90, 8, '#8a5a32'); box(x + 230, fy - 26, 6, 26, '#6a4222'); box(x + 294, fy - 26, 6, 26, '#6a4222');
+    ctx.fillStyle = '#ff9a3a'; ctx.beginPath(); ctx.arc(x + 265, fy - 40, 7, 0, 6.283); ctx.fill();
+  } else if (id === 'work') {
+    box(x + 18, fy - 86, 130, 70, '#3a4048');
+    ctx.strokeStyle = '#1a1c20'; ctx.lineWidth = 5; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(x + 32 + k * 30, fy - 78); ctx.lineTo(x + 32 + k * 30, fy - 26); ctx.stroke(); }
+    box(x + 160, fy - 38, 120, 10, '#7a5a3a'); box(x + 166, fy - 28, 8, 28, '#5a3a22'); box(x + 268, fy - 28, 8, 28, '#5a3a22');
+    box(x + 190, fy - 52, 40, 14, '#6a7a5a');
+    for (const [bx, bw] of [[x + w - 250, 44], [x + w - 210, 34]]) { box(bx, fy - bw, bw, bw, '#8a6a3a'); ctx.strokeStyle = '#5a4020'; ctx.lineWidth = 2; ctx.strokeRect(bx, fy - bw, bw, bw); }
+  }
+}
+function drawShelterBtn() {
+  const b = shelterBtn(), can = ROOMS.some(r => !roomOn(r.id) && g.coins >= r.cost);
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 3, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#b07a42'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
+  ctx.font = '26px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🏠', b.x, b.y + 1);
+  if (can) { ctx.fillStyle = '#ff3b30'; ctx.beginPath(); ctx.arc(b.x + 22, b.y - 22, 8, 0, 6.283); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 12px system-ui'; ctx.fillText('!', b.x + 22, b.y - 21); }
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
 
 // ---------- input ----------
 function toLocal(e) { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
 canvas.addEventListener('pointerdown', e => {
   audioInit();
+  if (state === 'shelter') { shelterTap(toLocal(e)); return; }
   if (state !== 'play') return;
   const p = toLocal(e), sb = strikeBtn();
+  const hb = shelterBtn(); if (Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 8) { openShelter(); return; }
   if (g.wave >= 2 && Math.hypot(p.x - sb.x, p.y - sb.y) < sb.r + 8) { airstrike(); return; }
   const vb = speedBtn(); if (Math.hypot(p.x - vb.x, p.y - vb.y) < vb.r + 8) { g.fast = !g.fast; sfx('pay'); return; }
   g.joy = { on: true, id: e.pointerId, sx: p.x, sy: p.y, x: p.x, y: p.y };
@@ -1953,6 +2100,7 @@ function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
   if (g) {
     if (state === 'play') { update(dt); if (g.fast) update(dt); }
+    else if (state === 'shelter') g.time += dt;
     else if (state === 'menu') { g.time += dt; g.cam.x = HQ.x - viewW() / 2 + Math.sin(g.time * 0.15) * 160; g.cam.y = clamp(C.y0 - viewHh() * 0.55, 0, WH - viewHh()); }
   }
   render();
@@ -1969,7 +2117,7 @@ loadAll().then(() => {
 
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
-  get bg() { return bg; }, airstrike, SPOTS, EDGES, randomPath, liveEdges,
+  get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
