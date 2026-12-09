@@ -8,58 +8,76 @@
 // ---------- world layout ----------
 const W = 540;                       // logical canvas width
 const ZOOM = 0.8;
-const WW = 1080, WH = 1800;          // world size
-const C = { x0: 290, x1: 790, y0: 1150, y1: 1650, t: 30 };   // walled compound
-const GAP = { x0: 490, x1: 590 };    // the opening in the top wall (where the gate goes)
-const HQ = { x: 540, y: 1500 };
+const WW = 1800, WH = 2600;          // world size
+const C = { x0: 600, x1: 1200, y0: 1680, y1: 2240, t: 30 };   // walled compound
+const HQ = { x: 900, y: 2090 };
+// three ways in: a gate opening on the north, west and east walls
+const GATES = {
+  N: { id: 'N', x: 850, y: 1680, w: 100, h: 30, horiz: true, out: [900, 1646], inn: [900, 1770], pad: [900, 1790] },
+  W: { id: 'W', x: 600, y: 1900, w: 30, h: 100, horiz: false, out: [566, 1950], inn: [690, 1950], pad: [690, 1950] },
+  E: { id: 'E', x: 1170, y: 1900, w: 30, h: 100, horiz: false, out: [1234, 1950], inn: [1110, 1950], pad: [1110, 1950] },
+};
+// the roads the hordes walk down; west and east open up in later waves
+const ROADS = {
+  N: [[900, -60], [620, 300], [620, 560], [1180, 820], [1180, 1000], [900, 1250], [900, 1636]],
+  W: [[-60, 1150], [250, 1300], [200, 1650], [420, 1950], [556, 1950]],
+  E: [[1860, 1200], [1550, 1380], [1620, 1700], [1380, 1950], [1244, 1950]],
+};
+const ROUTE_WAVE = { N: 1, W: 3, E: 5 };
+const ROUTE_NAME = { N: 'NORTH', W: 'WEST', E: 'EAST' };
 // the wall is built from sections; every one starts as burning rubble
 const SECTIONS = [
-  { id: 'wTL1', side: 'top', x: 290, y: 1150, w: 100, h: 30 }, { id: 'wTL2', side: 'top', x: 390, y: 1150, w: 100, h: 30 },
-  { id: 'wTR1', side: 'top', x: 590, y: 1150, w: 100, h: 30 }, { id: 'wTR2', side: 'top', x: 690, y: 1150, w: 100, h: 30 },
-  { id: 'wL1', side: 'left', x: 290, y: 1180, w: 30, h: 220 }, { id: 'wL2', side: 'left', x: 290, y: 1400, w: 30, h: 220 },
-  { id: 'wR1', side: 'right', x: 760, y: 1180, w: 30, h: 220 }, { id: 'wR2', side: 'right', x: 760, y: 1400, w: 30, h: 220 },
-  { id: 'wB1', side: 'bottom', x: 290, y: 1620, w: 250, h: 30 }, { id: 'wB2', side: 'bottom', x: 540, y: 1620, w: 250, h: 30 },
+  { id: 'wTL1', side: 'top', x: 600, y: 1680, w: 125, h: 30 }, { id: 'wTL2', side: 'top', x: 725, y: 1680, w: 125, h: 30 },
+  { id: 'wTR1', side: 'top', x: 950, y: 1680, w: 125, h: 30 }, { id: 'wTR2', side: 'top', x: 1075, y: 1680, w: 125, h: 30 },
+  { id: 'wL1', side: 'left', x: 600, y: 1710, w: 30, h: 190 }, { id: 'wL2', side: 'left', x: 600, y: 2000, w: 30, h: 210 },
+  { id: 'wR1', side: 'right', x: 1170, y: 1710, w: 30, h: 190 }, { id: 'wR2', side: 'right', x: 1170, y: 2000, w: 30, h: 210 },
+  { id: 'wB1', side: 'bottom', x: 600, y: 2210, w: 300, h: 30 }, { id: 'wB2', side: 'bottom', x: 900, y: 2210, w: 300, h: 30 },
 ];
 const SEC = Object.fromEntries(SECTIONS.map(q => [q.id, q]));
-// how a zombie gets in through a hole: walk round the corner, stand outside, step in
-for (const q of SECTIONS) {
+for (const q of SECTIONS) {           // where a zombie stands outside a hole, and where it steps in to
   const cx = q.x + q.w / 2, cy = q.y + q.h / 2;
-  if (q.side === 'top') q.route = [[cx, 1118], [cx, 1215]];
-  if (q.side === 'left') q.route = [[240, 1110], [245, cy], [350, cy]];
-  if (q.side === 'right') q.route = [[840, 1110], [835, cy], [730, cy]];
-  if (q.side === 'bottom') q.route = cx < 540 ? [[240, 1110], [240, 1700], [cx, 1700], [cx, 1585]] : [[840, 1110], [840, 1700], [cx, 1700], [cx, 1585]];
+  if (q.side === 'top') { q.out = [cx, C.y0 - 32]; q.inn = [cx, C.y0 + 70]; q.pad = [cx, C.y0 + 65]; }
+  if (q.side === 'left') { q.out = [C.x0 - 32, cy]; q.inn = [C.x0 + 70, cy]; q.pad = [C.x0 + 65, cy]; }
+  if (q.side === 'right') { q.out = [C.x1 + 32, cy]; q.inn = [C.x1 - 70, cy]; q.pad = [C.x1 - 65, cy]; }
+  if (q.side === 'bottom') { q.out = [cx, C.y1 + 32]; q.inn = [cx, C.y1 - 70]; q.pad = [cx, C.y1 - 65]; }
 }
-const GAP_ROUTE = [[540, 1118], [540, 1215]];
-const GATE_RECT = { x: GAP.x0, y: C.y0, w: GAP.x1 - GAP.x0, h: C.t };
-const PATH = [[540, -60], [300, 230], [300, 420], [780, 640], [780, 800], [540, 980], [540, 1125]];
-const POSTS = [[470, 1300], [610, 1300], [540, 1330], [420, 1350], [660, 1350], [490, 1385], [590, 1385], [540, 1270]];
+const POSTS = [[860, 1820], [940, 1820], [700, 1915], [1100, 1915], [900, 1860], [700, 1990], [1100, 1990], [900, 1950]];
 const TEST = /[?&]test\b/.test(location.search);
-
-// build order: each pad unlocks the next one
+const wallStep = (id, cost) => ({ id, kind: 'wall', x: SEC[id].pad[0], y: SEC[id].pad[1], cost, name: 'Wall' });
+const gateStep = (gid, cost, route) => ({ id: 'gate' + gid, kind: 'gate', gid, route, x: GATES[gid].pad[0], y: GATES[gid].pad[1], cost, name: 'Barricade' });
+// build order: the next two pads glow at a time
 const STEPS = [
-  { id: 't1', kind: 'tower', type: 'gun', x: 430, y: 1350, cost: 15, name: 'Machine Gun' },
-  { id: 'wTL2', kind: 'wall', x: 440, y: 1212, cost: 10, name: 'Wall' },
-  { id: 'wTR1', kind: 'wall', x: 640, y: 1212, cost: 10, name: 'Wall' },
-  { id: 't2', kind: 'tower', type: 'gun', x: 650, y: 1350, cost: 25, name: 'Machine Gun' },
-  { id: 'wTL1', kind: 'wall', x: 340, y: 1212, cost: 15, name: 'Wall' },
-  { id: 'wTR2', kind: 'wall', x: 740, y: 1212, cost: 15, name: 'Wall' },
-  { id: 'gate', kind: 'gate', x: 540, y: 1250, cost: 40, name: 'Barricade' },
-  { id: 'wL1', kind: 'wall', x: 345, y: 1290, cost: 20, name: 'Wall' },
-  { id: 'wR1', kind: 'wall', x: 735, y: 1290, cost: 20, name: 'Wall' },
-  { id: 'squad', kind: 'squad', x: 400, y: 1440, cost: 50, name: 'Squad' },
-  { id: 'wL2', kind: 'wall', x: 345, y: 1540, cost: 25, name: 'Wall' },
-  { id: 'wR2', kind: 'wall', x: 735, y: 1560, cost: 25, name: 'Wall' },
-  { id: 'wB1', kind: 'wall', x: 440, y: 1585, cost: 25, name: 'Wall' },
-  { id: 'wB2', kind: 'wall', x: 640, y: 1585, cost: 25, name: 'Wall' },
-  { id: 'table', kind: 'table', x: 680, y: 1475, cost: 70, name: 'Weapon Table' },
-  { id: 't3', kind: 'tower', type: 'laser', x: 405, y: 1085, cost: 110, name: 'Laser Tower' },
-  { id: 't4', kind: 'tower', type: 'missile', x: 675, y: 1085, cost: 140, name: 'Missile Tower' },
-  { id: 'egate', kind: 'egate', x: 540, y: 1250, cost: 140, name: 'Electric Gate' },
-  { id: 't5', kind: 'tower', type: 'tesla', x: 245, y: 1030, cost: 180, name: 'Tesla Tower' },
-  { id: 't6', kind: 'tower', type: 'gun', x: 835, y: 1030, cost: 200, name: 'Machine Gun' },
+  { id: 't1', kind: 'tower', type: 'gun', x: 780, y: 1850, cost: 15, name: 'Machine Gun' },
+  wallStep('wTL2', 10), wallStep('wTR1', 10),
+  { id: 't2', kind: 'tower', type: 'gun', x: 1020, y: 1850, cost: 25, name: 'Machine Gun' },
+  wallStep('wTL1', 15), wallStep('wTR2', 15),
+  gateStep('N', 40),
+  wallStep('wL1', 20), wallStep('wR1', 20),
+  { id: 'squad', kind: 'squad', x: 770, y: 2060, cost: 50, name: 'Squad' },
+  gateStep('W', 40, 'W'), wallStep('wL2', 25),
+  gateStep('E', 40, 'E'), wallStep('wR2', 25),
+  wallStep('wB1', 25), wallStep('wB2', 25),
+  { id: 'table', kind: 'table', x: 1030, y: 2055, cost: 70, name: 'Weapon Table' },
+  { id: 't3', kind: 'tower', type: 'laser', x: 520, y: 1600, cost: 110, name: 'Laser Tower' },
+  { id: 't4', kind: 'tower', type: 'missile', x: 1280, y: 1600, cost: 140, name: 'Missile Tower' },
+  { id: 'egate', kind: 'egate', x: 900, y: 1790, cost: 140, name: 'Electric Gates' },
+  { id: 't5', kind: 'tower', type: 'tesla', x: 640, y: 1420, cost: 180, name: 'Tesla Tower' },
+  { id: 't6', kind: 'tower', type: 'gun', x: 1160, y: 1420, cost: 200, name: 'Machine Gun' },
 ];
-const TABLE_POS = { x: 680, y: 1420 };
+// stone platforms along the roads: build a cannon or a machine gun on each
+const SPOTS = [
+  { id: 'sN1', route: 'N', type: 'mg', x: 770, y: 1560, cost: 60 }, { id: 'sN2', route: 'N', type: 'cannon', x: 1030, y: 1560, cost: 80 },
+  { id: 'sN3', route: 'N', type: 'cannon', x: 1060, y: 1290, cost: 120 }, { id: 'sN4', route: 'N', type: 'mg', x: 760, y: 1250, cost: 120 },
+  { id: 'sW1', route: 'W', type: 'mg', x: 470, y: 1830, cost: 70 }, { id: 'sW2', route: 'W', type: 'cannon', x: 450, y: 2070, cost: 90 },
+  { id: 'sW3', route: 'W', type: 'cannon', x: 330, y: 1500, cost: 130 },
+  { id: 'sE1', route: 'E', type: 'mg', x: 1330, y: 1840, cost: 70 }, { id: 'sE2', route: 'E', type: 'cannon', x: 1350, y: 2070, cost: 90 },
+  { id: 'sE3', route: 'E', type: 'cannon', x: 1480, y: 1560, cost: 130 },
+];
+for (const q of SPOTS) Object.assign(q, { kind: 'tower', spot: true, name: q.type === 'mg' ? 'Machine Gun' : 'Cannon' });
+const TABLE_POS = { x: 1030, y: 2000 };
 const TOWER = {
+  mg:      { kt: 'mg', range: 320, dmg: l => 1.3 + 0.6 * l, rate: l => 5 + 2.5 * (l - 1) },
+  cannon:  { kt: 'cannon', range: 400, dmg: l => 9 * l, rate: l => 0.55 + 0.1 * l, splash: 70 },
   gun:     { art: 'tower_gun', face: -1, range: 300, dmg: l => 1.6 + 0.8 * l, rate: l => 3 + 3 * (l - 1) },
   laser:   { art: 'tower_laser', face: 1, range: 330, dps: l => 8 * l },
   missile: { art: 'tower_missile', face: 1, range: 430, dmg: l => 9 * l, rate: () => 0.8, splash: 75 },
@@ -109,7 +127,7 @@ function loadAll() {
     return ps;
   });
   const chars = ['walker', 'runner', 'brute', 'boss', 'hero', 'soldier1', 'soldier2', 'soldier3', 'soldier4'].map(k => loadImg(artSrc('ch_' + k)).then(im => { CH[k] = { img: im, hit: null }; }));
-  const net = ['net_boom1', 'net_boom2', 'net_flash', 'net_blood', 'net_coin'].map(n => loadImg(artSrc(n)).then(im => { IMG[n] = im; }));
+  const net = ['net_boom1', 'net_boom2', 'net_flash', 'net_blood', 'net_coin', 'kt_mg_base', 'kt_mg_rot', 'kt_cannon_base', 'kt_cannon_rot'].map(n => loadImg(artSrc(n)).then(im => { IMG[n] = im; }));
   return Promise.all([...net, ...['splat', 'splat2'].map(n => loadImg(assetSrc(n)).then(im => { IMG[n] = im; })), ...art, ...chars]);
 }
 // one frame of a horizontal strip, centred at (x, y)
@@ -232,13 +250,13 @@ function pushOut(p, r, R) {
   const l = p.x - R.x, rt = R.x + R.w - p.x, t = p.y - R.y, b = R.y + R.h - p.y, m = Math.min(l, rt, t, b);
   if (m === l) p.x = R.x - r; else if (m === rt) p.x = R.x + R.w + r; else if (m === t) p.y = R.y - r; else p.y = R.y + R.h + r;
 }
-const gateUp = () => g.gate && g.gate.hp > 0;
+const gateUp = gid => !!(g.gates[gid] && g.gates[gid].hp > 0);
 const lerpAngle = (a, b, t) => { const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return a + d * Math.min(1, t); };
 const angDiff = (a, b) => Math.abs(((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
 const wallUp = id => g.walls.has(id);
 function collideWalls(p, r, isZombie) {
   for (const q of SECTIONS) if (g.walls.has(q.id)) pushOut(p, r, q);
-  if (isZombie && gateUp()) pushOut(p, r, GATE_RECT);
+  if (isZombie) for (const gid in g.gates) if (gateUp(gid)) pushOut(p, r, GATES[gid]);
   p.x = clamp(p.x, 20, WW - 20); p.y = clamp(p.y, -80, WH - 20);
 }
 
@@ -247,8 +265,8 @@ let g = null, state = 'menu';
 function newGame() {
   g = {
     time: 0, coins: 0, shown: 0, bump: 0, wave: 0, toSpawn: 0, spawnT: 2, waveKills: 0, waveTotal: 0, breakT: 2.5, bossLeft: 0,
-    hero: { x: HQ.x, y: 1330, ang: -1.57, cd: 0, hp: 100, max: 100, dead: false, respawnT: 0, gun: 0, walk: 0, hitT: 0 },
-    hq: { hp: 100, max: 100, hitT: 0 }, gate: null, walls: new Set(), wallPop: {}, done: new Set(), table: false, squadLvl: 0, squadT: 0,
+    hero: { x: 900, y: 1880, ang: -1.57, cd: 0, hp: 100, max: 100, dead: false, respawnT: 0, gun: 0, walk: 0, hitT: 0 },
+    hq: { hp: 250, max: 250, hitT: 0 }, gates: {}, electric: false, routes: ['N'], routeT: {}, walls: new Set(), wallPop: {}, done: new Set(), table: false, squadLvl: 0, squadT: 0,
     zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], fx: [], decals: [], corpses: [], texts: [],
     step: 0, paid: {}, payT: 0, banner: null, shake: 0, cam: { x: 0, y: 0 }, joy: null, keys: {}, built: 0, over: false,
   };
@@ -262,6 +280,10 @@ function startWave() {
   g.toSpawn = n; g.waveTotal = n + (g.wave % 5 === 0 ? 1 : 0); g.waveKills = 0; g.spawnT = 1.2;
   g.bossLeft = g.wave % 5 === 0 ? 1 : 0;
   g.banner = { text: g.bossLeft ? 'WAVE ' + g.wave + ' · BOSS' : 'WAVE ' + g.wave, t: 0, col: g.bossLeft ? '#ff5050' : '#ffffff' };
+  for (const r in ROUTE_WAVE) if (ROUTE_WAVE[r] === g.wave && !g.routes.includes(r)) {
+    g.routes.push(r); g.routeT[r] = g.time;
+    g.banner = { text: '⚠ NEW ROUTE: ' + ROUTE_NAME[r] + ' ⚠', t: 0, col: '#ff7a3a' };
+  }
   sfx('wave');
 }
 const hpMul = () => 1 + 0.2 * (g.wave - 1) + 0.012 * (g.wave - 1) * (g.wave - 1);
@@ -273,10 +295,11 @@ function pickType() {
 }
 function spawnZombie(type, at) {
   const d = ZT[type], m = type === 'boss' ? 1 + 0.5 * (g.wave / 5 - 1) : hpMul();
-  // hordes enter somewhere along the upper road (wave 1 starts close so the first fight comes fast)
-  const si = type === 'boss' ? 1 : g.wave <= 1 ? 4 + Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * 3), k = Math.random();
-  const sx = PATH[si - 1][0] + (PATH[si][0] - PATH[si - 1][0]) * k, sy = PATH[si - 1][1] + (PATH[si][1] - PATH[si - 1][1]) * k;
-  const z = { type, x: at ? at.x : sx + rand(-30, 30), y: at ? at.y : sy + rand(-20, 20), wp: at ? 99 : si, off: rand(-42, 42),
+  // hordes enter somewhere along one of the open roads (wave 1 starts close so the first fight comes fast)
+  const road = at ? 'N' : g.routes[Math.floor(Math.random() * g.routes.length)], P = ROADS[road];
+  const si = type === 'boss' ? 1 : g.wave <= 1 ? P.length - 3 + Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * Math.min(3, P.length - 2)), k = Math.random();
+  const sx = P[si - 1][0] + (P[si][0] - P[si - 1][0]) * k, sy = P[si - 1][1] + (P[si][1] - P[si - 1][1]) * k;
+  const z = { type, x: at ? at.x : sx + rand(-30, 30), y: at ? at.y : sy + rand(-20, 20), wp: at ? 99 : si, road, off: rand(-42, 42),
     hp: d.hp * m, max: d.hp * m, sp: d.sp * rand(0.9, 1.1), w: d.w, dmg: d.dmg, r: d.w * 0.32, ang: 1.57, walk: rand(0, 4), hitT: 0, atkT: 0, slow: 0 };
   g.zombies.push(z);
   return z;
@@ -344,27 +367,29 @@ function updateZombies(dt) {
     if (prey) {
       tx = prey.x; ty = prey.y;
       if (pd < z.r + 16) attack = prey;
-    } else if (z.wp < PATH.length) {
-      tx = PATH[z.wp][0] + z.off; ty = PATH[z.wp][1];
+    } else if (z.wp < ROADS[z.road].length) {
+      const P = ROADS[z.road]; tx = P[z.wp][0] + z.off; ty = P[z.wp][1];
       if (Math.hypot(tx - z.x, ty - z.y) < 30) z.wp++;
     } else if (!inside(z) && pickRoute(z)) {
       const [rx, ry] = z.route[0]; tx = rx + z.off * 0.3; ty = ry;
       if (Math.hypot(tx - z.x, ty - z.y) < 24) z.route.shift();
-    } else if (gateUp() && !inside(z)) {
-      tx = clamp(z.x, GAP.x0 + 12, GAP.x1 - 12); ty = C.y0 - 2;
-      if (z.y > C.y0 - z.r - 8 && z.x > GAP.x0 - 30 && z.x < GAP.x1 + 30) attack = g.gate;
+    } else if (!inside(z) && (z.gate = nearGate(z))) {
+      const G = GATES[z.gate];
+      if (G.horiz) { tx = clamp(z.x, G.x + 12, G.x + G.w - 12); ty = G.y - 2; } else { tx = G.x + (G.out[0] < G.x ? -2 : G.w + 2); ty = clamp(z.y, G.y + 12, G.y + G.h - 12); }
+      const nx = clamp(z.x, G.x, G.x + G.w), ny = clamp(z.y, G.y, G.y + G.h);
+      if (Math.hypot(z.x - nx, z.y - ny) < z.r + 10) attack = g.gates[z.gate];
     } else {
       tx = HQ.x + z.off * 0.6; ty = HQ.y - 30;
       if (Math.hypot(HQ.x - z.x, HQ.y - 20 - z.y) < 62 + z.r) attack = g.hq;
     }
     if (attack) {
-      z.ang = Math.atan2((attack.y || C.y0) - z.y, (attack.x || 540) - z.x);
+      z.ang = attack.x != null ? Math.atan2(attack.y - z.y, attack.x - z.x) : z.gate ? Math.atan2(GATES[z.gate].y + 15 - z.y, GATES[z.gate].x + 15 - z.x) : z.ang;
       if (z.atkT <= 0) {
         z.atkT = 0.6;
         const dmg = z.dmg * 0.6;
         if (attack === h) { h.hp -= dmg; h.hitT = 0.15; if (h.hp <= 0) heroDown(); }
-        else if (attack === g.gate) { g.gate.hp -= dmg; g.gate.hitT = 0.12; if (g.gate.hp <= 0) gateBroken(); }
-        else if (attack === g.hq) { g.hq.hp -= dmg * 0.5; g.hq.hitT = 0.15; sfx('hit'); g.shake = Math.max(g.shake, 0.12); if (g.hq.hp <= 0) gameOver(); }
+        else if (z.gate && attack === g.gates[z.gate]) { attack.hp -= dmg; attack.hitT = 0.12; if (attack.hp <= 0) gateBroken(z.gate); }
+        else if (attack === g.hq) { g.hq.hp -= dmg * 0.3; g.hq.hitT = 0.15; sfx('hit'); g.shake = Math.max(g.shake, 0.12); if (g.hq.hp <= 0) gameOver(); }
         else { attack.hp -= dmg; if (attack.hp <= 0) { attack.hp = 0; attack.respawnT = 7; } }
         z.walk += 1;
       }
@@ -392,14 +417,39 @@ function updateZombies(dt) {
   for (const z of zs) collideWalls(z, z.r, true);
   g.zombies = zs.filter(z => z.hp > 0);
 }
-// a zombie at the end of the road looks for a hole in the wall (or the open gate)
-function routeOpen(id) { return id === 'gap' ? !gateUp() : !g.walls.has(id); }
+// a zombie at the end of the road looks for a hole in the wall or an open gate,
+// walking round the corners of the base if it has to
+function segHitsBase(ax, ay, bx, by) {
+  let t0 = 0, t1 = 1; const dx = bx - ax, dy = by - ay;
+  for (const [p, q] of [[-dx, ax - (C.x0 + 4)], [dx, (C.x1 - 4) - ax], [-dy, ay - (C.y0 + 4)], [dy, (C.y1 - 4) - ay]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return true;
+}
+const CORNERS = [[C.x0 - 48, C.y0 - 48], [C.x1 + 48, C.y0 - 48], [C.x1 + 48, C.y1 + 48], [C.x0 - 48, C.y1 + 48]];
+function routeVia(x, y, out) {
+  if (!segHitsBase(x, y, out[0], out[1])) return [];
+  let best = null, bl = 1e9;
+  for (const c of CORNERS) if (!segHitsBase(x, y, c[0], c[1]) && !segHitsBase(c[0], c[1], out[0], out[1])) { const L = Math.hypot(c[0] - x, c[1] - y) + Math.hypot(out[0] - c[0], out[1] - c[1]); if (L < bl) { bl = L; best = [c]; } }
+  if (best) return best;
+  for (let i = 0; i < 4; i++) for (const j of [(i + 1) % 4, (i + 3) % 4]) {
+    const a = CORNERS[i], b = CORNERS[j];
+    if (segHitsBase(x, y, a[0], a[1]) || segHitsBase(b[0], b[1], out[0], out[1])) continue;
+    const L = Math.hypot(a[0] - x, a[1] - y) + Math.hypot(b[0] - a[0], b[1] - a[1]) + Math.hypot(out[0] - b[0], out[1] - b[1]);
+    if (L < bl) { bl = L; best = [a, b]; }
+  }
+  return best || [];
+}
+function routeOpen(id) { return id[0] === 'g' ? !gateUp(id[1]) : !g.walls.has(id); }
 function pickRoute(z) {
   if (z.route && z.route.length && routeOpen(z.routeId)) return true;
   let best = null, bl = 1e9;
-  const opts = SECTIONS.filter(q => !g.walls.has(q.id)).map(q => [q.id, q.route]);
-  if (!gateUp()) opts.push(['gap', GAP_ROUTE]);
-  for (const [id, r] of opts) {
+  const opts = SECTIONS.filter(q => !g.walls.has(q.id)).map(q => [q.id, q.out, q.inn]);
+  for (const gid in GATES) if (!gateUp(gid)) opts.push(['g' + gid, GATES[gid].out, GATES[gid].inn]);
+  for (const [id, out, inn] of opts) {
+    const r = [...routeVia(z.x, z.y, out), out, inn];
     let L = 0, px = z.x, py = z.y;
     for (const [x, y] of r) { L += Math.hypot(x - px, y - py); px = x; py = y; }
     L += rand(0, 60);
@@ -409,9 +459,15 @@ function pickRoute(z) {
   z.routeId = best[0]; z.route = best[1].map(q => q.slice());
   return true;
 }
-function gateBroken() {
-  g.gate.hp = 0; boom(540, C.y0 + 10, 120); g.shake = 0.35; sfx('boom'); buzz(60);
-  g.banner = { text: 'THE GATE IS DOWN!', t: 0, col: '#ff5050' };
+// every way in is closed: go and smash the nearest gate
+function nearGate(z) {
+  let best = null, bd = 1e9;
+  for (const gid in g.gates) if (gateUp(gid)) { const G = GATES[gid], d = Math.hypot(G.out[0] - z.x, G.out[1] - z.y) + (gid === z.road ? -150 : 0); if (d < bd) { bd = d; best = gid; } }
+  return best;
+}
+function gateBroken(gid) {
+  const G = GATES[gid]; g.gates[gid].hp = 0; boom(G.x + G.w / 2, G.y + G.h / 2, 120); g.shake = 0.35; sfx('boom'); buzz(60);
+  g.banner = { text: ROUTE_NAME[gid] + ' GATE IS DOWN!', t: 0, col: '#ff5050' };
 }
 function heroDown() {
   const h = g.hero; h.dead = true; h.hp = 0; h.respawnT = 3; sfx('lose'); buzz(80);
@@ -469,10 +525,10 @@ function updateSoldiers(dt) {
   const want = g.squadLvl ? Math.min(POSTS.length, 1 + 2 * g.squadLvl) : 0;
   while (g.soldiers.length < want) {
     const i = g.soldiers.length;
-    g.soldiers.push({ i, x: 400, y: 1440, hp: 40, max: 40, cd: rand(0, 0.5), ang: -1.57, walk: 0, respawnT: 0, skin: 'soldier' + (1 + i % 4) });
+    g.soldiers.push({ i, x: 770, y: 2060, hp: 40, max: 40, cd: rand(0, 0.5), ang: -1.57, walk: 0, respawnT: 0, skin: 'soldier' + (1 + i % 4) });
   }
   for (const s of g.soldiers) {
-    if (s.hp <= 0) { s.respawnT -= dt; if (s.respawnT <= 0) { s.hp = s.max; s.x = 400; s.y = 1440; } continue; }
+    if (s.hp <= 0) { s.respawnT -= dt; if (s.respawnT <= 0) { s.hp = s.max; s.x = 770; s.y = 2060; } continue; }
     const [px, py] = POSTS[s.i], dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy);
     if (d > 4) { const k = Math.min(1, 150 * dt / d); s.x += dx * k; s.y += dy * k; s.walk += 150 * dt / 16; s.ang = Math.atan2(dy, dx); }
     s.hp = Math.min(s.max, s.hp + 3 * dt);
@@ -511,6 +567,19 @@ function updateStructs(dt) {
       const side = s.aim + Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1);
       g.fx.push({ k: 'shell', x: s.x, y: s.y, z: 86, vx: Math.cos(side) * rand(60, 120), vy: Math.sin(side) * rand(20, 50), vz: rand(120, 200), rot: rand(0, 6), t: 0, life: 0.9 });
     }
+    if (s.type === 'mg') {
+      s.barrel = (s.barrel || 0) ^ 1;
+      const side = (s.barrel ? 1 : -1) * 5, m = { x: s.x + Math.cos(s.aim) * 36 - Math.sin(s.aim) * side, y: s.y - 86 + Math.sin(s.aim) * 14 };
+      shoot(s, m.x, m.y, z, T.dmg(s.lvl), '#ffe08a');
+      g.fx.push({ k: 'shell', x: s.x, y: s.y, z: 80, vx: rand(-90, 90), vy: rand(-20, 40), vz: rand(120, 200), rot: rand(0, 6), t: 0, life: 0.9 });
+    } else if (s.type === 'cannon') {
+      const m = { x: s.x + Math.cos(s.aim) * 40, y: s.y - 92 + Math.sin(s.aim) * 16 };
+      g.fx.push({ k: 'mflash', x: m.x, y: m.y, a: s.aim, f: 3, sz: 90, t: 0, life: 0.09 });
+      for (let i = 0; i < 3; i++) g.fx.push({ k: 'smoke', x: m.x + rand(-8, 8), y: m.y + rand(-6, 6), t: -i * 0.03, life: 0.7, sz: rand(14, 22) });
+      const d = Math.hypot(z.x - m.x, z.y - m.y);
+      g.missiles.push({ lob: true, x0: m.x, y0: m.y, x: m.x, y: m.y, tx: z.x + rand(-10, 10), ty: z.y, t: 0, dur: 0.25 + d / 700, dmg: T.dmg(s.lvl), splash: T.splash, hgt: 40 + d * 0.25 });
+      sfx('boom'); g.shake = Math.max(g.shake, 0.05);
+    }
     const mz = { x: s.x + Math.cos(s.ang) * 30, y: s.y - 92 };
     if (s.type === 'missile') { for (let i = 0; i < 3; i++) g.fx.push({ k: 'smoke', x: s.x + rand(-14, 14), y: s.y - 100 + rand(-6, 6), t: -i * 0.04, life: 0.8, sz: rand(18, 28) }); g.missiles.push({ x: mz.x, y: s.y - 110, tx: z.x, ty: z.y, z, t: 0, dmg: T.dmg(s.lvl), splash: T.splash }); sfx('missile'); }
     else if (s.type === 'tesla') {
@@ -522,22 +591,25 @@ function updateStructs(dt) {
       sfx('zap');
     }
   }
-  // electric gate zaps the zombies hitting it
-  const gt = g.gate;
-  if (gt && gt.hp > 0) {
+  // electric gates zap the zombies hitting them; gates patch themselves up between waves
+  for (const gid in g.gates) {
+    const gt = g.gates[gid], G = GATES[gid];
+    if (gt.hp <= 0) continue;
     gt.hitT -= dt;
     if (gt.electric) {
       gt.cd -= dt;
       if (gt.cd <= 0) {
         gt.cd = 0.55;
         let n = 0;
-        for (const z of g.zombies) if (z.hp > 0 && z.y > C.y0 - 90 && z.y < C.y0 + 10 && z.x > GAP.x0 - 50 && z.x < GAP.x1 + 50 && n < 5) {
-          n++; g.bolts.push(bolt(z.x < 540 ? GAP.x0 : GAP.x1, C.y0 - 40, z.x, z.y - z.w * 0.5)); hurtZombie(z, 4 + g.wave * 0.6); z.slow = 0.5;
+        for (const z of g.zombies) {
+          if (z.hp <= 0 || n >= 5) continue;
+          const nx = clamp(z.x, G.x, G.x + G.w), ny = clamp(z.y, G.y, G.y + G.h);
+          if (Math.hypot(z.x - nx, z.y - ny) > 80) continue;
+          n++; g.bolts.push(bolt(nx, ny - 40, z.x, z.y - z.w * 0.5)); hurtZombie(z, 4 + g.wave * 0.6); z.slow = 0.5;
         }
         if (n) sfx('zap');
       }
     }
-    // the gate patches itself up between waves
     if (g.zombies.length === 0) gt.hp = Math.min(gt.max, gt.hp + gt.max * 0.15 * dt);
   }
 }
@@ -553,6 +625,15 @@ function boom(x, y, r) {
 }
 function updateMissiles(dt) {
   for (const m of g.missiles) {
+    if (m.lob) {
+      m.t += dt; const k = Math.min(1, m.t / m.dur);
+      m.x = m.x0 + (m.tx - m.x0) * k; m.gy = m.y0 + (m.ty - m.y0) * k; m.y = m.gy - Math.sin(Math.PI * k) * m.hgt;
+      if (k >= 1) {
+        m.done = true; boom(m.tx, m.ty, m.splash * 1.5); sfx('boom');
+        for (const z of g.zombies) if (Math.hypot(z.x - m.tx, z.y - m.ty) < m.splash) hurtZombie(z, m.dmg, { x: m.tx, y: m.ty - 10 });
+      }
+      continue;
+    }
     if (m.z && m.z.hp > 0) { m.tx = m.z.x; m.ty = m.z.y - 20; }
     const dx = m.tx - m.x, dy = m.ty - m.y, d = Math.hypot(dx, dy), sp = 520;
     m.ang = Math.atan2(dy, dx);
@@ -587,16 +668,17 @@ function updateCoins(dt) {
 function stepCost(base, lvl) { return Math.round(base * (0.9 + 0.8 * lvl) / 5) * 5; }
 function currentPads() {
   const out = [];
-  if (g.gate && g.gate.hp <= 0) out.push({ id: 'repair' + g.wave, kind: 'repair', x: 540, y: 1250, cost: 20 + 5 * g.wave, name: 'Rebuild Gate' });
-  const next = STEPS.filter(q => !g.done.has(q.id)).slice(0, 2);
+  for (const gid in g.gates) if (g.gates[gid].hp <= 0) out.push({ id: 'repair' + gid + g.wave, kind: 'repair', gid, x: GATES[gid].pad[0], y: GATES[gid].pad[1], cost: 20 + 5 * g.wave, name: 'Rebuild Gate' });
+  const next = STEPS.filter(q => !g.done.has(q.id) && (!q.route || g.routes.includes(q.route))).slice(0, 2);
   out.push(...next);
   if (!next.length) {
     // after the build order: upgrade whatever is weakest
     let best = null;
     for (const s of g.structs) if (s.kind === 'tower' && s.lvl < 3 && (!best || s.lvl < best.lvl || (s.lvl === best.lvl && s.base < best.base))) best = s;
     if (best) out.push({ id: best.id + 'L' + (best.lvl + 1), kind: 'up', s: best, x: best.x, y: best.y + 58, cost: stepCost(best.base, best.lvl), name: 'Upgrade' });
-    else if (g.squadLvl < 4) out.push({ id: 'squadL' + (g.squadLvl + 1), kind: 'squadup', x: 400, y: 1520, cost: 120 * g.squadLvl, name: '+2 Soldiers' });
+    else if (g.squadLvl < 4) out.push({ id: 'squadL' + (g.squadLvl + 1), kind: 'squadup', x: 770, y: 2130, cost: 120 * g.squadLvl, name: '+2 Soldiers' });
   }
+  if (g.done.size >= 4) for (const q of SPOTS) if (!g.done.has(q.id) && g.routes.includes(q.route)) out.push(q);
   if (g.table && g.hero.gun < GUNS.length - 1) { const n = g.hero.gun + 1; out.push({ id: 'gun' + n, kind: 'weapon', x: TABLE_POS.x, y: TABLE_POS.y + 55, cost: GUNS[n].cost, name: GUNS[n].name }); }
   return out;
 }
@@ -616,6 +698,7 @@ function updatePads(dt) {
     return;
   }
 }
+const newGate = () => ({ hp: g.electric ? 650 : 300, max: g.electric ? 650 : 300, electric: g.electric, cd: 0, hitT: 0, pop: 0 });
 function addStruct(o) {
   const s = Object.assign({ id: 's' + g.structs.length, lvl: 1, cd: 0, ang: Math.PI / 2, pop: 0, fireT: 9 }, o);
   g.structs.push(s); return s;
@@ -624,18 +707,15 @@ function complete(p) {
   g.built++;
   let px = p.x, py = p.y;
   if (p.kind === 'tower') addStruct({ kind: 'tower', type: p.type, x: p.x, y: p.y, base: p.cost });
-  else if (p.kind === 'gate') { g.gate = { hp: 300, max: 300, electric: false, cd: 0, hitT: 0, pop: 0 }; px = 540; py = C.y0 + 20; }
-  else if (p.kind === 'egate' || p.kind === 'repair') {
-    const el = p.kind === 'egate' || (g.gate && g.gate.electric);
-    g.gate = { hp: el ? 650 : 300, max: el ? 650 : 300, electric: el, cd: 0, hitT: 0, pop: 0 }; px = 540; py = C.y0 + 20;
-  }
+  else if (p.kind === 'gate' || p.kind === 'repair') { const G = GATES[p.gid]; g.gates[p.gid] = newGate(); px = G.x + G.w / 2; py = G.y + G.h; }
+  else if (p.kind === 'egate') { g.electric = true; for (const gid in g.gates) if (g.gates[gid].hp > 0) g.gates[gid] = newGate(); }
   else if (p.kind === 'wall') { g.walls.add(p.id); g.wallPop[p.id] = 0; const q = SEC[p.id]; px = q.x + q.w / 2; py = q.y + q.h; for (let i = 0; i < 6; i++) g.fx.push({ k: 'dust', x: q.x + rand(0, q.w), y: q.y + q.h + rand(-6, 6), t: 0, life: 0.7 }); }
   else if (p.kind === 'squad') { g.squadLvl = 1; addStruct({ kind: 'barracks', x: p.x, y: p.y }); }
   else if (p.kind === 'squadup') g.squadLvl++;
   else if (p.kind === 'table') { g.table = true; addStruct({ kind: 'table', x: TABLE_POS.x, y: TABLE_POS.y }); px = TABLE_POS.x; py = TABLE_POS.y; }
   else if (p.kind === 'weapon') { g.hero.gun++; px = g.hero.x; py = g.hero.y; }
   else if (p.kind === 'up') { p.s.lvl++; p.s.pop = 0; px = p.s.x; py = p.s.y; }
-  if (STEPS.includes(p)) { g.done.add(p.id); g.step = g.done.size; }
+  if (STEPS.includes(p) || SPOTS.includes(p)) { g.done.add(p.id); g.step = g.done.size; }
   g.fx.push({ k: 'pillar', x: px, y: py, t: 0, life: 1.1 });
   for (let i = 0; i < 10; i++) g.fx.push({ k: 'spark', x: px, y: py - 30, vx: rand(-160, 160), vy: rand(-260, -60), t: 0, life: rand(0.5, 0.9) });
   g.texts.push({ x: px, y: py - 120, text: p.kind === 'weapon' ? GUNS[g.hero.gun].name + '!' : p.kind === 'up' ? 'Level ' + p.s.lvl + '!' : p.name + '!', t: 0 });
@@ -663,6 +743,8 @@ function update(dt) {
   g.shake = Math.max(0, g.shake - dt); g.bump = Math.max(0, g.bump - dt);
   g.shown += (g.coins - g.shown) * Math.min(1, dt * 14); if (Math.abs(g.coins - g.shown) < 0.5) g.shown = g.coins;
   g.hq.hitT -= dt;
+  g.hq.gunT = (g.hq.gunT || 0) - dt;
+  if (g.hq.gunT <= 0 && !g.over) { const z = nearestZombie({ x: HQ.x, y: HQ.y - 40 }, 260); if (z) { g.hq.gunT = 0.25; hurtZombie(z, 3 + g.wave * 0.4); g.tracers.push({ x0: HQ.x, y0: HQ.y - 95, x1: z.x, y1: z.y - z.w * 0.55, t: 0, col: '#9ef' }); } }
   for (const k in g.wallPop) g.wallPop[k] += dt;
   followCam(dt);
 }
@@ -688,20 +770,23 @@ function followCam(dt) { const t = camTarget(), k = Math.min(1, dt * 6); g.cam.x
 
 // ---------- background (drawn once) ----------
 let bg = null, scenery = [], chevrons = [];
-function pathPoints(step) {
+function pathPoints(P, step) {
   const out = [];
-  for (let i = 0; i < PATH.length - 1; i++) {
-    const [ax, ay] = PATH[i], [bx, by] = PATH[i + 1], L = Math.hypot(bx - ax, by - ay), a = Math.atan2(by - ay, bx - ax);
+  for (let i = 0; i < P.length - 1; i++) {
+    const [ax, ay] = P[i], [bx, by] = P[i + 1], L = Math.hypot(bx - ax, by - ay), a = Math.atan2(by - ay, bx - ax);
     for (let d = (i ? 0 : step); d < L; d += step) out.push({ x: ax + (bx - ax) * d / L, y: ay + (by - ay) * d / L, a });
   }
   return out;
 }
 function distToPath(x, y) {
   let best = 1e9;
-  for (let i = 0; i < PATH.length - 1; i++) {
-    const [ax, ay] = PATH[i], [bx, by] = PATH[i + 1], dx = bx - ax, dy = by - ay;
-    const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1);
-    best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
+  for (const r in ROADS) {
+    const P = ROADS[r];
+    for (let i = 0; i < P.length - 1; i++) {
+      const [ax, ay] = P[i], [bx, by] = P[i + 1], dx = bx - ax, dy = by - ay;
+      const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1);
+      best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
+    }
   }
   return best;
 }
@@ -709,18 +794,18 @@ function buildBackground() {
   bg = document.createElement('canvas'); bg.width = WW; bg.height = WH;
   const b = bg.getContext('2d'), R = rng(77);
   b.fillStyle = '#5b8a3c'; b.fillRect(0, 0, WW, WH);
-  for (let i = 0; i < 900; i++) {                           // soft grass patches
+  for (let i = 0; i < 2000; i++) {                          // soft grass patches
     const x = R() * WW, y = R() * WH, r = 20 + R() * 70;
     b.fillStyle = R() < 0.5 ? 'rgba(40,80,30,0.10)' : 'rgba(150,190,90,0.08)';
     b.beginPath(); b.ellipse(x, y, r, r * 0.6, 0, 0, 6.283); b.fill();
   }
-  for (let i = 0; i < 2600; i++) {                          // grass blades
+  for (let i = 0; i < 6000; i++) {                          // grass blades
     const x = R() * WW, y = R() * WH;
     b.strokeStyle = R() < 0.5 ? 'rgba(35,70,25,0.45)' : 'rgba(170,210,110,0.35)'; b.lineWidth = 1.5;
     b.beginPath(); b.moveTo(x, y); b.lineTo(x + R() * 4 - 2, y - 4 - R() * 5); b.stroke();
   }
   // the road the horde walks down
-  const road = (w, col) => { b.strokeStyle = col; b.lineWidth = w; b.lineJoin = 'round'; b.lineCap = 'round'; b.beginPath(); PATH.forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); b.lineTo(540, C.y0 + 10); b.stroke(); };
+  const road = (w, col) => { for (const r in ROADS) { b.strokeStyle = col; b.lineWidth = w; b.lineJoin = 'round'; b.lineCap = 'round'; b.beginPath(); ROADS[r].forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); b.lineTo(GATES[r].x + GATES[r].w / 2, GATES[r].y + GATES[r].h / 2); b.stroke(); } };
   road(138, 'rgba(70,50,30,0.35)'); road(122, '#9b7a52'); road(96, '#a8875c');
   for (let i = 0; i < 700; i++) { const x = R() * WW, y = R() * WH; if (distToPath(x, y) < 55) { b.fillStyle = R() < 0.5 ? 'rgba(80,58,35,0.35)' : 'rgba(200,170,120,0.3)'; b.fillRect(x, y, 3 + R() * 4, 2 + R() * 3); } }
   // compound floor: concrete slabs
@@ -731,7 +816,21 @@ function buildBackground() {
   }
   // yellow hazard lines leading in from the gate
   b.strokeStyle = 'rgba(255,204,51,0.55)'; b.lineWidth = 4; b.setLineDash([16, 12]);
-  b.beginPath(); b.moveTo(GAP.x0 + 6, C.y0 + 30); b.lineTo(GAP.x0 + 6, C.y0 + 150); b.moveTo(GAP.x1 - 6, C.y0 + 30); b.lineTo(GAP.x1 - 6, C.y0 + 150); b.stroke(); b.setLineDash([]);
+  b.beginPath();
+  for (const G of Object.values(GATES)) {
+    if (G.horiz) { b.moveTo(G.x + 6, G.y + 30); b.lineTo(G.x + 6, G.y + 150); b.moveTo(G.x + G.w - 6, G.y + 30); b.lineTo(G.x + G.w - 6, G.y + 150); }
+    else { const dir = G.inn[0] > G.x ? 1 : -1, x0 = dir > 0 ? G.x + G.w : G.x; b.moveTo(x0, G.y + 6); b.lineTo(x0 + dir * 120, G.y + 6); b.moveTo(x0, G.y + G.h - 6); b.lineTo(x0 + dir * 120, G.y + G.h - 6); }
+  }
+  b.stroke(); b.setLineDash([]);
+  // stone platforms for cannons and machine guns along the roads
+  for (const q of SPOTS) {
+    b.fillStyle = 'rgba(0,0,0,0.25)'; b.beginPath(); b.ellipse(q.x + 3, q.y + 3, 50, 25, 0, 0, 6.283); b.fill();
+    b.fillStyle = '#8b8f96'; b.beginPath(); b.ellipse(q.x, q.y, 48, 24, 0, 0, 6.283); b.fill();
+    b.fillStyle = '#a9adb4'; b.beginPath(); b.ellipse(q.x, q.y - 3, 44, 21, 0, 0, 6.283); b.fill();
+    b.strokeStyle = 'rgba(60,60,66,0.6)'; b.lineWidth = 1.5;
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; b.beginPath(); b.moveTo(q.x + Math.cos(a) * 18, q.y - 3 + Math.sin(a) * 9); b.lineTo(q.x + Math.cos(a) * 44, q.y - 3 + Math.sin(a) * 21); b.stroke(); }
+    b.strokeStyle = 'rgba(255,204,51,0.8)'; b.lineWidth = 3; b.beginPath(); b.ellipse(q.x, q.y - 3, 18, 9, 0, 0, 6.283); b.stroke();
+  }
   // scorch marks and cracks: the base was overrun before you got here
   for (let i = 0; i < 22; i++) {
     const x = C.x0 + 20 + R() * (C.x1 - C.x0 - 40), y = C.y0 + 20 + R() * (C.y1 - C.y0 - 40), r = 18 + R() * 40;
@@ -745,27 +844,31 @@ function buildBackground() {
   // scenery: trees and rocks away from the road and the base
   scenery = [];
   const kinds = ['tr_tree', 'tr_tree', 'tr_trees', 'tr_bushes', 'tr_rocks'];
-  for (let i = 0; i < 400 && scenery.length < 70; i++) {
+  for (let i = 0; i < 1200 && scenery.length < 170; i++) {
     const x = 30 + R() * (WW - 60), y = 40 + R() * (WH - 60);
-    if (distToPath(x, y) < 120 || (x > C.x0 - 110 && x < C.x1 + 110 && y > C.y0 - 220 && y < C.y1 + 60)) continue;
+    if (distToPath(x, y) < 120 || (x > C.x0 - 140 && x < C.x1 + 140 && y > C.y0 - 260 && y < C.y1 + 60) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 110) || STEPS.some(q => q.kind === 'tower' && Math.hypot(q.x - x, q.y - y) < 110)) continue;
     if (scenery.some(s => Math.hypot(s.x - x, s.y - y) < 80)) continue;
     scenery.push({ k: kinds[Math.floor(R() * kinds.length)], x, y, w: 120 + R() * 50, flip: R() < 0.5 });
   }
-  chevrons = pathPoints(64);
+  chevrons = Object.fromEntries(Object.keys(ROADS).map(r => [r, pathPoints(ROADS[r], 64)]));
 }
 
 // ---------- drawing ----------
 function drawChevrons() {
   ctx.save();
-  for (let i = 0; i < chevrons.length; i++) {
-    const c = chevrons[i];
-    const wave = 0.45 + 0.55 * Math.max(0, Math.sin(g.time * 3 - i * 0.45));
+  for (const r in chevrons) {
+  const open = g.routes.includes(r), fresh = open && g.time - (g.routeT[r] || -99) < 4;
+  for (let i = 0; i < chevrons[r].length; i++) {
+    const c = chevrons[r][i];
+    if (!open) { if (i % 3) continue; ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a); ctx.scale(1, 0.8); ctx.globalAlpha = 0.25; ctx.fillStyle = '#5a4a3a'; ctx.beginPath(); ctx.moveTo(-10, -20); ctx.lineTo(8, 0); ctx.lineTo(-10, 20); ctx.lineTo(-22, 20); ctx.lineTo(-4, 0); ctx.lineTo(-22, -20); ctx.closePath(); ctx.fill(); ctx.restore(); continue; }
+    const wave = fresh ? (Math.sin(g.time * 14) > 0 ? 1 : 0.2) : 0.45 + 0.55 * Math.max(0, Math.sin(g.time * 3 - i * 0.45));
     ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a); ctx.scale(1, 0.8);
     ctx.globalAlpha = 0.5 + 0.5 * wave;
     ctx.fillStyle = '#e8322e'; ctx.strokeStyle = 'rgba(80,0,0,0.6)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(-10, -20); ctx.lineTo(8, 0); ctx.lineTo(-10, 20); ctx.lineTo(-22, 20); ctx.lineTo(-4, 0); ctx.lineTo(-22, -20); ctx.closePath();
     ctx.fill(); ctx.stroke();
     ctx.restore();
+  }
   }
   ctx.restore();
 }
@@ -854,41 +957,75 @@ function wallItems(items) {
     secBlocks(q, (x, y, w, d) => items.push({ y: y + d, d: () => up ? wallBlock(x, y, w, d, rise) : drawRubble(x, y, w, d) }));
   }
 }
-function drawGate(ghost) {
-  const gt = g.gate, x0 = GAP.x0, x1 = GAP.x1, y = C.y0, d = C.t, top = y - 52;
+function drawGate(gid, ghost) {
+  const G = GATES[gid], gt = g.gates[gid];
   ctx.save();
   if (ghost) ctx.globalAlpha *= 0.4;
   else if (gt.hp <= 0) {                                     // wreck
-    ctx.fillStyle = '#4a4f57'; for (let i = 0; i < 6; i++) { ctx.save(); ctx.translate(x0 + 12 + i * 16, y + 14 + (i % 2) * 6); ctx.rotate(i * 0.7); ctx.fillRect(-9, -4, 18, 8); ctx.restore(); }
+    ctx.fillStyle = '#4a4f57';
+    for (let i = 0; i < 6; i++) { ctx.save(); ctx.translate(G.horiz ? G.x + 12 + i * 16 : G.x + 15 + (i % 2) * 6, G.horiz ? G.y + 14 + (i % 2) * 6 : G.y + 12 + i * 16); ctx.rotate(i * 0.7); ctx.fillRect(-9, -4, 18, 8); ctx.restore(); }
     ctx.restore(); return;
   } else {
-    const p = easeBack((gt.pop += 0.016) / 0.4); ctx.translate(540, y + d); ctx.scale(1, p); ctx.translate(-540, -(y + d));
+    const p = easeBack((gt.pop += 0.016) / 0.4); ctx.translate(0, G.y + G.h); ctx.scale(1, p); ctx.translate(0, -(G.y + G.h));
     if (gt.hitT > 0) ctx.translate(Math.sin(g.time * 60) * 2, 0);
   }
-  const el = ghost ? ghost === 'egate' : gt.electric;
-  // posts
-  for (const px of [x0 - 6, x1 - 10]) {
-    ctx.fillStyle = '#3b414c'; ctx.fillRect(px, top - 10, 16, WALL_H + 40);
-    ctx.fillStyle = el ? '#3fd0ff' : '#ffcc33'; ctx.fillRect(px + 3, top - 6, 10, 6);
-    if (el) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; circle(px + 8, top - 14, 9 + Math.sin(g.time * 8) * 2, 'rgba(63,208,255,0.55)'); ctx.restore(); circle(px + 8, top - 14, 5, '#bff4ff'); }
-  }
-  // steel barricade with hazard stripes
-  const fr = ctx.createLinearGradient(0, top, 0, y + d); fr.addColorStop(0, el ? '#4b6a8a' : '#7a6a50'); fr.addColorStop(1, el ? '#25364a' : '#4a3d2a');
-  ctx.fillStyle = fr; ctx.fillRect(x0 + 8, top + 6, x1 - x0 - 16, WALL_H + d - 8);
-  ctx.save(); ctx.beginPath(); ctx.rect(x0 + 8, top + 14, x1 - x0 - 16, 12); ctx.clip();
-  ctx.fillStyle = '#ffcc33'; ctx.fillRect(x0, top + 14, x1 - x0, 12); ctx.fillStyle = '#1c1f24';
-  for (let i = -20; i < x1 - x0 + 20; i += 16) { ctx.beginPath(); ctx.moveTo(x0 + i, top + 26); ctx.lineTo(x0 + i + 8, top + 14); ctx.lineTo(x0 + i + 16, top + 14); ctx.lineTo(x0 + i + 8, top + 26); ctx.fill(); }
-  ctx.restore();
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 2;
-  for (let i = 0; i < 4; i++) { const bx = x0 + 18 + i * 22; ctx.beginPath(); ctx.moveTo(bx, top + 30); ctx.lineTo(bx, y + d - 4); ctx.stroke(); }
-  if (el && !ghost) {                                        // live current across the gate
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(120,220,255,0.85)'; ctx.lineWidth = 2;
-    for (let k = 0; k < 2; k++) { ctx.beginPath(); ctx.moveTo(x0 + 2, top - 14); for (let i = 1; i < 8; i++) ctx.lineTo(x0 + 2 + (x1 - x0 - 4) * i / 8, top - 14 + rand(-8, 8)); ctx.lineTo(x1 - 2, top - 14); ctx.stroke(); }
+  const el = ghost ? ghost === 'egate' : gt.electric, Hh = 52;
+  const metal = (x, y, w, h) => { const fr = ctx.createLinearGradient(0, y, 0, y + h); fr.addColorStop(0, el ? '#4b6a8a' : '#7a6a50'); fr.addColorStop(1, el ? '#25364a' : '#4a3d2a'); ctx.fillStyle = fr; ctx.fillRect(x, y, w, h); };
+  const stripes = (x, y, w, h) => {
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.fillStyle = '#ffcc33'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#1c1f24';
+    for (let i = -40; i < w + h + 40; i += 16) { ctx.beginPath(); ctx.moveTo(x + i, y + h); ctx.lineTo(x + i + 8, y); ctx.lineTo(x + i + 16, y); ctx.lineTo(x + i + 8, y + h); ctx.fill(); }
     ctx.restore();
+  };
+  const post = (px, py) => {
+    ctx.fillStyle = '#3b414c'; ctx.fillRect(px - 8, py - Hh - 12, 16, Hh + 14);
+    ctx.fillStyle = el ? '#3fd0ff' : '#ffcc33'; ctx.fillRect(px - 5, py - Hh - 8, 10, 6);
+    if (el) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; circle(px, py - Hh - 18, 9 + Math.sin(g.time * 8) * 2, 'rgba(63,208,255,0.55)'); ctx.restore(); circle(px, py - Hh - 18, 5, '#bff4ff'); }
+  };
+  const arcs = (x0, y0, x1, y1) => {
+    if (!el || ghost) return;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(120,220,255,0.85)'; ctx.lineWidth = 2;
+    for (let k = 0; k < 2; k++) { ctx.beginPath(); ctx.moveTo(x0, y0); for (let i = 1; i < 8; i++) ctx.lineTo(x0 + (x1 - x0) * i / 8 + rand(-6, 6), y0 + (y1 - y0) * i / 8 + rand(-6, 6)); ctx.lineTo(x1, y1); ctx.stroke(); }
+    ctx.restore();
+  };
+  if (G.horiz) {
+    const x0 = G.x, x1 = G.x + G.w, by = G.y + G.h;
+    post(x0 + 2, by); post(x1 - 2, by);
+    metal(x0 + 8, by - Hh - 2, x1 - x0 - 16, Hh);
+    stripes(x0 + 8, by - Hh + 6, x1 - x0 - 16, 12);
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i++) { const bx = x0 + 18 + i * 22; ctx.beginPath(); ctx.moveTo(bx, by - Hh + 22); ctx.lineTo(bx, by - 4); ctx.stroke(); }
+    arcs(x0 + 2, by - Hh - 18, x1 - 2, by - Hh - 18);
+  } else {
+    // seen from the side: a long top deck with stripes and a short front end
+    const x = G.x, y0 = G.y, y1 = G.y + G.h;
+    post(x + G.w / 2, y0 + 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x + 4, y0 + 4, G.w, G.h);
+    metal(x + 2, y0 - Hh + 10, G.w - 4, G.h);
+    stripes(x + 6, y0 - Hh + 16, G.w - 12, G.h - 12);
+    metal(x + 2, y1 - Hh + 10, G.w - 4, Hh - 10);
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1.5; ctx.strokeRect(x + 2, y1 - Hh + 10, G.w - 4, Hh - 10);
+    post(x + G.w / 2, y1 + 2);
+    arcs(x + G.w / 2, y0 - Hh - 14, x + G.w / 2, y1 - Hh - 16);
   }
   ctx.restore();
 }
-
+// ---- Kenney Tower Defense Kit towers (CC0), rendered at 16 angles so they turn smoothly ----
+const KT = { mg: { fw: 116, fh: 198, fx: 57.5, fy: 196 }, cannon: { fw: 104, fh: 213, fx: 52, fy: 211 } };
+function drawKT(s, ghost) {
+  const K = KT[TOWER[s.type].kt], base = IMG['kt_' + TOWER[s.type].kt + '_base'], rot = IMG['kt_' + TOWER[s.type].kt + '_rot'];
+  if (!base || !rot) return;
+  const lvl = s.lvl || 1, sc = 0.64 * (1 + 0.06 * (lvl - 1)), a = s.aim == null ? s.ang : s.aim, kick = ghost ? 0 : (s.kick || 0);
+  const fr = ((Math.round((a - Math.PI / 2) / (Math.PI * 2) * 16) % 16) + 16) % 16;
+  ctx.save(); ctx.translate(s.x, s.y);
+  if (!ghost) { const p = easeBack(s.pop / 0.45); ctx.scale(p, p); } else ctx.globalAlpha *= 0.45;
+  ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(4, -2, 36, 14, 0, 0, 6.283); ctx.fill();
+  ctx.scale(1 + kick * 0.04, 1 - kick * 0.05);
+  ctx.drawImage(base, -K.fx * sc, -K.fy * sc, K.fw * sc, K.fh * sc);
+  ctx.drawImage(rot, fr * K.fw, 0, K.fw, K.fh, -K.fx * sc - Math.cos(a) * kick * 6, -K.fy * sc - Math.sin(a) * kick * 3, K.fw * sc, K.fh * sc);
+  ctx.restore();
+  if (!ghost && lvl > 1) for (let i = 0; i < lvl - 1; i++) { ctx.fillStyle = '#ffcc33'; ctx.strokeStyle = '#7a4a00'; ctx.lineWidth = 1.5; star(s.x - (lvl - 2) * 9 + i * 18, s.y + 14, 7); }
+}
 // ---- Machine Gun tower, drawn in code so the turret turns all the way round, kicks back and spins ----
 const GK = 1.35, GUN_HEAD = 66;
 const gunLen = s => s.lvl >= 2 ? 42 : 38;
@@ -970,6 +1107,7 @@ function drawGunTower(s, ghost) {
 }
 function drawTower(s, ghost) {
   if (s.type === 'gun') return drawGunTower(s, ghost);
+  if (TOWER[s.type].kt) return drawKT(s, ghost);
   const T = TOWER[s.type], art = s.type === 'gun' && s.lvl >= 2 ? 'tower_gatling' : T.art;
   const dx = Math.cos(s.ang), flip = T.face !== 0 && Math.abs(dx) > 0.05 && Math.sign(dx) !== T.face;
   ctx.save();
@@ -1042,11 +1180,13 @@ function drawPad(p) {
 function drawPadGhost(p) {
   if (p.kind === 'tower') drawTower({ type: p.type, x: p.x, y: p.y, ang: -Math.PI / 2 + Math.sin(g.time) * 0.6, lvl: 1 }, true);
   else if (p.kind === 'wall') { const q = SEC[p.id]; ctx.save(); ctx.globalAlpha *= 0.45; secBlocks(q, (x, y, w, d) => wallBlock(x, y, w, d, 1)); ctx.restore(); }
-  else if (p.kind === 'gate' || p.kind === 'egate' || p.kind === 'repair') drawGate(p.kind === 'egate' || (g.gate && g.gate.electric) ? 'egate' : 'gate');
+  else if (p.kind === 'gate' || p.kind === 'repair') drawGate(p.gid, g.electric ? 'egate' : 'gate');
+  else if (p.kind === 'egate') { for (const gid in g.gates) if (g.gates[gid].hp > 0) drawGate(gid, 'egate'); }
   else if (p.kind === 'squad') drawBarracks({ x: p.x, y: p.y }, true);
   else if (p.kind === 'table') drawTable(TABLE_POS.x, TABLE_POS.y, true);
 }
 function drawPadLabel(p) {
+  if (p.spot && Math.hypot(p.x - g.hero.x, p.y - g.hero.y) > 520) return;
   const left = p.cost - (g.paid[p.id] || 0), afford = g.coins >= left;
   const txt = String(left), bob = Math.sin(g.time * 4) * 4;
   ctx.font = '900 22px system-ui'; const tw = ctx.measureText(txt).width, w = tw + 40, x = p.x - w / 2, y = p.y + 22;
@@ -1055,7 +1195,7 @@ function drawPadLabel(p) {
   ctx.fillStyle = afford ? '#ffe680' : '#ffffff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x + 30, y + 16);
   ctx.textBaseline = 'alphabetic';
   // bouncing arrow over the pad when you can afford it
-  if (afford || g.built === 0) {
+  if (!p.spot && (afford || g.built === 0)) {
     const ay = p.y - 70 + bob - (p.kind === 'tower' || p.kind === 'squad' ? 90 : 0);
     ctx.fillStyle = '#7dff6a'; ctx.strokeStyle = '#1a4a12'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(p.x - 16, ay - 18); ctx.lineTo(p.x + 16, ay - 18); ctx.lineTo(p.x + 16, ay - 2); ctx.lineTo(p.x + 28, ay - 2); ctx.lineTo(p.x, ay + 22); ctx.lineTo(p.x - 28, ay - 2); ctx.lineTo(p.x - 16, ay - 2); ctx.closePath();
@@ -1104,6 +1244,7 @@ function drawFx() {
   }
   ctx.restore(); ctx.globalAlpha = 1;
   for (const m of g.missiles) {
+    if (m.lob) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(m.x, m.gy, 7, 3, 0, 0, 6.283); ctx.fill(); circle(m.x, m.y, 7, '#22262e'); circle(m.x - 2, m.y - 2, 2.5, 'rgba(255,255,255,0.5)'); continue; }
     ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.ang);
     ctx.fillStyle = 'rgba(255,170,60,0.7)'; ctx.beginPath(); ctx.ellipse(-14, 0, 10, 4, 0, 0, 6.283); ctx.fill();
     ctx.fillStyle = '#e8e8e8'; ctx.fillRect(-8, -3, 16, 6); ctx.fillStyle = '#ff4040'; ctx.beginPath(); ctx.moveTo(8, -3); ctx.lineTo(14, 0); ctx.lineTo(8, 3); ctx.fill();
@@ -1115,7 +1256,7 @@ function drawFx() {
     else if (f.k === 'blood') strip('net_blood', k * 6, 80, f.x, f.y, f.sz * (f.flip ? -0.8 : 0.8), f.sz, 0, 0.9);
     else if (f.k === 'shell') { ctx.save(); ctx.globalAlpha = 1 - Math.max(0, k - 0.7) / 0.3; ctx.translate(f.x, f.y - f.z); ctx.rotate(f.rot); ctx.fillStyle = '#e8b43a'; ctx.fillRect(-3, -1.5, 6, 3); ctx.fillStyle = '#9a6a10'; ctx.fillRect(1.5, -1.5, 1.5, 3); ctx.restore(); }
     else if (f.k === 'smoke' || f.k === 'dust') { if (f.t < 0) continue; const c = f.k === 'dust' ? '190,170,140' : '170,170,175'; ctx.fillStyle = 'rgba(' + c + ',' + (0.5 * (1 - k)) + ')'; ctx.beginPath(); ctx.arc(f.x, f.y - k * 30, (f.sz || 22) * (0.6 + k), 0, 6.283); ctx.fill(); }
-    else if (f.k === 'boom') { const kk = 'net_boom' + (f.v || 1); if (!strip(kk, k * stripN(kk, 128), 128, f.x, f.y - f.r * 0.35, f.r * 2.4, f.r * 2.4)) drawArt('fx_explosion', f.x, f.y + f.r * 0.1, f.r * 1.6, { anim: 'explode', frame: Math.floor(f.t * 20) }); }
+    else if (f.k === 'boom') { drawArt('fx_explosion', f.x, f.y + f.r * 0.1, f.r * 1.6, { anim: 'explode', frame: Math.floor(f.t * 20) }); const kk = 'net_boom' + (f.v || 1); ctx.save(); ctx.globalCompositeOperation = 'lighter'; strip(kk, k * stripN(kk, 160), 160, f.x, f.y - f.r * 0.3, f.r * 1.5, f.r * 1.5); ctx.restore(); }
     else if (f.k === 'spark') { ctx.globalAlpha = 1 - k; ctx.fillStyle = '#ffe680'; star(f.x, f.y, 6); ctx.globalAlpha = 1; }
     else if (f.k === 'pillar') {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -1160,14 +1301,14 @@ function drawWorld() {
   // depth-sorted things
   const items = [];
   wallItems(items);
-  if (g.gate) items.push({ y: C.y0 + C.t + 1, d: () => drawGate(false) });
+  for (const gid in g.gates) items.push({ y: GATES[gid].y + GATES[gid].h + 1, d: () => drawGate(gid, false) });
   items.push({ y: HQ.y, d: drawHQ });
   for (const s of g.structs) items.push({ y: s.y, d: () => s.kind === 'tower' ? drawTower(s) : s.kind === 'barracks' ? drawBarracks(s) : drawTable(s.x, s.y, false, s.pop) });
   for (const z of g.zombies) items.push({ y: z.y, d: () => drawZombie(z) });
   for (const s of g.soldiers) items.push({ y: s.y, d: () => drawSoldier(s) });
   items.push({ y: g.hero.y, d: drawHero });
   for (const t of scenery) if (t.x > vx - 120 && t.x < vx + vw + 120 && t.y > vy - 40 && t.y < vy + vh + 260) items.push({ y: t.y, d: () => drawArt(t.k, t.x, t.y, t.w, { flip: t.flip }) });
-  for (const p of pads) if (p.kind !== 'up' && p.kind !== 'weapon' && p.kind !== 'squadup') items.push({ y: p.kind === 'gate' || p.kind === 'egate' || p.kind === 'repair' ? C.y0 + C.t + 2 : p.kind === 'table' ? TABLE_POS.y : p.kind === 'wall' ? SEC[p.id].y + SEC[p.id].h + 1 : p.y - 30, d: () => drawPadGhost(p) });
+  for (const p of pads) if (p.kind !== 'up' && p.kind !== 'weapon' && p.kind !== 'squadup') items.push({ y: p.kind === 'gate' || p.kind === 'repair' ? GATES[p.gid].y + GATES[p.gid].h + 2 : p.kind === 'egate' ? GATES.N.y + GATES.N.h + 2 : p.kind === 'table' ? TABLE_POS.y : p.kind === 'wall' ? SEC[p.id].y + SEC[p.id].h + 1 : p.y - 30, d: () => drawPadGhost(p) });
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.d();
   drawFx();
@@ -1175,7 +1316,7 @@ function drawWorld() {
   const h = g.hero;
   if (!h.dead) bar(h.x, h.y - 80, 56, 7, h.hp / h.max, '#5bea4a');
   for (const s of g.soldiers) if (s.hp > 0 && s.hp < s.max) bar(s.x, s.y - 64, 36, 5, s.hp / s.max, '#5bea4a');
-  if (g.gate && g.gate.hp > 0) bar(540, C.y0 - 90, 96, 9, g.gate.hp / g.gate.max, g.gate.electric ? '#3fd0ff' : '#ffb02e');
+  for (const gid in g.gates) { const gt = g.gates[gid], G = GATES[gid]; if (gt.hp > 0) bar(G.x + G.w / 2, G.horiz ? G.y - 90 : G.y - 80, G.horiz ? 96 : 70, 9, gt.hp / gt.max, gt.electric ? '#3fd0ff' : '#ffb02e'); }
   bar(HQ.x, HQ.y - 190, 110, 10, g.hq.hp / g.hq.max, g.hq.hp / g.hq.max > 0.35 ? '#5bea4a' : '#ff4a3a');
   for (const p of pads) drawPadLabel(p);
   ctx.restore();
@@ -1293,7 +1434,7 @@ function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
   if (g) {
     if (state === 'play') update(dt);
-    else if (state === 'menu') { g.time += dt; g.cam.x = (WW - viewW()) / 2 + Math.sin(g.time * 0.15) * 120; g.cam.y = clamp(C.y0 - viewHh() * 0.55, 0, WH - viewHh()); }
+    else if (state === 'menu') { g.time += dt; g.cam.x = HQ.x - viewW() / 2 + Math.sin(g.time * 0.15) * 160; g.cam.y = clamp(C.y0 - viewHh() * 0.55, 0, WH - viewHh()); }
   }
   render();
   requestAnimationFrame(frame);
