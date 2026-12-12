@@ -152,6 +152,7 @@ const obGate = o => { const el = g.electric || o.lvl >= 2, hp = Math.round((el ?
 function obFits(b, self) {
   if (b.x0 < 60 || b.y0 < 60 || b.x1 > WW - 60 || b.y1 > WH - 60) return false;
   if (b.x1 > C.x0 - 110 && b.x0 < C.x1 + 110 && b.y1 > C.y0 - 110 && b.y0 < EXP_Y1 + 60) return false;
+  if (g.obs.some(o => o !== self && o.link && o.link.rects.some(r => rectsOverlap(b, r, 40)))) return false;
   return !g.obs.some(o => o !== self && b.x1 > o.x0 - 60 && b.x0 < o.x1 + 60 && b.y1 > o.y0 - 60 && b.y0 < o.y1 + 60);
 }
 function obClear(o) {
@@ -165,7 +166,9 @@ function growOutpost(o, w, h) {
   for (const [sx, sy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const b = obBox(cx + sx * dx, cy + sy * dy, w, h); if (obFits(b, o)) { nb = b; break; } }
   if (!nb) return false;
   const old = { x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1 };
+  const hadLink = !!o.link;
   obClear(o); Object.assign(o, nb); obGeometry(o);
+  if (hadLink) { o.link = null; const pl = planLink(o); if (pl) buildLink(o, pl); }
   // its own guns and pads spread out with the walls
   const remap = q => { q.x = Math.round(o.x0 + (q.x - old.x0) * (o.x1 - o.x0) / (old.x1 - old.x0)); q.y = Math.round(o.y0 + (q.y - old.y0) * (o.y1 - o.y0) / (old.y1 - old.y0)); };
   for (const st of g.structs) if (st.kind === 'tower' && st.ob === o.id && !st.carried) remap(st);
@@ -200,7 +203,7 @@ function upgradeOutpost(o) {
   for (const k of 'NSWE') g.gates[o.id + k] = obGate(o);
   g.banner = { text: 'FORWARD BASE ' + o.n + ' ' + '★'.repeat(o.lvl) + '!', t: 0, col: '#ffd24a', sub: (grew ? 'BASE GROWS · ' : '') + (o.lvl === 2 ? 'STEEL WALLS · ELECTRIC GATES · GUNS +25% · NEW TESLA SLOT' : 'SPIKED WALLS · GUNS +50% · NEW MISSILE SLOT · +2 SOLDIERS') };
 }
-const obOn = o => o.posts.every(id => g.structs.some(s => s.sid === id && !s.broken));
+const obOn = o => !!o.link || o.posts.every(id => g.structs.some(s => s.sid === id && !s.broken));
 const obAt = (x, y) => g.obs.find(o => x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1);
 const obBox = (x, y, w = OB_W, h = OB_H) => ({ x0: Math.round(x - w / 2), y0: Math.round(y - h / 2), x1: Math.round(x + w / 2), y1: Math.round(y + h / 2) });
 const OB_SIZE = [0, [320, 200], [440, 280], [520, 330]];
@@ -209,6 +212,7 @@ function obValid(b) {
   if (b.x0 < 60 || b.y0 < 60 || b.x1 > WW - 60 || b.y1 > WH - 60) return false;
   if (b.x1 > C.x0 - 110 && b.x0 < C.x1 + 110 && b.y1 > C.y0 - 110 && b.y0 < EXP_Y1 + 60) return false;
   for (const o of g.obs) if (b.x1 > o.x0 - 60 && b.x0 < o.x1 + 60 && b.y1 > o.y0 - 60 && b.y0 < o.y1 + 60) return false;
+  if (g.obs.some(o => o.link && o.link.rects.some(r => rectsOverlap(b, r, 40)))) return false;
   const inB = (x, y, k) => x > b.x0 - k && x < b.x1 + k && y > b.y0 - k && y < b.y1 + k;
   if (g.structs.some(s => !s.carried && inB(s.x, s.y, 40))) return false;
   if (g.zombies.some(z => z.hp > 0 && inB(z.x, z.y, z.type === 'nest' ? 120 : 10))) return false;
@@ -258,6 +262,116 @@ function placeOutpost(x, y) {
   for (let i = 0; i < 16; i++) g.fx.push({ k: 'dust', x: rand(o.x0, o.x1), y: rand(o.y0, o.y1), t: 0, life: 0.9 });
   sfx('build'); buzz(40); g.shake = Math.max(g.shake, 0.25);
   return o;
+}
+// ---------- links: a walled corridor from a main-base gate to a forward base, so soldiers can move between them ----------
+const LINK_D = 65, LINK_T = 30;
+const rectsOverlap = (a, b, m) => a.x1 > b.x0 - m && a.x0 < b.x1 + m && a.y1 > b.y0 - m && a.y0 < b.y1 + m;
+const linkCost = pl => Math.round((250 + pl.len * 0.3) / 10) * 10;
+function cleanPath(P) {
+  const out = [P[0]];
+  for (let i = 1; i < P.length; i++) { const a = out[out.length - 1]; if (Math.hypot(P[i][0] - a[0], P[i][1] - a[1]) >= 1) out.push(P[i]); }
+  for (let i = 1; i < out.length - 1;) {
+    const a = out[i - 1], b = out[i], c = out[i + 1], d1 = [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])], d2 = [Math.sign(c[0] - b[0]), Math.sign(c[1] - b[1])];
+    if (d1[0] === d2[0] && d1[1] === d2[1]) out.splice(i, 1); else if (d1[0] === -d2[0] && d1[1] === -d2[1]) return null; else i++;
+  }
+  for (let i = 1; i < out.length; i++) if (out[i][0] !== out[i - 1][0] && out[i][1] !== out[i - 1][1]) return null;
+  return out;
+}
+const legRect = (a, b, d) => ({ x0: Math.min(a[0], b[0]) - d, x1: Math.max(a[0], b[0]) + d, y0: Math.min(a[1], b[1]) - d, y1: Math.max(a[1], b[1]) + d });
+function linkOk(P, o) {
+  const MB = { x0: C.x0, x1: C.x1, y0: C.y0, y1: EXP_Y1 };
+  for (let i = 0; i < P.length - 1; i++) {
+    const R = legRect(P[i], P[i + 1], LINK_D);
+    if (R.x0 < 40 || R.y0 < 40 || R.x1 > WW - 40 || R.y1 > WH - 40) return false;
+    if (i > 0 && rectsOverlap(R, MB, -2)) return false;
+    if (i < P.length - 2 && rectsOverlap(R, o, -2)) return false;
+    for (const q of g.obs) { if (q === o) continue; if (rectsOverlap(R, q, 20)) return false; if (q.link && q.link.rects.some(r => rectsOverlap(R, r, 10))) return false; }
+  }
+  return true;
+}
+function planLink(o) {
+  let best = null;
+  const cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2;
+  for (const [m, mx, my] of [['N', 0, -1], ['W', -1, 0], ['E', 1, 0]]) for (const [k, kx, ky] of [['N', 0, -1], ['S', 0, 1], ['W', -1, 0], ['E', 1, 0]]) {
+    const G = GATES[m], S = m === 'N' ? [G.x + G.w / 2, G.y] : m === 'W' ? [G.x, G.y + G.h / 2] : [G.x + G.w, G.y + G.h / 2];
+    const E = k === 'N' ? [cx, o.y0] : k === 'S' ? [cx, o.y1] : k === 'W' ? [o.x0, cy] : [o.x1, cy];
+    const S1 = [S[0] + mx * 80, S[1] + my * 80], E1 = [E[0] + kx * 80, E[1] + ky * 80];
+    for (const K of [[E1[0], S1[1]], [S1[0], E1[1]]]) {
+      const P = cleanPath([S, S1, K, E1, E]); if (!P || !linkOk(P, o)) continue;
+      let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+      if (!best || len < best.len) best = { pts: P, len, m, k };
+    }
+  }
+  return best;
+}
+function buildLink(o, plan) {
+  const P = plan.pts, d = LINK_D, t = LINK_T, dir = i => [Math.sign(P[i + 1][0] - P[i][0]), Math.sign(P[i + 1][1] - P[i][1])];
+  let n = 0;
+  for (const sg of [1, -1]) {
+    // each side wall follows the centre line, offset by d; at a corner the two offsets meet exactly
+    const off = P.map((p, i) => { let ox = 0, oy = 0; for (const v of [i > 0 ? dir(i - 1) : null, i < P.length - 1 ? dir(i) : null]) if (v) { ox += -v[1] * sg * d; oy += v[0] * sg * d; } return [p[0] + ox, p[1] + oy]; });
+    for (let i = 0; i < off.length - 1; i++) {
+      const A = off[i], B = off[i + 1], horiz = A[1] === B[1], len = Math.abs(horiz ? B[0] - A[0] : B[1] - A[1]), pieces = Math.max(1, Math.round(len / 140)), sx = Math.sign(B[0] - A[0]), sy = Math.sign(B[1] - A[1]);
+      for (let k = 0; k < pieces; k++) {
+        const a = [A[0] + sx * len * k / pieces, A[1] + sy * len * k / pieces], b = [A[0] + sx * len * (k + 1) / pieces, A[1] + sy * len * (k + 1) / pieces];
+        const q = { id: o.id + 'L' + (n++), side: horiz ? 'top' : 'left', x: Math.min(a[0], b[0]) - t / 2, y: Math.min(a[1], b[1]) - t / 2, w: Math.abs(b[0] - a[0]) + t, h: Math.abs(b[1] - a[1]) + t, fwd: true, ob: o.id, link: true, box: o };
+        SECTIONS.push(q); SEC[q.id] = q; placeSection(q);
+      }
+    }
+  }
+  const lp = [GATES[plan.m].inn, ...P, GATES[o.id + plan.k].inn];
+  let len = 0; for (let i = 1; i < lp.length; i++) len += Math.hypot(lp[i][0] - lp[i - 1][0], lp[i][1] - lp[i - 1][1]);
+  o.link = { pts: P, m: plan.m, k: plan.k, lp, len, rects: P.slice(1).map((b, i) => legRect(P[i], b, d)) };
+  // towers and posts under the new walls move into the corridor
+  for (const st of g.structs) if (!st.carried && SECTIONS.some(q => q.ob === o.id && q.link && rectDist(st.x, st.y, q) < 40)) { const [lt] = linkParam(o, st.x, st.y), [lx, ly] = linkPoint(o, lt); st.x = Math.round(lx); st.y = Math.round(ly); }
+}
+function linkParam(o, x, y) {
+  const P = o.link.lp; let best = 1e9, bp = 0, acc = 0;
+  for (let i = 0; i < P.length - 1; i++) {
+    const [ax, ay] = P[i], [bx, by] = P[i + 1], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1, t = clamp(((x - ax) * dx + (y - ay) * dy) / (L * L), 0, 1), d = Math.hypot(x - ax - dx * t, y - ay - dy * t);
+    if (d < best) { best = d; bp = acc + t * L; }
+    acc += L;
+  }
+  return [bp, best];
+}
+function linkPoint(o, t) {
+  const P = o.link.lp; t = clamp(t, 0, o.link.len);
+  for (let i = 0; i < P.length - 1; i++) {
+    const L = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
+    if (t <= L || i === P.length - 2) { const f = L ? Math.min(1, t / L) : 0; return [P[i][0] + (P[i + 1][0] - P[i][0]) * f, P[i][1] + (P[i + 1][1] - P[i][1]) * f]; }
+    t -= L;
+  }
+  return P[P.length - 1];
+}
+// which part of the linked network a point is in: the main base, a linked outpost (end of its link) or along a corridor
+function zoneAt(x, y) {
+  if (x > C.x0 && x < C.x1 && y > C.y0 && y < C.y1) return { main: true };
+  for (const o of g.obs) {
+    if (!o.link) continue;
+    if (x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1) return { o, t: o.link.len };
+    const [t, d] = linkParam(o, x, y); if (d < LINK_D) return { o, t };
+  }
+  return null;
+}
+// the next point to walk to so a soldier goes through gates and corridors instead of over walls
+function navTo(s, tx, ty) {
+  const sz = zoneAt(s.x, s.y), tz = zoneAt(tx, ty);
+  if (!sz || !tz) return [tx, ty];
+  const so = sz.o || null, to = tz.o || null;
+  if (so === to) return !so || Math.abs(sz.t - tz.t) < 60 ? [tx, ty] : linkPoint(so, sz.t + Math.sign(tz.t - sz.t) * 70);
+  if (so) return sz.t > 30 ? linkPoint(so, sz.t - 70) : linkPoint(so, 0);
+  // in the main base: get onto the line through the gate, then follow it out
+  const [lt, ld] = linkParam(to, s.x, s.y);
+  return ld < 35 ? linkPoint(to, lt + 70) : to.link.lp[0];
+}
+// where to stand to fight a zombie that is at a linked outpost or in a corridor
+function netPoint(z, only) {
+  for (const o of g.obs) {
+    if (!o.link || (only && o !== only)) continue;
+    if (z.x > o.x0 - 100 && z.x < o.x1 + 100 && z.y > o.y0 - 100 && z.y < o.y1 + 100) return [clamp(z.x, o.x0 + 50, o.x1 - 50), clamp(z.y, o.y0 + 45, o.y1 - 40)];
+    const [t, d] = linkParam(o, z.x, z.y); if (d < LINK_D + 100) return linkPoint(o, t);
+  }
+  return null;
 }
 // ---------- carrying: place a new outpost, or pick up a tower and set it down somewhere else ----------
 function towerSpotOk(x, y, s) {
@@ -494,6 +608,7 @@ function octagon(cx, cy, rx, ry) {
   ctx.closePath();
 }
 const inside = p => p.x > C.x0 && p.x < C.x1 && p.y > C.y0 + 10 && p.y < C.y1;
+const nearMain = z => inside(z) || (z.x > C.x0 - 170 && z.x < C.x1 + 170 && z.y > C.y0 - 170 && z.y < C.y1 + 170);
 const easeBack = t => { t = clamp(t, 0, 1); const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
 // push a circle out of a rectangle
 function pushOut(p, r, R) {
@@ -950,20 +1065,29 @@ function updateSoldiers(dt) {
     const home = ob ? { x: (ob.x0 + ob.x1) / 2, y: (ob.y0 + ob.y1) / 2, ob } : i < 8 ? { x: 770, y: 2060 } : BARRACKS2;
     g.soldiers.push({ i, home, x: home.x, y: home.y, hp: soldierMax(), max: soldierMax(), cd: rand(0, 0.5), ang: -1.57, walk: 0, respawnT: 0, skin: 'soldier' + (1 + i % 4) });
   }
+  const net = g.obs.some(o => o.link);
+  for (const z of g.zombies) z.net = net && z.hp > 0 && !!netPoint(z);
   for (const s of g.soldiers) {
     if (s.hp <= 0) { s.respawnT -= dt; if (s.respawnT <= 0) { s.hp = s.max; s.x = s.home.x; s.y = s.home.y; } continue; }
     // defend: run to the stretch of wall under attack (or at whatever got inside), then fall back to the post
     let px, py; const th = s.home.ob ? fwdThreat(s) : threatFor(s);
     if (s.home.ob) {
       const B = s.home.ob;
-      if (th) { const k = s.i * 2.399; px = clamp(th.x + Math.cos(k) * 40, B.x0 + 50, B.x1 - 50); py = clamp(th.y + Math.sin(k) * 25, B.y0 + 45, B.y1 - 40); if (dist(s, th) < 140) { px = s.x; py = s.y; } }
+      const atBox = th && th.x > B.x0 - 140 && th.x < B.x1 + 140 && th.y > B.y0 - 140 && th.y < B.y1 + 140;
+      if (th && !atBox) { [px, py] = netPoint(th, B) || [th.x, th.y]; if (dist(s, th) < 140) { px = s.x; py = s.y; } }
+      else if (th) { const k = s.i * 2.399; px = clamp(th.x + Math.cos(k) * 40, B.x0 + 50, B.x1 - 50); py = clamp(th.y + Math.sin(k) * 25, B.y0 + 45, B.y1 - 40); if (dist(s, th) < 140) { px = s.x; py = s.y; } }
       else { const o = s.i >= 26 ? [s.i % 2 ? 110 : -110, 6] : OSLOT[(s.i - 14) % 4]; px = s.home.x + o[0]; py = s.home.y + o[1]; }
+    } else if (th && !inside(th) && !nearMain(th)) {
+      // out at a linked forward base or in a corridor: go and help
+      const k = s.i * 2.399; [px, py] = netPoint(th) || [th.x, th.y]; px += Math.cos(k) * 30; py += Math.sin(k) * 20;
+      if (dist(s, th) < 150) { px = s.x; py = s.y; }
     } else if (th) {
       const k = s.i * 2.399, ox = Math.cos(k) * 46, oy = Math.sin(k) * 30;
       if (inside(th)) { px = th.x + ox; py = th.y + oy; if (dist(s, th) < 150) { px = s.x; py = s.y; } }
       else { px = clamp(th.x, C.x0 + 60, C.x1 - 60) + ox; py = clamp(th.y, C.y0 + 75, C.y1 - 55) + oy * 0.6; }
       px = clamp(px, C.x0 + 45, C.x1 - 45); py = clamp(py, C.y0 + 60, C.y1 - 40);
     } else [px, py] = POSTS[s.i];
+    if (net) [px, py] = navTo(s, px, py);
     const dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy), run = th ? 190 : 150;
     if (d > 6) { const k = Math.min(1, run * dt / d); s.x += dx * k; s.y += dy * k; s.walk += run * dt / 16; s.ang = Math.atan2(dy, dx); }
     s.hp = Math.min(s.max, s.hp + 3 * dt);
@@ -979,7 +1103,8 @@ function updateSoldiers(dt) {
 function fwdThreat(s) {
   let best = null, bd = 1e9;
   for (const z of g.zombies) {
-    const B = s.home.ob; if (z.hp <= 0 || z.x < B.x0 - 140 || z.x > B.x1 + 140 || z.y < B.y0 - 140 || z.y > B.y1 + 140) continue;
+    const B = s.home.ob; if (z.hp <= 0) continue;
+    if ((z.x < B.x0 - 140 || z.x > B.x1 + 140 || z.y < B.y0 - 140 || z.y > B.y1 + 140) && !(B.link && z.net && netPoint(z, B))) continue;
     const d = dist(s, z); if (d < bd) { bd = d; best = z; }
   }
   return best;
@@ -989,9 +1114,9 @@ function threatFor(s) {
   let best = null, bd = 1e9;
   for (const z of g.zombies) {
     if (z.hp <= 0) continue;
-    const near = inside(z) || (z.x > C.x0 - 170 && z.x < C.x1 + 170 && z.y > C.y0 - 170 && z.y < C.y1 + 170);
-    if (!near) continue;
-    const d = dist(s, z) - (inside(z) ? 400 : 0);
+    const nm = nearMain(z);
+    if (!nm && !z.net) continue;
+    const d = dist(s, z) - (inside(z) ? 400 : 0) + (nm ? 0 : 250);
     if (d < bd) { bd = d; best = z; }
   }
   return best;
@@ -1179,11 +1304,18 @@ function updateGlobs(dt) {
   g.globs = g.globs.filter(b => !b.done);
 }
 function drawFwdGround() {
+  for (const o of g.obs) if (o.link) {
+    const P = o.link.pts, w = LINK_D - LINK_T / 2;
+    ctx.fillStyle = 'rgba(154,160,166,0.82)';
+    for (let i = 0; i < P.length - 1; i++) { const R = legRect(P[i], P[i + 1], w); ctx.fillRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0); }
+    ctx.save(); ctx.strokeStyle = 'rgba(255,204,51,0.45)'; ctx.lineWidth = 4; ctx.setLineDash([16, 12]); ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); for (const q of P.slice(1)) ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.restore();
+  }
   for (const o of g.obs) {
     ctx.fillStyle = 'rgba(154,160,166,0.82)'; ctx.fillRect(o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0);
     ctx.strokeStyle = 'rgba(60,64,70,0.35)'; ctx.lineWidth = 1.5;
     for (let y = o.y0; y < o.y1; y += 50) for (let x = o.x0; x < o.x1; x += 50) ctx.strokeRect(x + 0.5, y + 0.5, Math.min(49, o.x1 - x - 1), Math.min(49, o.y1 - y - 1));
     // the supply line: main base -> posts -> outpost
+    if (o.link) continue;
     const pts = [[o.anchor[0], o.anchor[1] - 20], ...o.postPads.map(q => { const s = g.structs.find(t => t.sid === q.id); return [(s || q).x, (s || q).y - 70]; }), o.end];
     ctx.save(); ctx.lineWidth = 4;
     for (let i = 0; i < pts.length - 1; i++) {
@@ -1272,7 +1404,8 @@ function currentPads() {
   for (const s of g.structs) if (s.broken) out.push({ id: 'fix' + s.id + g.wave, kind: 'fixtower', s, x: s.x, y: s.y + 58, cost: Math.round(s.base * 0.35 / 5) * 5 + 10, name: s.kind === 'post' ? 'Repair Post' : 'Repair Tower' });
   // the forward base opens up once the main base has its first big guns
   if ((g.done.has('t3') || g.wave >= 8) && g.obs.length < OB_MAX && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + g.obs.length, kind: 'obkit', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (g.obs.length + 1) + '/' + OB_MAX });
-  for (const o of g.obs) { out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
+  for (const o of g.obs) { if (!o.link) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
+    if (!o.link) { if (!o._lp || g.time - o._lp.t > 1) o._lp = { t: g.time, plan: planLink(o) }; const pl = o._lp.plan; if (pl) out.push({ id: o.id + 'link' + g.obs.length + o.lvl, kind: 'oblink', ob: o.id, x: (o.x0 + o.x1) / 2, y: o.y0 + 64, cost: linkCost(pl), name: 'Link to Main Base' }); }
     if (o.lvl < 3 && o.pads.every(q => g.done.has(q.id))) out.push({ id: o.id + 'up' + (o.lvl + 1), kind: 'obup', ob: o.id, x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2 + 8, cost: obUpCost(o), name: 'Upgrade Base ' + '★'.repeat(o.lvl + 1) }); }
   const next = STEPS.filter(q => !g.done.has(q.id) && (!q.route || g.routes.includes(q.route)) && (!q.id.match(/^(wL3|wR3|barracks2|t7|t8)$/) || g.expanded)).slice(0, 2);
   out.push(...next);
@@ -1318,6 +1451,7 @@ function complete(p) {
   let px = p.x, py = p.y;
   if (p.kind === 'tower') addStruct({ kind: 'tower', type: p.type, x: p.x, y: p.y, base: p.cost, hp: 160, max: 160, ob: p.ob || null });
   else if (p.kind === 'post') addStruct({ kind: 'post', sid: p.id, ob: p.ob, x: p.x, y: p.y, base: p.cost, hp: 140, max: 140 });
+  else if (p.kind === 'oblink') { const o = obOf(p.ob), pl = planLink(o); if (pl) { buildLink(o, pl); for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'SOLDIERS CAN MOVE BETWEEN BASES · POWERED BY THE LINK' }; } else g.coins += p.cost; }
   else if (p.kind === 'obup') { upgradeOutpost(obOf(p.ob)); px = p.x; py = p.y; }
   else if (p.kind === 'obkit') { g.carry = { kind: 'ob', cost: p.cost }; g.banner = { text: 'PLACE YOUR FORWARD BASE', t: 0, col: '#7dff6a', sub: 'WALK ANYWHERE, THEN TAP PLACE HERE' }; px = g.hero.x; py = g.hero.y; }
   else if (p.kind === 'fixtower') { Object.assign(p.s, { broken: false, hp: p.s.max, pop: 0 }); px = p.s.x; py = p.s.y; }
@@ -1334,7 +1468,7 @@ function complete(p) {
   else if (p.kind === 'table') { g.table = true; addStruct({ kind: 'table', x: TABLE_POS.x, y: TABLE_POS.y }); px = TABLE_POS.x; py = TABLE_POS.y; }
   else if (p.kind === 'weapon') { g.hero.gun++; px = g.hero.x; py = g.hero.y; }
   else if (p.kind === 'up') { p.s.lvl++; p.s.pop = 0; p.s.max += 70; p.s.hp = p.s.max; px = p.s.x; py = p.s.y; }
-  if (STEPS.includes(p) || SPOTS.includes(p) || p.ob) { g.done.add(p.id); g.step = g.done.size; }
+  if (STEPS.includes(p) || SPOTS.includes(p) || (p.ob && p.kind !== 'oblink')) { g.done.add(p.id); g.step = g.done.size; }
   g.fx.push({ k: 'pillar', x: px, y: py, t: 0, life: 1.1 });
   for (let i = 0; i < 10; i++) g.fx.push({ k: 'spark', x: px, y: py - 30, vx: rand(-160, 160), vy: rand(-260, -60), t: 0, life: rand(0.5, 0.9) });
   g.texts.push({ x: px, y: py - 120, text: p.kind === 'weapon' ? GUNS[g.hero.gun].name + '!' : p.kind === 'up' ? 'Level ' + p.s.lvl + '!' : p.name + '!', t: 0 });
@@ -1839,7 +1973,7 @@ function drawPadLabel(p) {
   ctx.fillStyle = 'rgba(10,14,20,0.78)'; rr(ctx, x, y, w, 30, 15); ctx.fill();
   coinIcon(x + 16, y + 15, 9);
   ctx.fillStyle = afford ? '#ffe680' : '#ffffff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x + 30, y + 16);
-  if (/^(expand|wallup|fixtower|rewall|squadup|squad2|egate|table|squad|repair|post|fwdsite|fsquad|obkit|obup)$/.test(p.kind)) { ctx.font = '900 17px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(p.name, p.x, y + 48); ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.x, y + 48); }
+  if (/^(expand|wallup|fixtower|rewall|squadup|squad2|egate|table|squad|repair|post|fwdsite|fsquad|obkit|obup|oblink)$/.test(p.kind)) { ctx.font = '900 17px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(p.name, p.x, y + 48); ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.x, y + 48); }
   ctx.textBaseline = 'alphabetic';
   // bouncing arrow over the pad when you can afford it
   if (!p.spot && (afford || g.built === 0)) {
@@ -1961,7 +2095,7 @@ function drawWorld() {
   for (const s of g.soldiers) items.push({ y: s.y, d: () => drawSoldier(s) });
   items.push({ y: g.hero.y, d: drawHero });
   for (const t of scenery) if (t.x > vx - 120 && t.x < vx + vw + 120 && t.y > vy - 40 && t.y < vy + vh + 260) items.push({ y: t.y, d: () => drawArt(t.k, t.x, t.y, t.w, { flip: t.flip }) });
-  for (const p of pads) if (p.kind !== 'up' && p.kind !== 'weapon' && p.kind !== 'squadup' && p.kind !== 'fixtower' && p.kind !== 'expand' && p.kind !== 'fwdsite' && p.kind !== 'obkit' && p.kind !== 'obup') items.push({ y: p.kind === 'gate' || p.kind === 'repair' ? GATES[p.gid].y + GATES[p.gid].h + 2 : p.kind === 'egate' ? GATES.N.y + GATES.N.h + 2 : p.kind === 'table' ? TABLE_POS.y : p.kind === 'wall' ? SEC[p.id].y + SEC[p.id].h + 1 : p.kind === 'rewall' ? SEC[p.wid].y + SEC[p.wid].h + 1 : p.y - 30, d: () => drawPadGhost(p) });
+  for (const p of pads) if (p.kind !== 'up' && p.kind !== 'weapon' && p.kind !== 'squadup' && p.kind !== 'fixtower' && p.kind !== 'expand' && p.kind !== 'fwdsite' && p.kind !== 'obkit' && p.kind !== 'obup' && p.kind !== 'oblink') items.push({ y: p.kind === 'gate' || p.kind === 'repair' ? GATES[p.gid].y + GATES[p.gid].h + 2 : p.kind === 'egate' ? GATES.N.y + GATES.N.h + 2 : p.kind === 'table' ? TABLE_POS.y : p.kind === 'wall' ? SEC[p.id].y + SEC[p.id].h + 1 : p.kind === 'rewall' ? SEC[p.wid].y + SEC[p.wid].h + 1 : p.y - 30, d: () => drawPadGhost(p) });
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.d();
   drawFx();
@@ -2309,7 +2443,7 @@ loadAll().then(() => {
 
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
-  get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
+  get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
