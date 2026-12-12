@@ -1405,7 +1405,7 @@ function currentPads() {
   // the forward base opens up once the main base has its first big guns
   if ((g.done.has('t3') || g.wave >= 8) && g.obs.length < OB_MAX && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + g.obs.length, kind: 'obkit', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (g.obs.length + 1) + '/' + OB_MAX });
   for (const o of g.obs) { if (!o.link) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
-    if (!o.link) { if (!o._lp || g.time - o._lp.t > 1) o._lp = { t: g.time, plan: planLink(o) }; const pl = o._lp.plan; if (pl) out.push({ id: o.id + 'link' + g.obs.length + o.lvl, kind: 'oblink', ob: o.id, x: (o.x0 + o.x1) / 2, y: o.y0 + 64, cost: linkCost(pl), name: 'Link to Main Base' }); }
+    if (!o.link && o.lvl >= 2 && o.posts.every(id => g.done.has(id))) { if (!o._lp || g.time - o._lp.t > 1) o._lp = { t: g.time, plan: planLink(o) }; const pl = o._lp.plan; if (pl) out.push({ id: o.id + 'link' + g.obs.length + o.lvl, kind: 'oblink', ob: o.id, x: (o.x0 + o.x1) / 2, y: o.y0 + 64, cost: linkCost(pl), name: 'Link to Main Base' }); }
     if (o.lvl < 3 && o.pads.every(q => g.done.has(q.id))) out.push({ id: o.id + 'up' + (o.lvl + 1), kind: 'obup', ob: o.id, x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2 + 8, cost: obUpCost(o), name: 'Upgrade Base ' + '★'.repeat(o.lvl + 1) }); }
   const next = STEPS.filter(q => !g.done.has(q.id) && (!q.route || g.routes.includes(q.route)) && (!q.id.match(/^(wL3|wR3|barracks2|t7|t8)$/) || g.expanded)).slice(0, 2);
   out.push(...next);
