@@ -148,15 +148,62 @@ const OB_LVL = [null, { hp: 1, dmg: 1 }, { hp: 1.7, dmg: 1.25 }, { hp: 2.5, dmg:
 const obUpCost = o => [0, 450, 900][o.lvl];
 const wallMax = id => { const q = SEC[id], o = q && q.ob && obOf(q.ob); return Math.round(WALL_HP[g.wallLvl] * (o ? OB_LVL[o.lvl].hp : 1)); };
 const obGate = o => { const el = g.electric || o.lvl >= 2, hp = Math.round((el ? 650 : 300) * OB_LVL[o.lvl].hp); return { hp, max: hp, electric: el, cd: 0, hitT: 0, pop: 0 }; };
+// a grown outpost keeps its old footprint inside the new one, shifting to whichever side has room
+function obFits(b, self) {
+  if (b.x0 < 60 || b.y0 < 60 || b.x1 > WW - 60 || b.y1 > WH - 60) return false;
+  if (b.x1 > C.x0 - 110 && b.x0 < C.x1 + 110 && b.y1 > C.y0 - 110 && b.y0 < EXP_Y1 + 60) return false;
+  return !g.obs.some(o => o !== self && b.x1 > o.x0 - 60 && b.x0 < o.x1 + 60 && b.y1 > o.y0 - 60 && b.y0 < o.y1 + 60);
+}
+function obClear(o) {
+  for (let i = SECTIONS.length - 1; i >= 0; i--) if (SECTIONS[i].ob === o.id) { const id = SECTIONS[i].id; delete SEC[id]; g.walls.delete(id); delete g.wallHp[id]; delete g.wallPop[id]; g.wallLost.delete(id); SECTIONS.splice(i, 1); }
+  for (const k of 'NSWE') { delete GATES[o.id + k]; delete g.gates[o.id + k]; }
+}
+function growOutpost(o, w, h) {
+  const ow = o.x1 - o.x0, oh = o.y1 - o.y0; if (w <= ow && h <= oh) return false;
+  const cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2, dx = (w - ow) / 2, dy = (h - oh) / 2;
+  let nb = null;
+  for (const [sx, sy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const b = obBox(cx + sx * dx, cy + sy * dy, w, h); if (obFits(b, o)) { nb = b; break; } }
+  if (!nb) return false;
+  const old = { x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1 };
+  obClear(o); Object.assign(o, nb); obGeometry(o);
+  // its own guns and pads spread out with the walls
+  const remap = q => { q.x = Math.round(o.x0 + (q.x - old.x0) * (o.x1 - o.x0) / (old.x1 - old.x0)); q.y = Math.round(o.y0 + (q.y - old.y0) * (o.y1 - o.y0) / (old.y1 - old.y0)); };
+  for (const st of g.structs) if (st.kind === 'tower' && st.ob === o.id && !st.carried) remap(st);
+  for (const q of o.pads) remap(q);
+  const ncx = (o.x0 + o.x1) / 2, ncy = (o.y0 + o.y1) / 2;
+  o.end = [clamp(o.anchor[0], o.x0 + 30, o.x1 - 30), clamp(o.anchor[1], o.y0, o.y1)];
+  for (const sd of g.soldiers) if (sd.home.ob === o) { sd.home.x = ncx; sd.home.y = ncy; }
+  // towers and posts caught inside, or under the new walls, end up inside; towers join this outpost
+  for (const st of g.structs) {
+    if (st.carried || !(st.x > o.x0 - 50 && st.x < o.x1 + 50 && st.y > o.y0 - 50 && st.y < o.y1 + 50)) continue;
+    if (st.kind === 'tower') st.ob = o.id;
+    st.x = clamp(st.x, o.x0 + 55, o.x1 - 55); st.y = clamp(st.y, o.y0 + 70, o.y1 - 40);
+  }
+  for (let i = 0; i < 24; i++) g.fx.push({ k: 'dust', x: rand(o.x0, o.x1), y: rand(o.y0, o.y1), t: 0, life: 0.9 });
+  g.shake = Math.max(g.shake, 0.3);
+  return true;
+}
+function obFreeSpot(o) {
+  for (let y = o.y0 + 75; y <= o.y1 - 70; y += 15) for (let x = o.x0 + 70; x <= o.x1 - 70; x += 15) {
+    if (g.structs.some(st => Math.hypot(st.x - x, st.y - y) < 80) || o.pads.some(q => !g.done.has(q.id) && Math.hypot(q.x - x, q.y - y) < 80) || Math.hypot(x - (o.x0 + o.x1) / 2, y - (o.y0 + o.y1) / 2 - 8) < 70) continue;
+    if ([...'NSWE'].some(k => rectDist(x, y, GATES[o.id + k]) < 60)) continue;
+    return [x, y];
+  }
+  return null;
+}
 function upgradeOutpost(o) {
   o.lvl++;
+  const grew = growOutpost(o, OB_SIZE[o.lvl][0], OB_SIZE[o.lvl][1]);
+  const [type, name, cost] = o.lvl === 2 ? ['tesla', 'Tesla Tower', 260] : ['missile', 'Missile Tower', 320];
+  const sp = obFreeSpot(o); if (sp) o.pads.push({ id: o.id + 't' + (o.pads.length + 1), kind: 'tower', type, x: sp[0], y: sp[1], cost, name, ob: o.id });
   for (const q of SECTIONS) if (q.ob === o.id) { if (g.walls.has(q.id)) { const m = wallMax(q.id); g.wallHp[q.id] = { hp: m, max: m, hitT: 0 }; g.wallPop[q.id] = 0; } else { g.wallLost.delete(q.id); raiseWall(q.id); } }
   for (const k of 'NSWE') g.gates[o.id + k] = obGate(o);
-  g.banner = { text: 'FORWARD BASE ' + o.n + ' ' + '★'.repeat(o.lvl) + '!', t: 0, col: '#ffd24a', sub: o.lvl === 2 ? 'STEEL WALLS · ELECTRIC GATES · GUNS +25%' : 'SPIKED WALLS · GATES ×2.5 · GUNS +50%' };
+  g.banner = { text: 'FORWARD BASE ' + o.n + ' ' + '★'.repeat(o.lvl) + '!', t: 0, col: '#ffd24a', sub: (grew ? 'BASE GROWS · ' : '') + (o.lvl === 2 ? 'STEEL WALLS · ELECTRIC GATES · GUNS +25% · NEW TESLA SLOT' : 'SPIKED WALLS · GUNS +50% · NEW MISSILE SLOT · +2 SOLDIERS') };
 }
 const obOn = o => o.posts.every(id => g.structs.some(s => s.sid === id && !s.broken));
 const obAt = (x, y) => g.obs.find(o => x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1);
-const obBox = (x, y) => ({ x0: Math.round(x - OB_W / 2), y0: Math.round(y - OB_H / 2), x1: Math.round(x + OB_W / 2), y1: Math.round(y + OB_H / 2) });
+const obBox = (x, y, w = OB_W, h = OB_H) => ({ x0: Math.round(x - w / 2), y0: Math.round(y - h / 2), x1: Math.round(x + w / 2), y1: Math.round(y + h / 2) });
+const OB_SIZE = [0, [320, 200], [440, 280], [520, 330]];
 const rectDist = (x, y, R) => Math.hypot(x - clamp(x, R.x, R.x + R.w), y - clamp(y, R.y, R.y + R.h));
 function obValid(b) {
   if (b.x0 < 60 || b.y0 < 60 || b.x1 > WW - 60 || b.y1 > WH - 60) return false;
@@ -896,10 +943,10 @@ function updateHero(dt) {
 }
 function updateSoldiers(dt) {
   // the first barracks fills the first eight posts, the second barracks the rest
-  const want = (g.squadLvl ? Math.min(8, 1 + 2 * g.squadLvl) : 0) + (g.b2 ? 6 : 0) + g.obs.filter(o => o.squad).length * 4;
-  for (let i = 0; i < 26 && g.soldiers.length < want; i++) {
-    const ob = i >= 14 ? g.obs.find(o => o.n === Math.floor((i - 14) / 4) + 1) : null;
-    if (g.soldiers.some(s => s.i === i) || (i < 8 && i >= (g.squadLvl ? 1 + 2 * g.squadLvl : 0)) || (i >= 8 && i < 14 && !g.b2) || (i >= 14 && !(ob && ob.squad))) continue;
+  const want = (g.squadLvl ? Math.min(8, 1 + 2 * g.squadLvl) : 0) + (g.b2 ? 6 : 0) + g.obs.filter(o => o.squad).length * 4 + g.obs.filter(o => o.squad && o.lvl >= 3).length * 2;
+  for (let i = 0; i < 32 && g.soldiers.length < want; i++) {
+    const ob = i >= 26 ? g.obs.find(o => o.n === Math.floor((i - 26) / 2) + 1) : i >= 14 ? g.obs.find(o => o.n === Math.floor((i - 14) / 4) + 1) : null;
+    if (g.soldiers.some(s => s.i === i) || (i < 8 && i >= (g.squadLvl ? 1 + 2 * g.squadLvl : 0)) || (i >= 8 && i < 14 && !g.b2) || (i >= 14 && !(ob && ob.squad && (i < 26 || ob.lvl >= 3)))) continue;
     const home = ob ? { x: (ob.x0 + ob.x1) / 2, y: (ob.y0 + ob.y1) / 2, ob } : i < 8 ? { x: 770, y: 2060 } : BARRACKS2;
     g.soldiers.push({ i, home, x: home.x, y: home.y, hp: soldierMax(), max: soldierMax(), cd: rand(0, 0.5), ang: -1.57, walk: 0, respawnT: 0, skin: 'soldier' + (1 + i % 4) });
   }
@@ -910,7 +957,7 @@ function updateSoldiers(dt) {
     if (s.home.ob) {
       const B = s.home.ob;
       if (th) { const k = s.i * 2.399; px = clamp(th.x + Math.cos(k) * 40, B.x0 + 50, B.x1 - 50); py = clamp(th.y + Math.sin(k) * 25, B.y0 + 45, B.y1 - 40); if (dist(s, th) < 140) { px = s.x; py = s.y; } }
-      else { const o = OSLOT[(s.i - 14) % 4]; px = s.home.x + o[0]; py = s.home.y + o[1]; }
+      else { const o = s.i >= 26 ? [s.i % 2 ? 110 : -110, 6] : OSLOT[(s.i - 14) % 4]; px = s.home.x + o[0]; py = s.home.y + o[1]; }
     } else if (th) {
       const k = s.i * 2.399, ox = Math.cos(k) * 46, oy = Math.sin(k) * 30;
       if (inside(th)) { px = th.x + ox; py = th.y + oy; if (dist(s, th) < 150) { px = s.x; py = s.y; } }

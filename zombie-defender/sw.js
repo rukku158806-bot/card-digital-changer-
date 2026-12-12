@@ -1,5 +1,5 @@
 // Caches everything on first visit so the game runs with no internet.
-const CACHE = 'lastgate-v43';
+const CACHE = 'lastgate-v44';
 const FILES = [
   "./",
   "index.html",
