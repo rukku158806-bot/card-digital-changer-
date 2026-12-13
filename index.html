@@ -81,6 +81,15 @@
             color: #fff; font-weight: bold; cursor: pointer; text-align: center; font-size: 0.7rem;
         }
         .btn-master { background: var(--gold); color: #000; border: none; grid-column: span 2; font-size: 0.8rem; }
+
+        /* --- LOCATION MAP (large, full width) --- */
+        .map-section { width: 100%; max-width: 1000px; padding: 20px; box-sizing: border-box; }
+        .map-frame {
+            width: 100%; height: 60vh; min-height: 380px; max-height: 640px;
+            border: 1px solid #333; border-radius: 15px; overflow: hidden; background: #111;
+            display: flex; align-items: center; justify-content: center; color: #666; font-size: 0.8rem;
+        }
+        .map-frame iframe { width: 100%; height: 100%; border: 0; }
     </style>
 </head>
 <body>
@@ -107,6 +116,10 @@
             <div class="hub-section">
                 <div class="hub-label">Websites</div>
                 <div class="hub-list" id="v-webs"></div>
+            </div>
+            <div class="hub-section">
+                <div class="hub-label">Location</div>
+                <div class="hub-list" id="v-location"></div>
             </div>
         </div>
     </div>
@@ -154,6 +167,11 @@
     </div>
 
     <div class="field">
+        <label>Business Location (Map)</label>
+        <input type="text" id="i-location" placeholder="Address, city or place name" oninput="liveUpdate()">
+    </div>
+
+    <div class="field">
         <label>Upcoming Events (Max 3)</label>
         <input type="text" id="ev-title" placeholder="Event Title">
         <input type="text" id="ev-date" placeholder="Date">
@@ -172,6 +190,11 @@
     </div>
 </div>
 
+<div class="map-section">
+    <label>Location Map</label>
+    <div class="map-frame" id="map-frame">Enter a business location above to show the map.</div>
+</div>
+
 <script>
     const TIER = new URLSearchParams(window.location.search).get('tier') || 'basic';
     const KEY = 'nfc_os_data';
@@ -180,6 +203,7 @@
         logo: null, style: "Gold Luxe", material: "Carbon Fiber", pin: "0000",
         phones: [], socials: [], webs: [], events: []
     };
+    if (db.location === undefined) db.location = "";
 
     function init() {
         renderSelectors();
@@ -211,6 +235,7 @@
         document.getElementById('i-style').value = db.style;
         document.getElementById('i-material').value = db.material;
         document.getElementById('i-pin').value = db.pin;
+        document.getElementById('i-location').value = db.location;
         if(db.logo) document.getElementById('logo-display').innerHTML = `<img src="${db.logo}">`;
         liveUpdate();
     }
@@ -224,13 +249,48 @@
         renderList('v-phones', db.phones, 'tel:');
         renderList('v-socials', db.socials, 'https://');
         renderList('v-webs', db.webs, 'https://');
-        
+
+        // Location: card link + large map
+        const loc = document.getElementById('i-location').value.trim();
+        const locEl = document.getElementById('v-location');
+        locEl.innerHTML = "";
+        if (loc) {
+            const a = document.createElement('a');
+            a.className = 'hub-item';
+            a.target = '_blank';
+            a.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(loc);
+            a.textContent = '📍 ' + loc;
+            locEl.appendChild(a);
+        }
+        updateMap(loc);
+
         // Render Events
         const evZone = document.getElementById('v-flyers');
         evZone.innerHTML = "";
         db.events.slice(-3).forEach(ev => {
             evZone.innerHTML += `<div class="flyer-item"><b>${ev.t}</b><br>${ev.d}</div>`;
         });
+    }
+
+    let mapTimer = null, mapShown = null;
+    function updateMap(loc) {
+        clearTimeout(mapTimer);
+        mapTimer = setTimeout(() => {
+            if (loc === mapShown) return;
+            mapShown = loc;
+            const frame = document.getElementById('map-frame');
+            if (!loc) {
+                frame.textContent = "Enter a business location above to show the map.";
+                return;
+            }
+            frame.innerHTML = "";
+            const iframe = document.createElement('iframe');
+            iframe.loading = 'lazy';
+            iframe.referrerPolicy = 'no-referrer-when-downgrade';
+            iframe.title = 'Business location map';
+            iframe.src = 'https://maps.google.com/maps?q=' + encodeURIComponent(loc) + '&z=15&output=embed';
+            frame.appendChild(iframe);
+        }, 600);
     }
 
     function renderList(id, arr, prefix) {
@@ -278,7 +338,21 @@
         reader.readAsDataURL(e.target.files[0]);
     }
 
-    function toggleFlip() { document.getElementById('main-card').classList.toggle('flipped'); }
+    function setupTilt() {
+        const card = document.getElementById('main-card');
+        const stage = document.querySelector('.stage');
+        stage.addEventListener('pointermove', e => {
+            const r = card.getBoundingClientRect();
+            const x = (e.clientX - r.left) / r.width - 0.5;
+            const y = (e.clientY - r.top) / r.height - 0.5;
+            const base = card.classList.contains('flipped') ? 180 : 0;
+            card.style.transform = `rotateY(${base + x * 12}deg) rotateX(${-y * 12}deg)`;
+        });
+        stage.addEventListener('pointerleave', () => { card.style.transform = ''; });
+    }
+
+    function toggleFlip() {
+        document.getElementById('main-card').style.transform = ''; document.getElementById('main-card').classList.toggle('flipped'); }
     function toggleOrientation() { document.getElementById('main-card').classList.toggle('portrait'); }
 
     function applyTierRestrictions() {
@@ -302,6 +376,7 @@
         db.style = document.getElementById('i-style').value;
         db.material = document.getElementById('i-material').value;
         db.pin = document.getElementById('i-pin').value;
+        db.location = document.getElementById('i-location').value.trim();
         localStorage.setItem(KEY, JSON.stringify(db));
         alert("Identity Locked Locally.");
     }
@@ -312,4 +387,13 @@
         doc.text("SMART NFC RECOVERY KEY", 20, 20);
         doc.text(`Identity: ${db.name}`, 20, 30);
         doc.text(`Master PIN: ${db.pin}`, 20, 40);
-        doc.text("Store this offline. Use this PIN to self-
+        doc.text("Store this offline. Use this PIN to self-recover your card.", 20, 50);
+        if (db.location) doc.text(`Location: ${db.location}`, 20, 60);
+        doc.text(`Card URL: ${window.location.href}`, 20, 70);
+        doc.save("nfc-recovery-key.pdf");
+    }
+
+    init();
+</script>
+</body>
+</html>
