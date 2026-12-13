@@ -154,9 +154,16 @@ const obGate = o => { const el = g.electric || o.lvl >= 2, hp = Math.round((el ?
 function obFits(b, self) {
   if (b.x0 < MX0 + 60 || b.y0 < MY0 + 60 || b.x1 > MX1 - 60 || b.y1 > MY1 - 60) return false;
   if (b.x1 > C.x0 - 110 && b.x0 < C.x1 + 110 && b.y1 > C.y0 - 110 && b.y0 < EXP_Y1 + 60) return false;
-  if (g.obs.some(o => o !== self && o.link && o.link.rects.some(r => rectsOverlap(b, r, 40)))) return false;
+  if (g.obs.some(o => o !== self && o.link && o.link.to !== self && o.link.rects.some(r => rectsOverlap(b, r, 40)))) return false;
   if (nestNear(b, 140)) return false;
   return !g.obs.some(o => o !== self && b.x1 > o.x0 - 60 && b.x0 < o.x1 + 60 && b.y1 > o.y0 - 60 && b.y0 < o.y1 + 60);
+}
+function relink(q) {
+  const k = q.link.k, tid = q.link.to ? q.link.to.id : null;
+  for (let i = SECTIONS.length - 1; i >= 0; i--) if (SECTIONS[i].ob === q.id && SECTIONS[i].link) { const id = SECTIONS[i].id; delete SEC[id]; g.walls.delete(id); delete g.wallHp[id]; g.wallLost.delete(id); SECTIONS.splice(i, 1); }
+  q.link = null;
+  const all = Object.values(planLinks(q, true)).flat(), same = all.filter(p => (p.to ? p.to.id : null) === tid).sort((a, b) => (a.k === k ? 0 : 1) - (b.k === k ? 0 : 1) || a.len - b.len);
+  const pl = same[0] || planLink(q); if (pl) { buildLink(q, pl); for (const w of SECTIONS) if (w.ob === q.id && w.link && !g.walls.has(w.id)) raiseWall(w.id); }
 }
 function obClear(o) {
   for (let i = SECTIONS.length - 1; i >= 0; i--) if (SECTIONS[i].ob === o.id) { const id = SECTIONS[i].id; delete SEC[id]; g.walls.delete(id); delete g.wallHp[id]; delete g.wallPop[id]; g.wallLost.delete(id); SECTIONS.splice(i, 1); }
@@ -171,7 +178,9 @@ function growOutpost(o, w, h) {
   const old = { x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1 };
   const hadLink = !!o.link;
   obClear(o); Object.assign(o, nb); obGeometry(o);
-  if (hadLink) { const k = o.link.k; o.link = null; const pl = planLink(o, k) || planLink(o); if (pl) buildLink(o, pl); }
+  if (hadLink) { const k = o.link.k, m = o.link.m; o.link = null; const pl = planLink(o, k, m) || planLink(o, null, m) || planLink(o); if (pl) buildLink(o, pl); }
+  // bases linked to this one re-route their corridors to its new walls
+  for (const q of g.obs) if (q.link && q.link.to === o) relink(q);
   // its own guns and pads spread out with the walls
   const remap = q => { q.x = Math.round(o.x0 + (q.x - old.x0) * (o.x1 - o.x0) / (old.x1 - old.x0)); q.y = Math.round(o.y0 + (q.y - old.y0) * (o.y1 - o.y0) / (old.y1 - old.y0)); };
   for (const st of g.structs) if (st.kind === 'tower' && st.ob === o.id && !st.carried) remap(st);
@@ -284,35 +293,41 @@ function cleanPath(P) {
   return out;
 }
 const legRect = (a, b, d) => ({ x0: Math.min(a[0], b[0]) - d, x1: Math.max(a[0], b[0]) + d, y0: Math.min(a[1], b[1]) - d, y1: Math.max(a[1], b[1]) + d });
-function linkOk(P, o) {
+function linkOk(P, o, tgt) {
   const MB = { x0: C.x0, x1: C.x1, y0: C.y0, y1: EXP_Y1 };
   for (let i = 0; i < P.length - 1; i++) {
     const R = legRect(P[i], P[i + 1], LINK_D);
     if (R.x0 < MX0 + 40 || R.y0 < MY0 + 40 || R.x1 > MX1 - 40 || R.y1 > MY1 - 40) return false;
     if (nestNear(R, 120)) return false;
-    if (i > 0 && rectsOverlap(R, MB, -2)) return false;
+    if ((i > 0 || tgt) && rectsOverlap(R, MB, -2)) return false;
     if (i < P.length - 2 && rectsOverlap(R, o, -2)) return false;
-    for (const q of g.obs) { if (q === o) continue; if (rectsOverlap(R, q, 20)) return false; if (q.link && q.link.rects.some(r => rectsOverlap(R, r, 10))) return false; }
+    for (const q of g.obs) { if (q === o) continue; if (q === tgt ? i > 0 && rectsOverlap(R, q, -2) : rectsOverlap(R, q, 20)) return false; if (q.link && q.link.rects.some(r => rectsOverlap(R, r, 10))) return false; }
   }
   return true;
 }
-function planLinks(o) {
+function planLinks(o, raw) {
   const best = {}, all = {};
   const cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2;
-  for (const [m, mx, my] of [['N', 0, -1], ['W', -1, 0], ['E', 1, 0]]) for (const [k, kx, ky] of [['N', 0, -1], ['S', 0, 1], ['W', -1, 0], ['E', 1, 0]]) {
-    const G = GATES[m], S = m === 'N' ? [G.x + G.w / 2, G.y] : m === 'W' ? [G.x, G.y + G.h / 2] : [G.x + G.w, G.y + G.h / 2];
+  const tg = [['N', 0, -1, null], ['W', -1, 0, null], ['E', 1, 0, null]];
+  for (const q of g.obs) if (q !== o && !(q.link && q.link.to === o)) for (const [kk, x, y] of [['N', 0, -1], ['S', 0, 1], ['W', -1, 0], ['E', 1, 0]]) tg.push([q.id + kk, x, y, q]);
+  for (const [m, mx, my, to] of tg) for (const [k, kx, ky] of [['N', 0, -1], ['S', 0, 1], ['W', -1, 0], ['E', 1, 0]]) {
+    if (linkOpen(m)) continue;
+    const G = GATES[m]; if (!G) continue;
+    const S = my < 0 ? [G.x + G.w / 2, G.y] : my > 0 ? [G.x + G.w / 2, G.y + G.h] : mx < 0 ? [G.x, G.y + G.h / 2] : [G.x + G.w, G.y + G.h / 2];
     const E = k === 'N' ? [cx, o.y0] : k === 'S' ? [cx, o.y1] : k === 'W' ? [o.x0, cy] : [o.x1, cy];
     const S1 = [S[0] + mx * 80, S[1] + my * 80], E1 = [E[0] + kx * 80, E[1] + ky * 80];
     for (const K of [[E1[0], S1[1]], [S1[0], E1[1]]]) {
-      const P = cleanPath([S, S1, K, E1, E]); if (!P || !linkOk(P, o)) continue;
+      const P = cleanPath([S, S1, K, E1, E]); if (!P || !linkOk(P, o, to)) continue;
       let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
-      (all[k] = all[k] || []).push({ pts: P, len, m, k });
+      (all[k] = all[k] || []).push({ pts: P, len, m, k, to });
     }
   }
+  if (raw) return all;
   for (const k in all) { const L = all[k].sort((a, b) => a.len - b.len), i = ((o.route && o.route[k]) || 0) % L.length; best[k] = Object.assign({ i, n: L.length }, L[i]); }
   return best;
 }
-const planLink = (o, k) => { const all = planLinks(o); if (k) return all[k] || null; return Object.values(all).sort((a, b) => a.len - b.len)[0] || null; };
+const planLink = (o, k, m) => { if (m) { const L = Object.values(planLinks(o, true)).flat().filter(p => p.m === m && (!k || p.k === k)).sort((a, b) => a.len - b.len); return L[0] || null; } const all = planLinks(o); if (k) return all[k] || null; return Object.values(all).sort((a, b) => a.len - b.len)[0] || null; };
+const gateName = m => GATES[m] && GATES[m].ob ? 'Base ' + obOf(GATES[m].ob).n + ' ' + SIDE_NAME[m.slice(-1)] : SIDE_NAME[m] + ' gate';
 const SIDE_NAME = { N: 'North', S: 'South', W: 'West', E: 'East' };
 function linkPadPos(o, k) { const cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2; return k === 'N' ? [cx, o.y0 + 64] : k === 'S' ? [cx, o.y1 - 70] : k === 'W' ? [o.x0 + 66, cy] : [o.x1 - 66, cy]; }
 function buildLink(o, plan) {
@@ -332,7 +347,7 @@ function buildLink(o, plan) {
   }
   const lp = [GATES[plan.m].inn, ...P, GATES[o.id + plan.k].inn];
   let len = 0; for (let i = 1; i < lp.length; i++) len += Math.hypot(lp[i][0] - lp[i - 1][0], lp[i][1] - lp[i - 1][1]);
-  o.link = { pts: P, m: plan.m, k: plan.k, lp, len, rects: P.slice(1).map((b, i) => legRect(P[i], b, d)) };
+  o.link = { pts: P, m: plan.m, k: plan.k, to: plan.to || null, lp, len, rects: P.slice(1).map((b, i) => legRect(P[i], b, d)) };
   // towers and posts under the new walls move into the corridor
   for (const st of g.structs) if (!st.carried && SECTIONS.some(q => q.ob === o.id && q.link && rectDist(st.x, st.y, q) < 40)) { const [lt] = linkParam(o, st.x, st.y), [lx, ly] = linkPoint(o, lt); st.x = Math.round(lx); st.y = Math.round(ly); }
 }
@@ -354,33 +369,46 @@ function linkPoint(o, t) {
   }
   return P[P.length - 1];
 }
-// which part of the linked network a point is in: the main base, a linked outpost (end of its link) or along a corridor
+// bases form a tree: each linked base's corridor runs to its parent (the main base, or another forward base)
+const inNet = o => !!o.link || g.obs.some(q => q.link && q.link.to === o);
+const parentOf = o => o.link ? (o.link.to || 'main') : null;
+function toMain(o) { for (let n = o, k = 0; n && k < 8; k++) { const p = parentOf(n); if (p === 'main') return true; n = p; } return false; }
+// is base n o itself or further out along o's branch?
+function under(n, o) { for (let k = 0; n && n !== 'main' && k < 8; k++) { if (n === o) return true; n = parentOf(n); } return false; }
+// which part of the linked network a point is in: the main base, a linked base, or along a corridor
 function zoneAt(x, y) {
-  if (x > C.x0 && x < C.x1 && y > C.y0 && y < C.y1) return { main: true };
-  for (const o of g.obs) {
-    if (!o.link) continue;
-    if (x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1) return { o, t: o.link.len };
-    const [t, d] = linkParam(o, x, y); if (d < LINK_D) return { o, t };
-  }
+  if (x > C.x0 && x < C.x1 && y > C.y0 && y < C.y1) return { n: 'main' };
+  for (const o of g.obs) if (inNet(o) && x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1) return { n: o };
+  for (const o of g.obs) { if (!o.link) continue; const [t, d] = linkParam(o, x, y); if (d < LINK_D) return { c: o, t }; }
   return null;
 }
+const rootOf = n => { for (let k = 0; n && n !== 'main' && parentOf(n) && k < 8; k++) n = parentOf(n); return n; };
+const netNode = (x, y) => { const z = zoneAt(x, y); return z ? z.n || z.c : null; };
 // the next point to walk to so a soldier goes through gates and corridors instead of over walls
 function navTo(s, tx, ty) {
   const sz = zoneAt(s.x, s.y), tz = zoneAt(tx, ty);
   if (!sz || !tz) return [tx, ty];
-  const so = sz.o || null, to = tz.o || null;
-  if (so === to) return !so || Math.abs(sz.t - tz.t) < 60 ? [tx, ty] : linkPoint(so, sz.t + Math.sign(tz.t - sz.t) * 70);
-  if (so) return sz.t > 30 ? linkPoint(so, sz.t - 70) : linkPoint(so, 0);
-  // in the main base: get onto the line through the gate, then follow it out
-  const [lt, ld] = linkParam(to, s.x, s.y);
-  return ld < 35 ? linkPoint(to, lt + 70) : to.link.lp[0];
+  const tn = tz.n || tz.c;                       // a corridor counts as part of the base at its far end
+  if (rootOf(sz.n || sz.c) !== rootOf(tn)) return [tx, ty];
+  if (sz.c) {                                     // in a corridor: walk along it towards the target
+    if (tz.c === sz.c) return Math.abs(sz.t - tz.t) < 60 ? [tx, ty] : linkPoint(sz.c, sz.t + Math.sign(tz.t - sz.t) * 70);
+    if (tz.n === sz.c) return sz.t > sz.c.link.len - 30 ? [tx, ty] : linkPoint(sz.c, sz.t + 70);
+    return under(tn, sz.c) ? linkPoint(sz.c, sz.t + 70) : sz.t > 30 ? linkPoint(sz.c, sz.t - 70) : linkPoint(sz.c, 0);
+  }
+  const N = sz.n;
+  if (N === tn) return [tx, ty];
+  // a branch further out holds the target: line up with that corridor's mouth, then follow it out
+  for (const c of g.obs) if (parentOf(c) === N && under(tn, c)) { const [lt, ld] = linkParam(c, s.x, s.y); return ld < 35 ? linkPoint(c, lt + 70) : c.link.lp[0]; }
+  // otherwise go back along this base's own corridor
+  if (N !== 'main' && N.link) { const [lt, ld] = linkParam(N, s.x, s.y); return ld < 35 ? linkPoint(N, lt - 70) : N.link.lp[N.link.lp.length - 1]; }
+  return [tx, ty];
 }
 // where to stand to fight a zombie that is at a linked outpost or in a corridor
 function netPoint(z, only) {
   for (const o of g.obs) {
-    if (!o.link || (only && o !== only)) continue;
-    if (z.x > o.x0 - 100 && z.x < o.x1 + 100 && z.y > o.y0 - 100 && z.y < o.y1 + 100) return [clamp(z.x, o.x0 + 50, o.x1 - 50), clamp(z.y, o.y0 + 45, o.y1 - 40)];
-    const [t, d] = linkParam(o, z.x, z.y); if (d < LINK_D + 100) return linkPoint(o, t);
+    if (!inNet(o) || (only && o !== only)) continue;
+    if (z.x > o.x0 - 100 && z.x < o.x1 + 100 && z.y > o.y0 - 100 && z.y < o.y1 + 100) return Object.assign([clamp(z.x, o.x0 + 50, o.x1 - 50), clamp(z.y, o.y0 + 45, o.y1 - 40)], { o });
+    if (!o.link) continue; const [t, d] = linkParam(o, z.x, z.y); if (d < LINK_D + 100) return Object.assign(linkPoint(o, t), { o });
   }
   return null;
 }
@@ -1099,7 +1127,7 @@ function updateSoldiers(dt) {
     g.soldiers.push({ i, home, x: home.x, y: home.y, hp: soldierMax(), max: soldierMax(), cd: rand(0, 0.5), ang: -1.57, walk: 0, respawnT: 0, skin: 'soldier' + (1 + i % 4) });
   }
   const net = g.obs.some(o => o.link);
-  for (const z of g.zombies) z.net = net && z.hp > 0 && !!netPoint(z);
+  for (const z of g.zombies) { const np = net && z.hp > 0 && netPoint(z); z.net = !!np; z.root = np ? rootOf(np.o) : null; }
   for (const s of g.soldiers) {
     if (s.hp <= 0) { s.respawnT -= dt; if (s.respawnT <= 0) { s.hp = s.max; s.x = s.home.x; s.y = s.home.y; } continue; }
     // defend: run to the stretch of wall under attack (or at whatever got inside), then fall back to the post
@@ -1139,9 +1167,9 @@ function fwdThreat(s) {
     if (z.hp <= 0 || z.type === 'nest') continue;
     let d;
     if (z.x > B.x0 - 140 && z.x < B.x1 + 140 && z.y > B.y0 - 140 && z.y < B.y1 + 140) d = dist(s, z) - 400;
-    else if (B.link && z.net && netPoint(z, B)) d = dist(s, z) - 200;
-    else if (B.link && nearMain(z)) d = dist(s, z) + (inside(z) ? -100 : 200);
-    else if (B.link && z.net) d = dist(s, z) + 400;
+    else if (inNet(B) && z.net && netPoint(z, B)) d = dist(s, z) - 200;
+    else if (toMain(B) && nearMain(z)) d = dist(s, z) + (inside(z) ? -100 : 200);
+    else if (inNet(B) && z.net && rootOf(B) === z.root) d = dist(s, z) + 400;
     else continue;
     if (d < bd) { bd = d; best = z; }
   }
@@ -1153,7 +1181,7 @@ function threatFor(s) {
   for (const z of g.zombies) {
     if (z.hp <= 0) continue;
     const nm = nearMain(z);
-    if (!nm && !z.net) continue;
+    if (!nm && z.root !== 'main') continue;
     const d = dist(s, z) - (inside(z) ? 400 : 0) + (nm ? 0 : 250);
     if (d < bd) { bd = d; best = z; }
   }
@@ -1451,7 +1479,7 @@ function currentPads() {
   for (const o of g.obs) { if (!o.link) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
     if (!o.link && o.lvl >= 2 && o.posts.every(id => g.done.has(id))) {
       if (!o._lp || g.time - o._lp.t > 1) o._lp = { t: g.time, plans: planLinks(o) };
-      for (const k in o._lp.plans) { const pl = o._lp.plans[k], [x, y] = linkPadPos(o, k); out.push({ id: o.id + 'link' + k, kind: 'oblink', ob: o.id, k, plan: pl, x, y, cost: linkCost(pl), name: 'Link → ' + SIDE_NAME[pl.m] + ' gate' }); }
+      for (const k in o._lp.plans) { const pl = o._lp.plans[k], [x, y] = linkPadPos(o, k); out.push({ id: o.id + 'link' + k, kind: 'oblink', ob: o.id, k, plan: pl, x, y, cost: linkCost(pl), name: 'Link → ' + gateName(pl.m) }); }
     }
     if (o.lvl < 3 && o.pads.every(q => g.done.has(q.id))) out.push({ id: o.id + 'up' + (o.lvl + 1), kind: 'obup', ob: o.id, x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2 + 8, cost: obUpCost(o), name: 'Upgrade Base ' + '★'.repeat(o.lvl + 1) }); }
   const next = STEPS.filter(q => !g.done.has(q.id) && (!q.route || g.routes.includes(q.route)) && (!q.id.match(/^(wL3|wR3|barracks2|t7|t8)$/) || g.expanded)).slice(0, 2);
@@ -1498,7 +1526,7 @@ function complete(p) {
   let px = p.x, py = p.y;
   if (p.kind === 'tower') addStruct({ kind: 'tower', type: p.type, x: p.x, y: p.y, base: p.cost, hp: 160, max: 160, ob: p.ob || null });
   else if (p.kind === 'post') addStruct({ kind: 'post', sid: p.id, ob: p.ob, x: p.x, y: p.y, base: p.cost, hp: 140, max: 140 });
-  else if (p.kind === 'oblink') { const o = obOf(p.ob), pl = planLink(o, p.k); if (pl) { buildLink(o, pl); for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'SOLDIERS CAN MOVE BETWEEN BASES · POWERED BY THE LINK' }; } else g.coins += p.cost; }
+  else if (p.kind === 'oblink') { const o = obOf(p.ob), pl = planLink(o, p.k); if (pl) { buildLink(o, pl); for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'SOLDIERS CAN MOVE BETWEEN BASES · POWERED BY THE LINK' }; for (const q of g.obs) q._lp = null; } else g.coins += p.cost; }
   else if (p.kind === 'obup') { upgradeOutpost(obOf(p.ob)); px = p.x; py = p.y; }
   else if (p.kind === 'obkit') { g.carry = { kind: 'ob', cost: p.cost }; g.banner = { text: 'PLACE YOUR FORWARD BASE', t: 0, col: '#7dff6a', sub: 'WALK ANYWHERE, THEN TAP PLACE HERE' }; px = g.hero.x; py = g.hero.y; }
   else if (p.kind === 'fixtower') { Object.assign(p.s, { broken: false, hp: p.s.max, pop: 0 }); px = p.s.x; py = p.s.y; }
