@@ -295,7 +295,7 @@ function linkOk(P, o) {
   return true;
 }
 function planLinks(o) {
-  const best = {};
+  const best = {}, all = {};
   const cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2;
   for (const [m, mx, my] of [['N', 0, -1], ['W', -1, 0], ['E', 1, 0]]) for (const [k, kx, ky] of [['N', 0, -1], ['S', 0, 1], ['W', -1, 0], ['E', 1, 0]]) {
     const G = GATES[m], S = m === 'N' ? [G.x + G.w / 2, G.y] : m === 'W' ? [G.x, G.y + G.h / 2] : [G.x + G.w, G.y + G.h / 2];
@@ -304,9 +304,10 @@ function planLinks(o) {
     for (const K of [[E1[0], S1[1]], [S1[0], E1[1]]]) {
       const P = cleanPath([S, S1, K, E1, E]); if (!P || !linkOk(P, o)) continue;
       let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
-      if (!best[k] || len < best[k].len) best[k] = { pts: P, len, m, k };
+      (all[k] = all[k] || []).push({ pts: P, len, m, k });
     }
   }
+  for (const k in all) { const L = all[k].sort((a, b) => a.len - b.len), i = ((o.route && o.route[k]) || 0) % L.length; best[k] = Object.assign({ i, n: L.length }, L[i]); }
   return best;
 }
 const planLink = (o, k) => { const all = planLinks(o); if (k) return all[k] || null; return Object.values(all).sort((a, b) => a.len - b.len)[0] || null; };
@@ -391,6 +392,8 @@ function towerSpotOk(x, y, s) {
   if (currentPads().some(q => Math.hypot(q.x - x, q.y - y) < 70)) return false;
   return true;
 }
+const routeBtn = () => ({ x: W / 2, y: H - 225, w: 260, h: 56 });
+function linkNear() { if (g.carry) return null; for (const p of currentPads()) if (p.kind === 'oblink' && Math.hypot(p.x - g.hero.x, p.y - g.hero.y) < 140) return p; return null; }
 const carryBtns = () => ({ place: { x: W / 2 - 40, y: H - 150, w: 210, h: 60 }, cancel: { x: W / 2 + 112, y: H - 150, w: 60, h: 60 } });
 function nearTower() {
   if (g.carry || g.hero.dead) return null;
@@ -415,7 +418,8 @@ function carryCancel() {
   g.carry = null; sfx('pay');
 }
 function drawCarryHUD() {
-  const B = carryBtns(), nt = nearTower(), p = B.place;
+  const B = carryBtns(), nt = nearTower(), p = B.place, lk = linkNear();
+  if (lk && lk.plan.n > 1) { const r = routeBtn(); ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(40,150,60,0.94)'; rr(ctx, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 16); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 19px system-ui'; ctx.fillText('⇄ CHANGE ROUTE ' + (lk.plan.i + 1) + '/' + lk.plan.n, r.x, r.y + 1); ctx.restore(); ctx.textBaseline = 'alphabetic'; }
   if (!g.carry && !nt) return;
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (g.carry) {
@@ -628,10 +632,29 @@ function pushOut(p, r, R) {
   const l = p.x - R.x, rt = R.x + R.w - p.x, t = p.y - R.y, b = R.y + R.h - p.y, m = Math.min(l, rt, t, b);
   if (m === l) p.x = R.x - r; else if (m === rt) p.x = R.x + R.w + r; else if (m === t) p.y = R.y - r; else p.y = R.y + R.h + r;
 }
-const gateUp = gid => !!(g.gates[gid] && g.gates[gid].hp > 0);
+// where a corridor meets a base the gate is removed: the two bases become one walled area
+const linkOpen = gid => g.obs.some(o => o.link && (o.link.m === gid || o.id + o.link.k === gid));
+const gateUp = gid => !!(g.gates[gid] && g.gates[gid].hp > 0) && !linkOpen(gid);
 const lerpAngle = (a, b, t) => { const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return a + d * Math.min(1, t); };
 const angDiff = (a, b) => Math.abs(((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
 const wallUp = id => g.walls.has(id);
+// does the move from (ax,ay) to (bx,by) pass through rect R grown by m?
+function segHitsRect(ax, ay, bx, by, R, m) {
+  const x0 = R.x - m, x1 = R.x + R.w + m, y0 = R.y - m, y1 = R.y + R.h + m, dx = bx - ax, dy = by - ay;
+  let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p; if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return true;
+}
+// a zombie shoved by the horde must never end up on the far side of a standing wall or gate
+function noTunnel(z) {
+  if (z.lx == null) return;
+  const hit = R => !(z.lx > R.x - 2 && z.lx < R.x + R.w + 2 && z.ly > R.y - 2 && z.ly < R.y + R.h + 2) && segHitsRect(z.lx, z.ly, z.x, z.y, R, 0);
+  for (const q of SECTIONS) if (g.walls.has(q.id) && secLive(q) && hit(q)) { z.x = z.lx; z.y = z.ly; return; }
+  for (const gid in g.gates) if (gateUp(gid) && hit(GATES[gid])) { z.x = z.lx; z.y = z.ly; return; }
+}
 function collideWalls(p, r, isZombie) {
   for (const q of SECTIONS) if (g.walls.has(q.id) && secLive(q)) { const bx = p.x, by = p.y; pushOut(p, r, q); if (isZombie && q.fwd && (bx !== p.x || by !== p.y)) p.bump = { wall: q.id }; }
   if (isZombie) for (const gid in g.gates) if (gateUp(gid)) { const bx = p.x, by = p.y; pushOut(p, r, GATES[gid]); if (GATES[gid].fwd && (bx !== p.x || by !== p.y)) p.bump = { gate: gid }; }
@@ -940,7 +963,7 @@ function updateZombies(dt) {
       }
     }
   }
-  for (const z of zs) if (z.type !== 'nest') collideWalls(z, z.r, true);
+  for (const z of zs) if (z.type !== 'nest') { noTunnel(z); collideWalls(z, z.r, true); z.lx = z.x; z.ly = z.y; }
   g.zombies = zs.filter(z => z.hp > 0);
 }
 // a zombie at the end of the road looks for a hole in the wall or an open gate,
@@ -967,12 +990,12 @@ function routeVia(x, y, out) {
   }
   return best || [];
 }
-function routeOpen(id) { return id[0] === 'g' ? !gateUp(id[1]) : !g.walls.has(id); }
+function routeOpen(id) { return id[0] === 'g' ? !gateUp(id[1]) && !linkOpen(id[1]) : !g.walls.has(id); }
 function pickRoute(z) {
   if (z.route && z.route.length && routeOpen(z.routeId)) return true;
   let best = null, bl = 1e9;
   const opts = SECTIONS.filter(q => !q.fwd && !g.walls.has(q.id) && secLive(q)).map(q => [q.id, q.out, q.inn]);
-  for (const gid of MAIN_GATES) if (!gateUp(gid)) opts.push(['g' + gid, GATES[gid].out, GATES[gid].inn]);
+  for (const gid of MAIN_GATES) if (!gateUp(gid) && !linkOpen(gid)) opts.push(['g' + gid, GATES[gid].out, GATES[gid].inn]);
   for (const [id, out, inn] of opts) {
     const r = [...routeVia(z.x, z.y, out), out, inn];
     let L = 0, px = z.x, py = z.y;
@@ -1394,7 +1417,7 @@ function updateCoins(dt) {
   for (const c of g.coins_) {
     c.t += dt;
     if (!c.fly) {
-      if (c.z > 0 || c.vz > 0) { c.x += c.vx * dt; c.y += c.vy * dt; c.vz -= 700 * dt; c.z += c.vz * dt; if (c.z <= 0) { c.z = 0; c.vz = c.vz < -90 ? -c.vz * 0.35 : 0; c.vx *= 0.5; c.vy *= 0.5; } }
+      if (c.z > 0 || c.vz > 0) { const nx = c.x + c.vx * dt, ny = c.y + c.vy * dt; if (SECTIONS.some(q => g.walls.has(q.id) && secLive(q) && segHitsRect(c.x, c.y, nx, ny, q, 4))) { c.vx = -c.vx * 0.5; c.vy = -c.vy * 0.5; } else { c.x = nx; c.y = ny; } c.vz -= 700 * dt; c.z += c.vz * dt; if (c.z <= 0) { c.z = 0; c.vz = c.vz < -90 ? -c.vz * 0.35 : 0; c.vx *= 0.5; c.vy *= 0.5; } }
       if (!h.dead && c.t > 0.35 && (Math.hypot(c.x - h.x, c.y - h.y) < 130 || c.t > 12)) { c.fly = true; c.sp = 120; }
     } else if (!h.dead || c.t > 12) {
       const tx = h.dead ? HQ.x : h.x, ty = h.dead ? HQ.y : h.y - 30;
@@ -1418,7 +1441,7 @@ function segDist(x, y, P) {
 function stepCost(base, lvl) { return Math.round(base * (0.9 + 0.8 * lvl) / 5) * 5; }
 function currentPads() {
   const out = [];
-  for (const gid in g.gates) if (g.gates[gid].hp <= 0 && !GATES[gid].fwd) out.push({ id: 'repair' + gid + g.wave, kind: 'repair', gid, x: GATES[gid].pad[0], y: GATES[gid].pad[1], cost: 20 + 5 * g.wave, name: 'Rebuild Gate' });
+  for (const gid in g.gates) if (g.gates[gid].hp <= 0 && !GATES[gid].fwd && !linkOpen(gid)) out.push({ id: 'repair' + gid + g.wave, kind: 'repair', gid, x: GATES[gid].pad[0], y: GATES[gid].pad[1], cost: 20 + 5 * g.wave, name: 'Rebuild Gate' });
   for (const id of g.wallLost) if (secLive(SEC[id]) && !SEC[id].fwd) out.push({ id: 'rewall' + id + g.wave, kind: 'rewall', wid: id, x: SEC[id].pad[0], y: SEC[id].pad[1], cost: 10 + 3 * g.wave, name: 'Rebuild Wall' });
   for (const s of g.structs) if (s.broken) out.push({ id: 'fix' + s.id + g.wave, kind: 'fixtower', s, x: s.x, y: s.y + 58, cost: Math.round(s.base * 0.35 / 5) * 5 + 10, name: s.kind === 'post' ? 'Repair Post' : 'Repair Tower' });
   // the forward base opens up once the main base has its first big guns
@@ -1426,7 +1449,7 @@ function currentPads() {
   for (const o of g.obs) { if (!o.link) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
     if (!o.link && o.lvl >= 2 && o.posts.every(id => g.done.has(id))) {
       if (!o._lp || g.time - o._lp.t > 1) o._lp = { t: g.time, plans: planLinks(o) };
-      for (const k in o._lp.plans) { const pl = o._lp.plans[k], [x, y] = linkPadPos(o, k); out.push({ id: o.id + 'link' + k, kind: 'oblink', ob: o.id, k, plan: pl, x, y, cost: linkCost(pl), name: 'Link ' + SIDE_NAME[k] + ' → ' + SIDE_NAME[pl.m] + ' gate' }); }
+      for (const k in o._lp.plans) { const pl = o._lp.plans[k], [x, y] = linkPadPos(o, k); out.push({ id: o.id + 'link' + k, kind: 'oblink', ob: o.id, k, plan: pl, x, y, cost: linkCost(pl), name: 'Link → ' + SIDE_NAME[pl.m] + ' gate' }); }
     }
     if (o.lvl < 3 && o.pads.every(q => g.done.has(q.id))) out.push({ id: o.id + 'up' + (o.lvl + 1), kind: 'obup', ob: o.id, x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2 + 8, cost: obUpCost(o), name: 'Upgrade Base ' + '★'.repeat(o.lvl + 1) }); }
   const next = STEPS.filter(q => !g.done.has(q.id) && (!q.route || g.routes.includes(q.route)) && (!q.id.match(/^(wL3|wR3|barracks2|t7|t8)$/) || g.expanded)).slice(0, 2);
@@ -2110,7 +2133,7 @@ function drawWorld() {
   // depth-sorted things
   const items = [];
   wallItems(items);
-  for (const gid in g.gates) items.push({ y: GATES[gid].y + GATES[gid].h + 1, d: () => drawGate(gid, false) });
+  for (const gid in g.gates) if (!linkOpen(gid)) items.push({ y: GATES[gid].y + GATES[gid].h + 1, d: () => drawGate(gid, false) });
   items.push({ y: HQ.y, d: drawHQ });
   for (const s of g.structs) items.push({ y: s.y, d: () => s.carried ? (ctx.save(), ctx.globalAlpha = 0.65, drawTower(s), ctx.restore()) : s.kind === 'post' ? drawPost(s) : s.kind === 'tower' ? drawTower(s) : s.kind === 'barracks' ? drawBarracks(s) : drawTable(s.x, s.y, false, s.pop) });
   for (const z of g.zombies) items.push({ y: z.y, d: () => drawZombie(z) });
@@ -2127,7 +2150,7 @@ function drawWorld() {
   const h = g.hero;
   if (!h.dead) bar(h.x, h.y - 80, 56, 7, h.hp / h.max, '#5bea4a');
   for (const s of g.soldiers) if (s.hp > 0 && s.hp < s.max) bar(s.x, s.y - 64, 36, 5, s.hp / s.max, '#5bea4a');
-  for (const gid in g.gates) { const gt = g.gates[gid], G = GATES[gid]; if (gt.hp > 0) bar(G.x + G.w / 2, G.horiz ? G.y - 90 : G.y - 80, G.horiz ? 96 : 70, 9, gt.hp / gt.max, gt.electric ? '#3fd0ff' : '#ffb02e'); }
+  for (const gid in g.gates) { const gt = g.gates[gid], G = GATES[gid]; if (gt.hp > 0 && !linkOpen(gid)) bar(G.x + G.w / 2, G.horiz ? G.y - 90 : G.y - 80, G.horiz ? 96 : 70, 9, gt.hp / gt.max, gt.electric ? '#3fd0ff' : '#ffb02e'); }
   for (const id in g.wallHp) { const w = g.wallHp[id], q = SEC[id]; if (w.hp < w.max && secLive(q)) bar(q.x + q.w / 2, q.y - 64, Math.min(80, Math.max(q.w, q.h) * 0.6), 6, w.hp / w.max, g.wallLvl >= 2 ? '#7fc4ff' : '#c9d0d8'); }
   for (const s of g.structs) if ((s.kind === 'tower' || s.kind === 'post') && !s.broken && s.hp < s.max) bar(s.x, s.y - 150, 60, 6, s.hp / s.max, '#ffb02e');
   bar(HQ.x, HQ.y - 190 - shelterCount() * 30, 110, 10, g.hq.hp / g.hq.max, g.hq.hp / g.hq.max > 0.35 ? '#5bea4a' : '#ff4a3a');
@@ -2407,6 +2430,7 @@ canvas.addEventListener('pointerdown', e => {
   const CB = carryBtns(), inR = r => Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.y - r.y) < r.h / 2;
   if (g.carry && inR(CB.place)) { carryPlace(); return; }
   if (g.carry && inR(CB.cancel)) { carryCancel(); return; }
+  const lk = linkNear(); if (lk && lk.plan.n > 1 && inR(routeBtn())) { const o = obOf(lk.ob); o.route = o.route || {}; o.route[lk.k] = (o.route[lk.k] || 0) + 1; o._lp = null; sfx('pay'); return; }
   if (!g.carry && nearTower() && inR(CB.place)) { pickTower(nearTower()); return; }
   const hb = shelterBtn(); if (Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 8) { openShelter(); return; }
   if (g.wave >= 2 && Math.hypot(p.x - sb.x, p.y - sb.y) < sb.r + 8) { airstrike(); return; }
