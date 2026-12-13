@@ -8,7 +8,9 @@
 // ---------- world layout ----------
 const W = 540;                       // logical canvas width
 const ZOOM = 0.8;
-const WW = 1800, WH = 2600;          // world size
+const WW = 1800, WH = 2600;          // core area (base, roads)
+// the playable world reaches well past the core on every side
+const MX0 = -500, MY0 = -700, MX1 = 2300, MY1 = 2900;
 const C = { x0: 600, x1: 1200, y0: 1680, y1: 2240, t: 30 };   // walled compound
 const MAINBOX = C;
 const HQ = { x: 900, y: 2090 };
@@ -22,18 +24,18 @@ const MAIN_GATES = ['N', 'W', 'E'];
 // the road network: entrances on the map edge, forks and crossings, all ending at one of the three gates.
 // every wave picks random entrances and every zombie picks a random branch at each fork.
 const NODES = {
-  eN: [900, -60], eNW: [-60, 380], eNE: [1860, 260], eW: [-60, 1250], eE: [1860, 1150], eSW: [-60, 2420], eSE: [1860, 2480],
+  eN: [900, MY0 - 60], eNW: [MX0 - 60, 300], eNE: [MX1 + 60, 180], eW: [MX0 - 60, 1250], eE: [MX1 + 60, 1150], eSW: [MX0 - 60, 2600], eSE: [MX1 + 60, 2650],
   A: [600, 450], B: [1200, 520], H: [900, 1080], M: [900, 1400], Wh: [300, 1500], Eh: [1500, 1450], SWh: [330, 2200], SEh: [1480, 2230],
   gN: [900, 1636], gW: [556, 1950], gE: [1244, 1950],
 };
 const EDGES = [
-  ['eN', 'A', [[800, 150]], 1], ['eN', 'B', [[1000, 180]], 1], ['eNW', 'A', [[300, 380]]], ['eNE', 'B', [[1550, 300]]],
+  ['eN', 'A', [[1000, -380], [800, 150]], 1], ['eN', 'B', [[1000, -380], [1000, 180]], 1], ['eNW', 'A', [[-150, 420], [300, 380]]], ['eNE', 'B', [[1950, 120], [1550, 300]]],
   ['A', 'H', [[560, 800], [780, 950]]], ['B', 'H', [[1240, 850], [1020, 960]]], ['A', 'Wh', [[380, 900]], 1], ['B', 'Eh', [[1450, 950]], 1],
   ['H', 'M', []], ['M', 'gN', []], ['Wh', 'M', [[560, 1300]], 1], ['Eh', 'M', [[1240, 1290]], 1],
-  ['eNW', 'Wh', [[120, 800]], 1], ['eNE', 'Eh', [[1700, 800]], 1], ['A', 'B', [[900, 600]], 1],
-  ['eW', 'Wh', [[150, 1300]]], ['eE', 'Eh', [[1650, 1200]]],
+  ['eNW', 'Wh', [[-150, 420], [120, 800]], 1], ['eNE', 'Eh', [[1950, 120], [1700, 800]], 1], ['A', 'B', [[900, 600]], 1],
+  ['eW', 'Wh', [[-200, 1180], [150, 1300]]], ['eE', 'Eh', [[2000, 1240], [1650, 1200]]],
   ['Wh', 'gW', [[260, 1800], [420, 1950]]], ['Eh', 'gE', [[1600, 1750], [1380, 1950]]],
-  ['eSW', 'SWh', [[150, 2430]]], ['SWh', 'gW', [[430, 1990]]], ['eSE', 'SEh', [[1650, 2450]]], ['SEh', 'gE', [[1370, 2000]]],
+  ['eSW', 'SWh', [[-150, 2560], [150, 2430]]], ['SWh', 'gW', [[430, 1990]]], ['eSE', 'SEh', [[1950, 2620], [1650, 2450]]], ['SEh', 'gE', [[1370, 2000]]],
 ].map(([a, b, via, opt], i) => ({ i, a, b, opt: !!opt, pts: [NODES[a], ...via, NODES[b]] }));
 // optional roads come and go: each game starts with its own layout, and every few waves the roads shift
 const edgeOn = e => !e.opt || g.edgeOn.has(e.i);
@@ -150,7 +152,7 @@ const wallMax = id => { const q = SEC[id], o = q && q.ob && obOf(q.ob); return M
 const obGate = o => { const el = g.electric || o.lvl >= 2, hp = Math.round((el ? 650 : 300) * OB_LVL[o.lvl].hp); return { hp, max: hp, electric: el, cd: 0, hitT: 0, pop: 0 }; };
 // a grown outpost keeps its old footprint inside the new one, shifting to whichever side has room
 function obFits(b, self) {
-  if (b.x0 < 60 || b.y0 < 60 || b.x1 > WW - 60 || b.y1 > WH - 60) return false;
+  if (b.x0 < MX0 + 60 || b.y0 < MY0 + 60 || b.x1 > MX1 - 60 || b.y1 > MY1 - 60) return false;
   if (b.x1 > C.x0 - 110 && b.x0 < C.x1 + 110 && b.y1 > C.y0 - 110 && b.y0 < EXP_Y1 + 60) return false;
   if (g.obs.some(o => o !== self && o.link && o.link.rects.some(r => rectsOverlap(b, r, 40)))) return false;
   if (nestNear(b, 140)) return false;
@@ -213,7 +215,7 @@ const nearBases = (x, y, m) => g.obs.some(o => (x > o.x0 - m && x < o.x1 + m && 
 const nestNear = (B, m) => g.zombies.some(z => z.type === 'nest' && z.hp > 0 && z.x > B.x0 - m && z.x < B.x1 + m && z.y > B.y0 - m && z.y < B.y1 + m);
 const rectDist = (x, y, R) => Math.hypot(x - clamp(x, R.x, R.x + R.w), y - clamp(y, R.y, R.y + R.h));
 function obValid(b) {
-  if (b.x0 < 60 || b.y0 < 60 || b.x1 > WW - 60 || b.y1 > WH - 60) return false;
+  if (b.x0 < MX0 + 60 || b.y0 < MY0 + 60 || b.x1 > MX1 - 60 || b.y1 > MY1 - 60) return false;
   if (b.x1 > C.x0 - 110 && b.x0 < C.x1 + 110 && b.y1 > C.y0 - 110 && b.y0 < EXP_Y1 + 60) return false;
   for (const o of g.obs) if (b.x1 > o.x0 - 60 && b.x0 < o.x1 + 60 && b.y1 > o.y0 - 60 && b.y0 < o.y1 + 60) return false;
   if (g.obs.some(o => o.link && o.link.rects.some(r => rectsOverlap(b, r, 40)))) return false;
@@ -252,7 +254,7 @@ function placeOutpost(x, y) {
   for (let i = 1; i <= np; i++) {
     const f = i / (np + 1), mx = ax + (bx - ax) * f, my = ay + (by - ay) * f;
     let px = mx, py = my;
-    for (const off of [0, 70, -70, 140, -140]) { const tx = mx + ux * off, ty = my + uy * off; if (tx > 60 && tx < WW - 60 && ty > 100 && ty < WH - 60 && distToPath(tx, ty, true) > 60) { px = tx; py = ty; break; } }
+    for (const off of [0, 70, -70, 140, -140]) { const tx = mx + ux * off, ty = my + uy * off; if (tx > MX0 + 60 && tx < MX1 - 60 && ty > MY0 + 100 && ty < MY1 - 60 && distToPath(tx, ty, true) > 60) { px = tx; py = ty; break; } }
     const q = { id: o.id + 'p' + i, kind: 'post', ob: o.id, x: Math.round(px), y: Math.round(py), cost: 80, name: 'Supply Post' };
     o.postPads.push(q); o.posts.push(q.id);
   }
@@ -286,7 +288,7 @@ function linkOk(P, o) {
   const MB = { x0: C.x0, x1: C.x1, y0: C.y0, y1: EXP_Y1 };
   for (let i = 0; i < P.length - 1; i++) {
     const R = legRect(P[i], P[i + 1], LINK_D);
-    if (R.x0 < 40 || R.y0 < 40 || R.x1 > WW - 40 || R.y1 > WH - 40) return false;
+    if (R.x0 < MX0 + 40 || R.y0 < MY0 + 40 || R.x1 > MX1 - 40 || R.y1 > MY1 - 40) return false;
     if (nestNear(R, 120)) return false;
     if (i > 0 && rectsOverlap(R, MB, -2)) return false;
     if (i < P.length - 2 && rectsOverlap(R, o, -2)) return false;
@@ -384,7 +386,7 @@ function netPoint(z, only) {
 }
 // ---------- carrying: place a new outpost, or pick up a tower and set it down somewhere else ----------
 function towerSpotOk(x, y, s) {
-  if (x < 60 || x > WW - 60 || y < 110 || y > WH - 40) return false;
+  if (x < MX0 + 60 || x > MX1 - 60 || y < MY0 + 110 || y > MY1 - 40) return false;
   if (distToPath(x, y, true) < 55 || Math.hypot(x - HQ.x, y - HQ.y) < 120 || Math.hypot(x - TABLE_POS.x, y - TABLE_POS.y) < 90) return false;
   if (g.structs.some(o => o !== s && Math.hypot(o.x - x, o.y - y) < 85)) return false;
   for (const q of SECTIONS) if (secLive(q) && rectDist(x, y, q) < 48) return false;
@@ -658,7 +660,7 @@ function noTunnel(z) {
 function collideWalls(p, r, isZombie) {
   for (const q of SECTIONS) if (g.walls.has(q.id) && secLive(q)) { const bx = p.x, by = p.y; pushOut(p, r, q); if (isZombie && q.fwd && (bx !== p.x || by !== p.y)) p.bump = { wall: q.id }; }
   if (isZombie) for (const gid in g.gates) if (gateUp(gid)) { const bx = p.x, by = p.y; pushOut(p, r, GATES[gid]); if (GATES[gid].fwd && (bx !== p.x || by !== p.y)) p.bump = { gate: gid }; }
-  p.x = clamp(p.x, 20, WW - 20); p.y = clamp(p.y, -80, WH - 20);
+  p.x = clamp(p.x, MX0 - 80, MX1 + 80); p.y = clamp(p.y, MY0 - 80, MY1 - 20);
 }
 
 // ---------- game state ----------
@@ -697,7 +699,7 @@ function spawnNests() {
   // spots off the roads, out towards the map edge, far apart
   const cands = [];
   for (let i = 0; i < 400 && cands.length < 3; i++) {
-    const x = rand(140, WW - 140), y = rand(120, 1450);
+    const x = rand(MX0 + 160, MX1 - 160), y = rand(MY0 + 160, 1450);
     if (distToPath(x, y) < 130 || Math.hypot(x - HQ.x, y - HQ.y) < 900 || cands.some(c => Math.hypot(c.x - x, c.y - y) < 600) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 150) || nearBases(x, y, 260)) continue;
     cands.push({ x, y });
   }
@@ -1564,7 +1566,7 @@ function gameOver() {
 const viewW = () => W / ZOOM, viewHh = () => H / ZOOM;
 function camTarget() {
   const h = g.hero, x = h.dead ? HQ.x : h.x, y = h.dead ? HQ.y : h.y;
-  return { x: clamp(x - viewW() / 2, 0, WW - viewW()), y: clamp(y - viewHh() * 0.52, -60, WH - viewHh()) };
+  return { x: clamp(x - viewW() / 2, MX0, MX1 - viewW()), y: clamp(y - viewHh() * 0.52, MY0, MY1 - viewHh()) };
 }
 function snapCam() { const t = camTarget(); g.cam.x = t.x; g.cam.y = t.y; }
 function followCam(dt) { const t = camTarget(), k = Math.min(1, dt * 6); g.cam.x += (t.x - g.cam.x) * k; g.cam.y += (t.y - g.cam.y) * k; }
@@ -1594,23 +1596,24 @@ function distToPath(x, y, all) {
   return best;
 }
 function buildBackground() {
-  bg = document.createElement('canvas'); bg.width = WW; bg.height = WH;
-  const b = bg.getContext('2d'), R = rng(77);
-  b.fillStyle = '#5b8a3c'; b.fillRect(0, 0, WW, WH);
-  for (let i = 0; i < 2000; i++) {                          // soft grass patches
-    const x = R() * WW, y = R() * WH, r = 20 + R() * 70;
+  bg = document.createElement('canvas'); bg.width = MX1 - MX0; bg.height = MY1 - MY0;
+  const b = bg.getContext('2d'), R = rng(77); b.translate(-MX0, -MY0);
+  const BW = MX1 - MX0, BH = MY1 - MY0, rx = () => MX0 + R() * BW, ry = () => MY0 + R() * BH;
+  b.fillStyle = '#5b8a3c'; b.fillRect(MX0, MY0, BW, BH);
+  for (let i = 0; i < 3800; i++) {                          // soft grass patches
+    const x = rx(), y = ry(), r = 20 + R() * 70;
     b.fillStyle = R() < 0.5 ? 'rgba(40,80,30,0.10)' : 'rgba(150,190,90,0.08)';
     b.beginPath(); b.ellipse(x, y, r, r * 0.6, 0, 0, 6.283); b.fill();
   }
-  for (let i = 0; i < 6000; i++) {                          // grass blades
-    const x = R() * WW, y = R() * WH;
+  for (let i = 0; i < 11000; i++) {                         // grass blades
+    const x = rx(), y = ry();
     b.strokeStyle = R() < 0.5 ? 'rgba(35,70,25,0.45)' : 'rgba(170,210,110,0.35)'; b.lineWidth = 1.5;
     b.beginPath(); b.moveTo(x, y); b.lineTo(x + R() * 4 - 2, y - 4 - R() * 5); b.stroke();
   }
   // the road the horde walks down
   const road = (w, col) => { for (const e of EDGES) { if (!edgeOn(e)) continue; b.strokeStyle = col; b.lineWidth = w; b.lineJoin = 'round'; b.lineCap = 'round'; b.beginPath(); e.pts.forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); if (GATE_NODE[e.b]) { const G = GATES[GATE_NODE[e.b]]; b.lineTo(G.x + G.w / 2, G.y + G.h / 2); } b.stroke(); } };
   road(138, 'rgba(70,50,30,0.35)'); road(122, '#9b7a52'); road(96, '#a8875c');
-  for (let i = 0; i < 700; i++) { const x = R() * WW, y = R() * WH; if (distToPath(x, y) < 55) { b.fillStyle = R() < 0.5 ? 'rgba(80,58,35,0.35)' : 'rgba(200,170,120,0.3)'; b.fillRect(x, y, 3 + R() * 4, 2 + R() * 3); } }
+  for (let i = 0; i < 1300; i++) { const x = rx(), y = ry(); if (distToPath(x, y) < 55) { b.fillStyle = R() < 0.5 ? 'rgba(80,58,35,0.35)' : 'rgba(200,170,120,0.3)'; b.fillRect(x, y, 3 + R() * 4, 2 + R() * 3); } }
   // compound floor: concrete slabs
   b.fillStyle = '#9aa0a6'; b.fillRect(C.x0, C.y0, C.x1 - C.x0, C.y1 - C.y0);
   for (let y = C.y0; y < C.y1; y += 50) for (let x = C.x0; x < C.x1; x += 50) {
@@ -1649,8 +1652,8 @@ function buildBackground() {
   chevrons = EDGES.map(e => pathPoints(e.pts, 64));
   if (scenery.length) return;      // trees stay put when the roads shift or the base grows
   const kinds = ['tr_tree', 'tr_tree', 'tr_trees', 'tr_bushes', 'tr_rocks'];
-  for (let i = 0; i < 1200 && scenery.length < 170; i++) {
-    const x = 30 + R() * (WW - 60), y = 40 + R() * (WH - 60);
+  for (let i = 0; i < 2400 && scenery.length < 320; i++) {
+    const x = MX0 + 30 + R() * (MX1 - MX0 - 60), y = MY0 + 40 + R() * (MY1 - MY0 - 60);
     if (distToPath(x, y, true) < 120 || (x > C.x0 - 140 && x < C.x1 + 140 && y > C.y0 - 260 && y < EXP_Y1 + 60) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 110) || STEPS.some(q => q.kind === 'tower' && Math.hypot(q.x - x, q.y - y) < 110)) continue;
     if (scenery.some(s => Math.hypot(s.x - x, s.y - y) < 80)) continue;
     scenery.push({ k: kinds[Math.floor(R() * kinds.length)], x, y, w: 120 + R() * 50, flip: R() < 0.5 });
@@ -2116,8 +2119,8 @@ function drawWorld() {
   ctx.translate(-g.cam.x + rand(-sh, sh), -g.cam.y + rand(-sh, sh));
   const vx = g.cam.x, vy = g.cam.y, vw = viewW(), vh = viewHh();
   ctx.fillStyle = '#4a7432'; ctx.fillRect(vx - 40, vy - 40, vw + 80, vh + 80);
-  const sx = Math.max(0, vx), sy = Math.max(0, vy);
-  ctx.drawImage(bg, sx, sy, Math.min(WW - sx, vw + 2), Math.min(WH - sy, vh + 2), sx, sy, Math.min(WW - sx, vw + 2), Math.min(WH - sy, vh + 2));
+  const sx = Math.max(MX0, vx), sy = Math.max(MY0, vy), sw = Math.min(MX1 - sx, vw + 2), shh = Math.min(MY1 - sy, vh + 2);
+  ctx.drawImage(bg, sx - MX0, sy - MY0, sw, shh, sx, sy, sw, shh);
   for (const d of g.decals) { const im = IMG[d.im]; if (!im) continue; ctx.save(); ctx.globalAlpha = 0.55; ctx.translate(d.x, d.y); ctx.rotate(d.a); ctx.scale(d.s, d.s * 0.6); ctx.drawImage(im, -im.width / 2, -im.height / 2); ctx.restore(); }
   drawInfection();
   drawChevrons();
@@ -2203,7 +2206,7 @@ function drawHUD(pads) {
   // incoming! red markers at the screen edge pointing at this wave's entrances
   if (g.wave && g.time - (g.hotT || -99) < 9 && !g.over) {
     for (const e of g.hot) {
-      const [ex, ey] = NODES[e], sx = (clamp(ex, 0, WW) - g.cam.x) * ZOOM, sy = (clamp(ey, 0, WH) - g.cam.y) * ZOOM;
+      const [ex, ey] = NODES[e], sx = (clamp(ex, MX0, MX1) - g.cam.x) * ZOOM, sy = (clamp(ey, MY0, MY1) - g.cam.y) * ZOOM;
       const cx = W / 2, cy = H / 2, a = Math.atan2(sy - cy, sx - cx);
       const k = Math.min((W / 2 - 40) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - 100) / Math.abs(Math.sin(a) || 1e-6));
       const ax = cx + Math.cos(a) * k, ay = cy + Math.sin(a) * k, pulse = 1 + 0.15 * Math.sin(g.time * 10);
@@ -2473,7 +2476,7 @@ function frame(t) {
   if (g) {
     if (state === 'play') { update(dt); if (g.fast) update(dt); }
     else if (state === 'shelter') g.time += dt;
-    else if (state === 'menu') { g.time += dt; g.cam.x = HQ.x - viewW() / 2 + Math.sin(g.time * 0.15) * 160; g.cam.y = clamp(C.y0 - viewHh() * 0.55, 0, WH - viewHh()); }
+    else if (state === 'menu') { g.time += dt; g.cam.x = HQ.x - viewW() / 2 + Math.sin(g.time * 0.15) * 160; g.cam.y = clamp(C.y0 - viewHh() * 0.55, MY0, MY1 - viewHh()); }
   }
   render();
   requestAnimationFrame(frame);
