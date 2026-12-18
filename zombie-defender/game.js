@@ -562,12 +562,13 @@ const ART_FS = 192;
 function drawArt(k, x, y, w, o = {}) {
   const a = ART[k]; if (!a) return;
   let img = a.img, sx = 0;
-  if (o.anim && a.anims[o.anim] && a.anims[o.anim].img) { img = a.anims[o.anim].img; sx = Math.min(a.anims[o.anim].n - 1, o.frame || 0) * ART_FS; }
+  if (o.anim && a.anims[o.anim] && a.anims[o.anim].img) { img = a.anims[o.anim].img; sx = Math.min(a.anims[o.anim].n - 1, o.frame || 0) * img.height; }
   if (!img) return;
+  const fs = img.height;
   const s = w / 256;
   ctx.save(); ctx.translate(x, y); if (o.flip) ctx.scale(-1, 1);
   if (o.alpha != null) ctx.globalAlpha *= o.alpha;
-  ctx.drawImage(img, sx, 0, ART_FS, ART_FS, -a.origin[0] * s, -a.origin[1] * s, w, w);
+  ctx.drawImage(img, sx, 0, fs, fs, -a.origin[0] * s, -a.origin[1] * s, w, w);
   ctx.restore();
 }
 // character sheets: 4 rows (SE, SW, NE, NW) × 4 frames of 80×104
@@ -575,8 +576,8 @@ function drawChar(k, x, fy, w, frame, ang, hit) {
   const sh = CH[k]; if (!sh || !sh.img) return;
   if (hit && !sh.hit) sh.hit = tinted(sh.img, k === 'boss' ? '#ff1a1a' : '#ffffff', k === 'boss' ? 0.55 : 0.65);
   const ca = Math.cos(ang), sa = Math.sin(ang), row = (sa < -0.25 ? 2 : 0) + (ca < 0 ? 1 : 0);
-  const sc = w / 46 * 0.62, dw = 80 * sc, dh = 104 * sc, col = ((frame % 4) + 4) % 4;
-  ctx.drawImage(hit ? sh.hit : sh.img, col * 80, row * 104, 80, 104, x - dw / 2, fy - dh + 5 * sc, dw, dh);
+  const sc = w / 46 * 0.62, dw = 80 * sc, dh = 104 * sc, col = ((frame % 4) + 4) % 4, cw = sh.img.width / 4, chh = sh.img.height / 4;
+  ctx.drawImage(hit ? sh.hit : sh.img, col * cw, row * chh, cw, chh, x - dw / 2, fy - dh + 5 * sc, dw, dh);
 }
 
 // ---------- save ----------
@@ -1894,6 +1895,15 @@ function drawGate(gid, ghost) {
 }
 // ---- Kenney Tower Defense Kit towers (CC0), rendered at 16 angles so they turn smoothly ----
 const KT = { mg: { fw: 116, fh: 198, fx: 57.5, fy: 196 }, cannon: { fw: 104, fh: 213, fx: 52, fy: 211 } };
+// where the ground is in a turret base image: its lowest solid row (Blender renders leave room below for barrels)
+function footOf(im) {
+  if (im._foot == null) {
+    im._foot = im.height - 2;
+    try { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, im.width, im.height).data;
+      for (let y = im.height - 1; y > 0; y--) { let hit = false; for (let i = 0; i < im.width; i++) if (d[(y * im.width + i) * 4 + 3] > 128) { hit = true; break; } if (hit) { im._foot = y; break; } } } catch (e) {}
+  }
+  return im._foot;
+}
 function drawKT(s, ghost) {
   const K = KT[TOWER[s.type].kt], base = IMG['kt_' + TOWER[s.type].kt + '_base'], rot = IMG['kt_' + TOWER[s.type].kt + '_rot'];
   if (!base || !rot) return;
@@ -1903,8 +1913,9 @@ function drawKT(s, ghost) {
   if (!ghost) { const p = easeBack(s.pop / 0.45); ctx.scale(p, p); } else ctx.globalAlpha *= 0.45;
   ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(4, -2, 36, 14, 0, 0, 6.283); ctx.fill();
   ctx.scale(1 + kick * 0.04, 1 - kick * 0.05);
-  ctx.drawImage(base, -K.fx * sc, -K.fy * sc, K.fw * sc, K.fh * sc);
-  ctx.drawImage(rot, fr * K.fw, 0, K.fw, K.fh, -K.fx * sc - Math.cos(a) * kick * 6, -K.fy * sc - Math.sin(a) * kick * 3, K.fw * sc, K.fh * sc);
+  const kb = K.fw / base.width, kr = K.fw / (rot.width / 16), bh = base.height * kb, rh = rot.height * kr, gy = footOf(base) * kb;   // any resolution, drawn at the usual size
+  ctx.drawImage(base, -K.fw / 2 * sc, -gy * sc, K.fw * sc, bh * sc);
+  ctx.drawImage(rot, fr * rot.width / 16, 0, rot.width / 16, rot.height, -K.fw / 2 * sc - Math.cos(a) * kick * 6, -gy * kr / kb * sc - Math.sin(a) * kick * 3, K.fw * sc, rh * sc);
   ctx.restore();
   if (!ghost && lvl > 1) for (let i = 0; i < lvl - 1; i++) { ctx.fillStyle = '#ffcc33'; ctx.strokeStyle = '#7a4a00'; ctx.lineWidth = 1.5; star(s.x - (lvl - 2) * 9 + i * 18, s.y + 14, 7); }
 }
