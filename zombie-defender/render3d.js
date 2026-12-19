@@ -68,6 +68,7 @@ function init() {
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 1.5;
   scene.add(sun, sun.target);
   pools();
+  loadModels();
   // ground markings (roads arrows, pads, rings, infection): redrawn each frame into this texture
   const dc = document.createElement('canvas'); dc.width = 4; dc.height = 4;
   const dtex = new T.CanvasTexture(dc); dtex.encoding = T.sRGBEncoding;
@@ -95,10 +96,15 @@ function buildTrees() {
   const crown = new T.InstancedMesh(new T.ConeGeometry(0.42, 1, 8).translate(0, 0.5, 0), mat('#3f7a32'), n * 4);
   const bush = new T.InstancedMesh(new T.IcosahedronGeometry(0.5, 1), mat('#4a8a3a'), n * 3);
   const rock = new T.InstancedMesh(new T.DodecahedronGeometry(0.5, 0), mat('#8d8f93'), n * 3);
+  treesVer = modelsVer;
+  const mTree = modelInstances('tree', n * 2), mBush = modelInstances('bush', n), mRock = modelInstances('rock', n);
   let a = 0, b = 0, c = 0, d = 0;
   const put = (m, i, x, y, z, s, sy = s, ry = 0) => { dummy.position.set(x, y, z); dummy.rotation.set(0, ry, 0); dummy.scale.set(s, sy, s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); };
   for (const t of sc) {
     const s = t.w, r = (t.x * 7.3 + t.y * 3.1) % 6.28;
+    if ((t.k === 'tr_tree' || t.k === 'tr_trees') && mTree) { mTree.add(t.x, t.y, s * 1.15, r); if (t.k === 'tr_trees') mTree.add(t.x + 28, t.y + 12, s * 0.95, r + 1); continue; }
+    if (t.k === 'tr_bushes' && mBush) { mBush.add(t.x, t.y, s * 0.35, r); continue; }
+    if (t.k === 'tr_rocks' && mRock) { mRock.add(t.x, t.y, s * 0.3, r); continue; }
     if (t.k === 'tr_tree' || t.k === 'tr_trees') {
       const k = t.k === 'tr_trees' ? 2 : 1;
       for (let i = 0; i < k; i++) {
@@ -111,11 +117,13 @@ function buildTrees() {
     } else if (t.k === 'tr_bushes') { for (let i = 0; i < 3; i++) put(bush, c++, t.x + (i - 1) * 22, 10, t.y + (i % 2) * 10, s * 0.28, s * 0.2, r + i); }
     else { for (let i = 0; i < 2; i++) put(rock, d++, t.x + i * 20 - 10, 6, t.y + i * 8, s * (i ? 0.18 : 0.26), s * 0.18, r + i); }
   }
+  for (const mi of [mTree, mBush, mRock]) if (mi) for (const p of mi.parts) { p.instanceMatrix.needsUpdate = true; scene.add(p); trees.push(p); }
   for (const [m, k] of [[trunk, a], [crown, b], [bush, c], [rock, d]]) { m.count = k; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.needsUpdate = true; scene.add(m); trees.push(m); }
 }
 
 // the HQ: a stand-in command building that grows a storey for each shelter room restored
 function drawHQ(g) {
+  if (MODELS.hq) { if (hq) hq.visible = false; propModel(G.HQ, 'hq', G.HQ.x, G.HQ.y - 30, 200 + 12 * G.shelterCount()); return; }
   const floors = G.shelterCount();
   if (!hq || hq.floors !== floors) {
     if (hq) scene.remove(hq);
@@ -145,6 +153,114 @@ function person(x, y, ang, walk, w, bodyC, headC, gun) {
   else { const sw = Math.sin(walk * 0.8) * 0.08 * w; P.armL.add(x, w * 0.92 + bob + sw, y, ry, w, w, w, headC); P.armR.add(x, w * 0.92 + bob - sw, y, ry, w, w, w, headC); }
 }
 
+// ---------- stage 2: your own 3D models (.glb) replace the stand-ins ----------
+// Put files in models/ and list their names in models/models.json, e.g. ["zombie_walker", "tower_mg", "tree"].
+// Characters: animation clips are found by name (walk, run, attack/punch/bite, shoot/fire, idle, death/die).
+// Models face +Z (the glTF default; Mixamo and Blender's front view both export that way).
+// Turrets: the part that turns must be an object whose name starts with "head".
+const CHAR_H = { zombie: 1.5, boss: 1.4, soldier: 72, hero: 80 };   // zombies: times their size; people: game units
+const MAX_ANIMATED = 160;                                          // more than this on screen fall back to stand-ins
+const MODELS = {};
+let modelsVer = 0, treesVer = -1, lastT = 0, frameNo = 0;
+function prepModel(name, gl) {
+  const root = gl.scene;
+  root.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.isSkinnedMesh) o.frustumCulled = false; } });
+  root.updateMatrixWorld(true);
+  // measure: animated meshes by their skinned vertices (their node scale can be anything after FBX round trips)
+  const box = new T.Box3(), v = new T.Vector3();
+  root.traverse(o => {
+    if (o.isSkinnedMesh) { o.skeleton.update(); const pos = o.geometry.attributes.position, step = Math.max(1, Math.floor(pos.count / 3000)); for (let i = 0; i < pos.count; i += step) { v.fromBufferAttribute(pos, i); o.boneTransform(i, v); box.expandByPoint(v.applyMatrix4(o.matrixWorld)); } }
+    else if (o.isMesh) box.expandByObject(o);
+  });
+  const size = box.getSize(new T.Vector3()), c = box.getCenter(new T.Vector3());
+  root.position.sub(new T.Vector3(c.x, box.min.y, c.z));          // stand it on the ground, centred
+  MODELS[name] = { root, clips: gl.animations || [], h: size.y || 1, w: Math.max(size.x, size.z) || 1 };
+  modelsVer++;
+}
+function loadModels() {
+  if (!T.GLTFLoader) return;
+  const L = new T.GLTFLoader(), data = window.MODEL_DATA;
+  const go = names => names.forEach(n => L.load(data ? data[n] : 'models/' + n + '.glb', gl => prepModel(n, gl), undefined, e => console.warn('model ' + n + ' failed to load', e)));
+  if (data) go(Object.keys(data));
+  else fetch('models/models.json').then(r => r.ok ? r.json() : []).then(go).catch(() => {});
+}
+const CLIP = { walk: /walk/i, run: /run|sprint/i, attack: /attack|punch|bite|hit|swipe/i, shoot: /shoot|fire|firing|aim/i, idle: /idle|stand|breath/i, death: /death|die|dying|dead/i };
+const live = new Map();          // game object -> its model on screen
+function inst(key, name) {
+  let I = live.get(key);
+  if (!I || I.name !== name) {
+    if (I) drop(key, I);
+    const M = MODELS[name], obj = M.clips.length ? T.SkeletonUtils.clone(M.root) : M.root.clone(true);
+    const holder = new T.Group(); holder.add(obj);
+    const mats = [];
+    obj.traverse(o => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone(); (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.emissive) mats.push(m); }); } });
+    let head = null; obj.traverse(o => { if (!head && /^head/i.test(o.name) && !o.isBone) head = o; });
+    I = { name, M, holder, mats, head, h0: head ? head.rotation.y : 0, mixer: M.clips.length ? new T.AnimationMixer(obj) : null, acts: {}, cur: null, lx: null, lz: null };
+    scene.add(holder); live.set(key, I);
+  }
+  I.seen = frameNo; return I;
+}
+function play(I, want, fallback) {
+  if (!I.mixer) return;
+  let k = want, clip = I.M.clips.find(c => CLIP[k].test(c.name));
+  if (!clip && fallback) for (k of fallback) { clip = I.M.clips.find(c => CLIP[k].test(c.name)); if (clip) break; }
+  if (!clip) clip = I.M.clips[0];
+  if (I.cur === clip.name) return;
+  const a = I.acts[clip.name] || (I.acts[clip.name] = I.mixer.clipAction(clip));
+  if (k === 'death') { a.setLoop(T.LoopOnce, 1); a.clampWhenFinished = true; }
+  a.reset().fadeIn(0.18).play();
+  if (I.cur && I.acts[I.cur]) I.acts[I.cur].fadeOut(0.18);
+  I.cur = clip.name;
+}
+function drop(key, I) { scene.remove(I.holder); I.mats.forEach(m => m.dispose()); live.delete(key); }
+function place(I, x, z, ang, height, hit) {
+  const s = height / I.M.h;
+  I.holder.position.set(x, 0, z); I.holder.scale.setScalar(s);
+  if (ang != null) I.holder.rotation.y = Math.PI / 2 - ang;
+  const e = hit ? 0.55 : 0; for (const m of I.mats) m.emissive.setScalar(e);
+  const moved = I.lx != null && Math.hypot(x - I.lx, z - I.lz) > 0.4; I.lx = x; I.lz = z; return moved;
+}
+let animated = 0;
+// a zombie, soldier or hero drawn with its model; false = no model, use the stand-in
+function charModel(key, name, x, z, ang, height, hit, shooting, runs) {
+  if (!MODELS[name] || animated >= MAX_ANIMATED) return false;
+  animated++;
+  const I = inst(key, name), moved = place(I, x, z, ang, height, hit);
+  if (moved) play(I, runs ? 'run' : 'walk', ['walk', 'run']); else play(I, shooting ? 'shoot' : name.startsWith('zombie') ? 'attack' : 'idle', ['idle', 'walk']);
+  I.dead = false; return true;
+}
+function towerModel(s, a, k) {
+  const M = MODELS['tower_' + s.type]; if (!M) return false;
+  const I = inst(s, 'tower_' + s.type); place(I, s.x, s.y, null, 110 * k, s.hitT > 0);
+  if (I.head) I.head.rotation.y = I.h0 + Math.PI / 2 - a; else I.holder.rotation.y = Math.PI / 2 - a;
+  I.holder.visible = true; return true;
+}
+function propModel(key, name, x, z, width, ry = 0) {
+  if (!MODELS[name]) return false;
+  const I = inst(key, name), s = width / I.M.w;
+  I.holder.position.set(x, 0, z); I.holder.scale.setScalar(s); I.holder.rotation.y = ry; return true;
+}
+// after drawing: run animations, play death animations for zombies that just died, clear the rest away
+function sweep() {
+  const now = performance.now(), dt = Math.min(0.05, lastT ? (now - lastT) / 1000 : 0); lastT = now;
+  for (const [key, I] of live) {
+    if (I.seen !== frameNo) {
+      if (!I.dead && key.hp != null && key.hp <= 0 && I.M.clips.some(c => CLIP.death.test(c.name))) { I.dead = true; I.dieT = 1.4; play(I, 'death'); for (const m of I.mats) m.emissive.setScalar(0); }
+      if (I.dead && (I.dieT -= dt) > 0) { I.seen = frameNo; } else { drop(key, I); continue; }
+    }
+    if (I.mixer) I.mixer.update(dt);
+  }
+  animated = 0; frameNo++;
+}
+// trees, bushes and rocks from models: one instanced draw per mesh part
+function modelInstances(name, n) {
+  const M = MODELS[name]; if (!M) return null;
+  const parts = []; M.root.updateMatrixWorld(true);
+  const inv = new T.Matrix4().copy(M.root.parent ? M.root.parent.matrixWorld : new T.Matrix4()).invert();
+  M.root.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) { const geo = o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld)); const m = new T.InstancedMesh(geo, o.material, n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; parts.push(m); } });
+  return { M, parts, add(x, z, height, ry) { const s = height / M.h; dummy.position.set(x, 0, z); dummy.rotation.set(0, ry, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); for (const p of parts) p.setMatrixAt(p.count++, dummy.matrix); } };
+}
+
 R3D.layout = (r, dpr) => {
   if (!renderer) return;
   const cv = renderer.domElement;
@@ -164,6 +280,7 @@ R3D.groundCtx = (ox, oy, vw, vh) => {
 
 R3D.render = (g, ox, oy, vw, vh) => {
   if (G.bg !== lastBg) buildGround();
+  else if (treesVer !== modelsVer) buildTrees();
   R3D.dyn.tex.needsUpdate = true;
   // camera: orthographic, tilted back, centred on the middle of the visible ground
   const tx = ox + vw / 2, tz = oy + vh / 2, ah = G.H / G.ZOOM;
@@ -200,27 +317,31 @@ R3D.render = (g, ox, oy, vw, vh) => {
     if (s.broken) { P.rubble.add(s.x, 0, s.y, 0.4, 60, 12, 46, '#5d5a56'); continue; }
     if (s.kind === 'tower') {
       const l = s.lvl || 1, k = 1 + 0.08 * (l - 1), a = s.aim == null ? (s.ang || -1.57) : s.aim, c = TCOL[s.type] || '#3f6fb0', kick = (s.kick || 0) * 4;
+      if (towerModel(s, a, k)) continue;
       P.tbase.add(s.x, 0, s.y, 0, 62 * k, 46 * k, 62 * k, '#7d858f');
       P.thead.add(s.x, 46 * k, s.y, -a, 44 * k, 30 * k, 38 * k, s.hitT > 0 ? '#ffffff' : c);
       const nb = s.type === 'mg' || s.type === 'gun' ? 2 : 1;
       for (let i = 0; i < nb; i++) { const off = nb > 1 ? (i ? 7 : -7) * k : 0; P.tbar.add(s.x - Math.sin(a) * off - Math.cos(a) * kick, 62 * k, s.y + Math.cos(a) * off - Math.sin(a) * kick, -a, 46 * k, 38 * k, 38 * k, '#30343b'); }
     } else if (s.kind === 'post') { P.pole.add(s.x, 0, s.y, 0, 8, 80, 8, '#6a7078'); P.lamp.add(s.x, 84, s.y, 0, 16, 16, 16, (G.obOf(s.ob) || {}).on ? '#7fe8ff' : '#ff5a4a'); }
-    else if (s.kind === 'barracks') P.hut.add(s.x, 0, s.y, 0, 120, 50, 80, '#55663f');
+    else if (s.kind === 'barracks') { if (!propModel(s, 'barracks', s.x, s.y, 130)) P.hut.add(s.x, 0, s.y, 0, 120, 50, 80, '#55663f'); }
     else P.hut.add(s.x, 0, s.y, 0, 90, 26, 44, '#3a3d42');
   }
   // zombies (and nests)
   for (const z of g.zombies) {
     if (z.hp <= 0 || !inView(z.x, z.y)) continue;
-    if (z.type === 'nest') { const p = 1 + 0.06 * Math.sin(g.time * 3); P.nest.add(z.x, 0, z.y, 0, z.w * 1.3 * p, z.w * 0.9 * p, z.w * 1.1 * p, z.hitT > 0 ? '#ffffff' : '#7a2a9a'); continue; }
+    if (z.type === 'nest') { if (propModel(z, 'nest', z.x, z.y, z.w * 1.4 * (1 + 0.05 * Math.sin(g.time * 3)))) continue; const p = 1 + 0.06 * Math.sin(g.time * 3); P.nest.add(z.x, 0, z.y, 0, z.w * 1.3 * p, z.w * 0.9 * p, z.w * 1.1 * p, z.hitT > 0 ? '#ffffff' : '#7a2a9a'); continue; }
     const hit = z.hitT > 0;
+    if (charModel(z, 'zombie_' + z.type, z.x, z.y, z.ang || 0, z.w * (z.type === 'boss' ? CHAR_H.boss : CHAR_H.zombie), hit, false, z.type === 'runner')) continue;
     person(z.x, z.y, z.ang || 0, z.walk || 0, z.w * 0.9, hit ? '#ffffff' : ZCOL[z.type] || '#5b6f8a', hit ? '#ffffff' : z.type === 'boss' ? '#b04040' : '#8fbf6a', false);
   }
   // your people
-  for (const s of g.soldiers) if (s.hp > 0 && inView(s.x, s.y)) person(s.x, s.y, s.ang, s.walk, 42, '#4c6b3a', '#e0b48a', true);
-  const h = g.hero; if (!h.dead) person(h.x, h.y, h.ang, h.walk, 48, h.hitT > 0 ? '#ffffff' : '#b06a2a', '#e8bd92', true);
+  const near = (p, r) => g.zombies.some(z => z.hp > 0 && Math.abs(z.x - p.x) < r && Math.abs(z.y - p.y) < r);
+  for (const s of g.soldiers) if (s.hp > 0 && inView(s.x, s.y) && !charModel(s, 'soldier', s.x, s.y, s.ang, CHAR_H.soldier, false, near(s, 300))) person(s.x, s.y, s.ang, s.walk, 42, '#4c6b3a', '#e0b48a', true);
+  const h = g.hero; if (!h.dead && !charModel(h, 'hero', h.x, h.y, h.ang, CHAR_H.hero, h.hitT > 0, near(h, 280))) person(h.x, h.y, h.ang, h.walk, 48, h.hitT > 0 ? '#ffffff' : '#b06a2a', '#e8bd92', true);
   // coins
   for (const c of g.coins_) if (inView(c.x, c.y)) P.coin.add(c.x, 6 + (c.z || 0), c.y, g.time * 4 + c.x, 16, 16, 16, null, 1.2);
   for (const k in P) P[k].end();
+  sweep();
   renderer.render(scene, cam);
 };
 
