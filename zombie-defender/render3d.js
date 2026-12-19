@@ -1,0 +1,229 @@
+/* Last Gate Defender — 3D view (stage 1: stand-in shapes).
+   The game logic in game.js is unchanged: this draws the same world with three.js behind the 2D canvas,
+   which keeps the HUD, health bars, labels and effects on top.
+   Coordinates: game x -> 3D x, game y -> 3D z, height -> 3D y (1 unit = 1 game pixel). */
+(() => {
+'use strict';
+const T = window.THREE, G = window.GAME;
+const TILT = 40 * Math.PI / 180;               // camera leans back this far from looking straight down
+const R3D = window.R3D = { ok: false, cos: Math.cos(TILT) };
+if (!T || !G) return;
+T.ColorManagement.legacyMode = false;      // hex colours are sRGB, like the 2D game
+
+let renderer, scene, cam, sun, ground = null, lastBg = null, hq = null, trees = [];
+const mats = {};
+const mat = (c, o = {}) => mats[c + JSON.stringify(o)] || (mats[c + JSON.stringify(o)] = new T.MeshLambertMaterial(Object.assign({ color: c }, o)));
+
+// ---------- instanced pools: one draw call per kind of part ----------
+const dummy = new T.Object3D(), col = new T.Color();
+class Pool {
+  constructor(geo, max, color, shadow = true) {
+    this.m = new T.InstancedMesh(geo, mat('#ffffff'), max);
+    this.m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(max * 3), 3);
+    this.m.castShadow = shadow; this.m.receiveShadow = true; this.m.frustumCulled = false;
+    this.max = max; this.n = 0; this.color = color; scene.add(this.m);
+  }
+  add(x, y, z, ry, sx, sy, sz, c, rx = 0) {
+    if (this.n >= this.max) return;
+    dummy.position.set(x, y, z); dummy.rotation.set(rx, ry, 0); dummy.scale.set(sx, sy, sz); dummy.updateMatrix();
+    this.m.setMatrixAt(this.n, dummy.matrix); this.m.setColorAt(this.n, col.set(c || this.color)); this.n++;
+  }
+  end() { this.m.count = this.n; this.m.instanceMatrix.needsUpdate = true; this.m.instanceColor.needsUpdate = true; this.n = 0; }
+}
+let P = null;
+function pools() {
+  const box = () => new T.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const cap = new T.CapsuleGeometry(0.5, 1, 4, 10).translate(0, 1, 0);         // 1 wide, 2 tall, feet at 0
+  const sph = new T.SphereGeometry(0.5, 12, 8);
+  P = {
+    body: new Pool(cap, 900), head: new Pool(sph, 900),
+    armL: new Pool(new T.BoxGeometry(0.55, 0.12, 0.12).translate(0.3, 0, 0.21), 900),   // arms reach forward (+x)
+    armR: new Pool(new T.BoxGeometry(0.55, 0.12, 0.12).translate(0.3, 0, -0.21), 900),
+    gun: new Pool(new T.BoxGeometry(0.7, 0.12, 0.12).translate(0.45, 0, 0), 60),
+    wall: new Pool(box(), 400), cap: new Pool(box(), 400), rubble: new Pool(box(), 400),
+    spike: new Pool(new T.ConeGeometry(0.5, 1, 4).translate(0, 0.5, 0), 3000),
+    gate: new Pool(box(), 40),
+    tbase: new Pool(new T.CylinderGeometry(0.42, 0.5, 1, 14).translate(0, 0.5, 0), 120),
+    thead: new Pool(box(), 120), tbar: new Pool(new T.BoxGeometry(1, 0.22, 0.22).translate(0.5, 0, 0), 240),
+    pole: new Pool(new T.CylinderGeometry(0.5, 0.5, 1, 8).translate(0, 0.5, 0), 60), lamp: new Pool(sph, 60, '#7fe8ff', false),
+    hut: new Pool(box(), 40), coin: new Pool(new T.CylinderGeometry(0.5, 0.5, 0.2, 12), 1500, '#ffc83a', false),
+    nest: new Pool(new T.SphereGeometry(0.5, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), 10, '#7a2a9a'),
+    barrel: new Pool(new T.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), 20, '#5a4a3a'),
+    flame: new Pool(new T.ConeGeometry(0.5, 1, 8).translate(0, 0.5, 0), 20, '#ffa030', false),
+  };
+  P.flame.m.material = new T.MeshBasicMaterial({ color: '#ffffff' });
+  P.lamp.m.material = new T.MeshBasicMaterial({ color: '#ffffff' });
+  P.coin.m.material = new T.MeshLambertMaterial({ color: '#ffffff', emissive: '#4a3000' });
+}
+
+function init() {
+  const cv = document.getElementById('g3d'); if (!cv) return;
+  try { renderer = new T.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { return; }
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.outputEncoding = T.sRGBEncoding;
+  scene = new T.Scene(); scene.background = new T.Color('#33502a');
+  cam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 8000);
+  scene.add(new T.HemisphereLight(0xe6efff, 0x55663a, 0.65));
+  sun = new T.DirectionalLight(0xfff0d0, 1.6); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 1.5;
+  scene.add(sun, sun.target);
+  pools();
+  // ground markings (roads arrows, pads, rings, infection): redrawn each frame into this texture
+  const dc = document.createElement('canvas'); dc.width = 4; dc.height = 4;
+  const dtex = new T.CanvasTexture(dc); dtex.encoding = T.sRGBEncoding;
+  const dmesh = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ map: dtex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  dmesh.receiveShadow = true; dmesh.renderOrder = 1; scene.add(dmesh);
+  R3D.dyn = { c: dc, x: dc.getContext('2d'), tex: dtex, mesh: dmesh };
+  R3D.ok = true;
+}
+
+// the big painted ground (grass + roads) from the game's background canvas
+function buildGround() {
+  lastBg = G.bg;
+  if (ground) { scene.remove(ground); ground.material.map.dispose(); ground.geometry.dispose(); }
+  const tex = new T.CanvasTexture(G.bg); tex.encoding = T.sRGBEncoding; tex.anisotropy = 4;
+  const w = G.MX1 - G.MX0, h = G.MY1 - G.MY0;
+  ground = new T.Mesh(new T.PlaneGeometry(w, h).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ map: tex }));
+  ground.position.set(G.MX0 + w / 2, 0, G.MY0 + h / 2); ground.receiveShadow = true; scene.add(ground);
+  buildTrees();
+}
+function buildTrees() {
+  for (const t of trees) scene.remove(t);
+  trees = [];
+  const sc = G.scenery, n = sc.length;
+  const trunk = new T.InstancedMesh(new T.CylinderGeometry(0.08, 0.12, 1, 6).translate(0, 0.5, 0), mat('#6b4a2a'), n * 2);
+  const crown = new T.InstancedMesh(new T.ConeGeometry(0.42, 1, 8).translate(0, 0.5, 0), mat('#3f7a32'), n * 4);
+  const bush = new T.InstancedMesh(new T.IcosahedronGeometry(0.5, 1), mat('#4a8a3a'), n * 3);
+  const rock = new T.InstancedMesh(new T.DodecahedronGeometry(0.5, 0), mat('#8d8f93'), n * 3);
+  let a = 0, b = 0, c = 0, d = 0;
+  const put = (m, i, x, y, z, s, sy = s, ry = 0) => { dummy.position.set(x, y, z); dummy.rotation.set(0, ry, 0); dummy.scale.set(s, sy, s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); };
+  for (const t of sc) {
+    const s = t.w, r = (t.x * 7.3 + t.y * 3.1) % 6.28;
+    if (t.k === 'tr_tree' || t.k === 'tr_trees') {
+      const k = t.k === 'tr_trees' ? 2 : 1;
+      for (let i = 0; i < k; i++) {
+        const ox = k > 1 ? (i ? 26 : -24) : 0, oz = k > 1 ? (i ? 10 : -8) : 0, hh = s * (0.95 + 0.2 * ((r + i) % 1));
+        put(trunk, a++, t.x + ox, 0, t.y + oz, s * 0.9, hh * 0.35);
+        put(crown, b++, t.x + ox, hh * 0.22, t.y + oz, s * 0.62, hh * 0.55, r);
+        put(crown, b++, t.x + ox, hh * 0.48, t.y + oz, s * 0.48, hh * 0.45, r);
+        put(crown, b++, t.x + ox, hh * 0.72, t.y + oz, s * 0.32, hh * 0.32, r);
+      }
+    } else if (t.k === 'tr_bushes') { for (let i = 0; i < 3; i++) put(bush, c++, t.x + (i - 1) * 22, 10, t.y + (i % 2) * 10, s * 0.28, s * 0.2, r + i); }
+    else { for (let i = 0; i < 2; i++) put(rock, d++, t.x + i * 20 - 10, 6, t.y + i * 8, s * (i ? 0.18 : 0.26), s * 0.18, r + i); }
+  }
+  for (const [m, k] of [[trunk, a], [crown, b], [bush, c], [rock, d]]) { m.count = k; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.needsUpdate = true; scene.add(m); trees.push(m); }
+}
+
+// the HQ: a stand-in command building that grows a storey for each shelter room restored
+function drawHQ(g) {
+  const floors = G.shelterCount();
+  if (!hq || hq.floors !== floors) {
+    if (hq) scene.remove(hq);
+    hq = new T.Group(); hq.floors = floors;
+    const add = (geo, c, x, y, z) => { const m = new T.Mesh(geo, mat(c)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; hq.add(m); return m; };
+    add(new T.BoxGeometry(170, 26, 130), '#8a8f96', 0, 13, 0);
+    add(new T.BoxGeometry(150, 70, 110), '#d9d2bf', 0, 26 + 35, 0);
+    for (let i = 0; i < floors; i++) add(new T.BoxGeometry(120, 34, 90), '#cfc6ae', 0, 96 + 17 + i * 34, 0);
+    const top = 96 + floors * 34;
+    add(new T.BoxGeometry(164, 12, 124), '#4f79a8', 0, top + 6, 0);
+    add(new T.CylinderGeometry(3, 3, 70, 6), '#555', 50, top + 47, -30);
+    add(new T.BoxGeometry(40, 24, 2), '#3f8fe0', 70, top + 70, -30);
+    add(new T.BoxGeometry(40, 46, 6), '#3a2c22', 0, 23, 66);        // door
+    hq.position.set(G.HQ.x, 0, G.HQ.y - 30); scene.add(hq);
+  }
+}
+
+const ZCOL = { walker: '#5b6f8a', runner: '#a0503a', brute: '#5a5a40', wrecker: '#7a5a2a', exploder: '#d0a020', spitter: '#4a8a6a', boss: '#7a2030' };
+const TCOL = { mg: '#3f6fb0', cannon: '#5a606b', gun: '#3f6fb0', laser: '#8a3fb0', missile: '#b04a3f', tesla: '#3fa0b0' };
+const WALLC = [null, ['#c2a072', 26, '#a98a5c'], ['#6f8aa8', 52, '#9fb6cf'], ['#506c8c', 58, '#8fa9c4']];
+
+function person(x, y, ang, walk, w, bodyC, headC, gun) {
+  const ry = -ang, bob = Math.abs(Math.sin(walk * 0.8)) * 0.05 * w;
+  P.body.add(x, bob, y, ry, w * 0.5, w * 0.6, w * 0.38, bodyC);
+  P.head.add(x, w * 1.3 + bob, y, ry, w * 0.36, w * 0.36, w * 0.36, headC);
+  if (gun) P.gun.add(x, w * 0.85 + bob, y, ry, w, w, w, '#2a2d33');
+  else { const sw = Math.sin(walk * 0.8) * 0.08 * w; P.armL.add(x, w * 0.92 + bob + sw, y, ry, w, w, w, headC); P.armR.add(x, w * 0.92 + bob - sw, y, ry, w, w, w, headC); }
+}
+
+R3D.layout = (r, dpr) => {
+  if (!renderer) return;
+  const cv = renderer.domElement;
+  cv.style.position = 'fixed'; cv.style.left = r.left + 'px'; cv.style.top = r.top + 'px';
+  renderer.setPixelRatio(Math.min(dpr, 1.5)); renderer.setSize(r.width, r.height);
+};
+// a canvas laid over the visible ground; game.js draws its ground markings into it
+const GK = 0.7;
+R3D.groundCtx = (ox, oy, vw, vh) => {
+  const D = R3D.dyn, w = Math.ceil(vw * GK), h = Math.ceil(vh * GK);
+  if (D.c.width !== w || D.c.height !== h) { D.c.width = w; D.c.height = h; D.tex.dispose(); }
+  D.x.setTransform(1, 0, 0, 1, 0, 0); D.x.clearRect(0, 0, w, h);
+  D.x.setTransform(GK, 0, 0, GK, -ox * GK, -oy * GK);
+  D.mesh.position.set(ox + vw / 2, 0.5, oy + vh / 2); D.mesh.scale.set(vw, 1, vh);
+  return D.x;
+};
+
+R3D.render = (g, ox, oy, vw, vh) => {
+  if (G.bg !== lastBg) buildGround();
+  R3D.dyn.tex.needsUpdate = true;
+  // camera: orthographic, tilted back, centred on the middle of the visible ground
+  const tx = ox + vw / 2, tz = oy + vh / 2, ah = G.H / G.ZOOM;
+  cam.left = -vw / 2; cam.right = vw / 2; cam.top = ah / 2; cam.bottom = -ah / 2; cam.updateProjectionMatrix();
+  cam.position.set(tx, 3000 * Math.cos(TILT), tz + 3000 * Math.sin(TILT)); cam.lookAt(tx, 0, tz);
+  sun.position.set(tx - 700, 1300, tz + 500); sun.target.position.set(tx, 0, tz - 100); sun.target.updateMatrixWorld();
+  const sc = sun.shadow.camera, ext = Math.max(vw, vh) * 0.75; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 10; sc.far = 4000; sc.updateProjectionMatrix();
+  const inView = (x, y, m = 200) => x > ox - m && x < ox + vw + m && y > oy - m && y < oy + vh + 400;
+
+  drawHQ(g);
+  // walls: sandbags/fence at first, then steel, then spiked
+  for (const q of G.SECTIONS) {
+    if (!G.secLive(q)) continue;
+    const cx = q.x + q.w / 2, cz = q.y + q.h / 2;
+    if (!inView(cx, cz, 300)) continue;
+    if (!g.walls.has(q.id)) { P.rubble.add(cx, 0, cz, 0, q.w, 7, q.h, '#6a6560'); continue; }
+    const lvl = q.ob ? Math.max(g.wallLvl, (G.obOf(q.ob) || { lvl: 1 }).lvl) : g.wallLvl, W = WALLC[Math.min(3, lvl)];
+    const rise = Math.min(1, (g.wallPop[q.id] || 0) / 0.5) || 1, hp = g.wallHp[q.id], hit = hp && hp.hitT > 0;
+    P.wall.add(cx, 0, cz, 0, q.w, W[1] * rise, q.h, hit ? '#ffffff' : W[0]);
+    P.cap.add(cx, W[1] * rise, cz, 0, q.w + 2, 4, q.h + 2, lvl === 1 ? '#8f939a' : W[2]);
+    if (lvl === 1) P.cap.add(cx, W[1] * rise, cz, 0, q.w, 22, Math.min(q.h, 3) || 3, '#9aa3ab');     // fence mesh above the sandbags
+    if (lvl >= 3) { const L = Math.max(q.w, q.h), n = Math.floor(L / 14), hz = q.w >= q.h; for (let i = 0; i < n; i++) P.spike.add(hz ? q.x + 7 + i * 14 : cx, W[1] + 4, hz ? cz : q.y + 7 + i * 14, 0.785, 8, 14, 8, '#d8dee6'); }
+  }
+  for (const gid in g.gates) {
+    if (!G.gateUp(gid) || G.linkOpen(gid)) continue;
+    const Q = G.GATES[gid], el = g.gates[gid].electric;
+    P.gate.add(Q.x + Q.w / 2, 0, Q.y + Q.h / 2, 0, Q.w, 50, Q.h, g.gates[gid].hitT > 0 ? '#ffffff' : el ? '#2b6f96' : '#3a3f48');
+    P.cap.add(Q.x + Q.w / 2, 50, Q.y + Q.h / 2, 0, Q.w, 5, Q.h, '#ffcc33');
+  }
+  if (g.wallLvl <= 1) for (const [bx, by] of G.BARRELS) { P.barrel.add(bx, 0, by, 0, 18, 26, 18); P.flame.add(bx, 26, by, 0, 13, 20 * (1 + 0.2 * Math.sin(g.time * 14 + bx)), 13); }
+  // towers, supply posts, barracks, weapon table
+  for (const s of g.structs) {
+    if (!inView(s.x, s.y)) continue;
+    if (s.broken) { P.rubble.add(s.x, 0, s.y, 0.4, 60, 12, 46, '#5d5a56'); continue; }
+    if (s.kind === 'tower') {
+      const l = s.lvl || 1, k = 1 + 0.08 * (l - 1), a = s.aim == null ? (s.ang || -1.57) : s.aim, c = TCOL[s.type] || '#3f6fb0', kick = (s.kick || 0) * 4;
+      P.tbase.add(s.x, 0, s.y, 0, 62 * k, 46 * k, 62 * k, '#7d858f');
+      P.thead.add(s.x, 46 * k, s.y, -a, 44 * k, 30 * k, 38 * k, s.hitT > 0 ? '#ffffff' : c);
+      const nb = s.type === 'mg' || s.type === 'gun' ? 2 : 1;
+      for (let i = 0; i < nb; i++) { const off = nb > 1 ? (i ? 7 : -7) * k : 0; P.tbar.add(s.x - Math.sin(a) * off - Math.cos(a) * kick, 62 * k, s.y + Math.cos(a) * off - Math.sin(a) * kick, -a, 46 * k, 38 * k, 38 * k, '#30343b'); }
+    } else if (s.kind === 'post') { P.pole.add(s.x, 0, s.y, 0, 8, 80, 8, '#6a7078'); P.lamp.add(s.x, 84, s.y, 0, 16, 16, 16, (G.obOf(s.ob) || {}).on ? '#7fe8ff' : '#ff5a4a'); }
+    else if (s.kind === 'barracks') P.hut.add(s.x, 0, s.y, 0, 120, 50, 80, '#55663f');
+    else P.hut.add(s.x, 0, s.y, 0, 90, 26, 44, '#3a3d42');
+  }
+  // zombies (and nests)
+  for (const z of g.zombies) {
+    if (z.hp <= 0 || !inView(z.x, z.y)) continue;
+    if (z.type === 'nest') { const p = 1 + 0.06 * Math.sin(g.time * 3); P.nest.add(z.x, 0, z.y, 0, z.w * 1.3 * p, z.w * 0.9 * p, z.w * 1.1 * p, z.hitT > 0 ? '#ffffff' : '#7a2a9a'); continue; }
+    const hit = z.hitT > 0;
+    person(z.x, z.y, z.ang || 0, z.walk || 0, z.w * 0.9, hit ? '#ffffff' : ZCOL[z.type] || '#5b6f8a', hit ? '#ffffff' : z.type === 'boss' ? '#b04040' : '#8fbf6a', false);
+  }
+  // your people
+  for (const s of g.soldiers) if (s.hp > 0 && inView(s.x, s.y)) person(s.x, s.y, s.ang, s.walk, 42, '#4c6b3a', '#e0b48a', true);
+  const h = g.hero; if (!h.dead) person(h.x, h.y, h.ang, h.walk, 48, h.hitT > 0 ? '#ffffff' : '#b06a2a', '#e8bd92', true);
+  // coins
+  for (const c of g.coins_) if (inView(c.x, c.y)) P.coin.add(c.x, 6 + (c.z || 0), c.y, g.time * 4 + c.x, 16, 16, 16, null, 1.2);
+  for (const k in P) P[k].end();
+  renderer.render(scene, cam);
+};
+
+init();
+if (R3D.ok) window.dispatchEvent(new Event("resize"));
+})();

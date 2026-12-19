@@ -511,7 +511,7 @@ const ZT = {
 
 // ---------- canvas / scaling ----------
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
+let ctx = canvas.getContext('2d');   // swapped for the ground texture while the 3D view draws ground markings
 let H = 960, scale = 1, dpr = 1;
 function layout() {
   const cw = window.innerWidth, ch = window.innerHeight;
@@ -524,6 +524,7 @@ function layout() {
   canvas.height = Math.round(H * scale * dpr);
   const r = canvas.getBoundingClientRect(), pb = document.getElementById('pauseBtn');
   pb.style.left = (r.left + 10 * scale) + 'px'; pb.style.top = (r.top + 12 * scale) + 'px';
+  if (window.R3D) R3D.layout(r, dpr);
 }
 window.addEventListener('resize', layout);
 
@@ -2191,41 +2192,52 @@ function drawFx() {
   }
   ctx.globalAlpha = 1;
 }
-function drawWorld() {
-  const sh = g.shake > 0 ? g.shake * 18 : 0;
-  ctx.save();
-  ctx.scale(ZOOM, ZOOM);
-  ctx.translate(-g.cam.x + rand(-sh, sh), -g.cam.y + rand(-sh, sh));
-  const vx = g.cam.x, vy = g.cam.y, vw = viewW(), vh = viewHh();
-  ctx.fillStyle = '#4a7432'; ctx.fillRect(vx - 40, vy - 40, vw + 80, vh + 80);
-  const sx = Math.max(MX0, vx), sy = Math.max(MY0, vy), sw = Math.min(MX1 - sx, vw + 2), shh = Math.min(MY1 - sy, vh + 2);
-  ctx.drawImage(bg, sx - MX0, sy - MY0, sw, shh, sx, sy, sw, shh);
+// ground markings: drawn flat on the ground (into the 3D ground texture when the 3D view is on)
+function groundLayer(pads, R) {
   for (const d of g.decals) { const im = IMG[d.im]; if (!im) continue; ctx.save(); ctx.globalAlpha = 0.55; ctx.translate(d.x, d.y); ctx.rotate(d.a); ctx.scale(d.s, d.s * 0.6); ctx.drawImage(im, -im.width / 2, -im.height / 2); ctx.restore(); }
   drawInfection();
   drawChevrons();
   drawFwdGround();
-  const pads = state === 'play' || state === 'pause' ? currentPads() : [];
   for (const p of pads) if (p.kind === 'expand') { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 6; ctx.setLineDash([22, 14]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.fillStyle = 'rgba(125,255,106,0.08)'; ctx.fillRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.restore(); }
   for (const p of pads) drawPad(p);
   for (const c of g.corpses) drawCorpse(c);
-  for (const c of g.coins_) floorCoin(c.x, c.y, c.z);
+  if (!R) for (const c of g.coins_) floorCoin(c.x, c.y, c.z);
   // green rings under your people
   if (!g.hero.dead) ring(g.hero.x, g.hero.y, 26, 'rgba(90,255,90,A)');
   for (const s of g.soldiers) if (s.hp > 0) ring(s.x, s.y, 20, 'rgba(90,255,90,A)');
-  // depth-sorted things
-  const items = [];
-  wallItems(items);
-  for (const gid in g.gates) if (!linkOpen(gid)) items.push({ y: GATES[gid].y + GATES[gid].h + 1, d: () => drawGate(gid, false) });
-  items.push({ y: HQ.y, d: drawHQ });
-  if (g.wallLvl <= 1) for (const [bx, by] of BARRELS) items.push({ y: by, d: () => fireBarrel(bx, by) });
-  for (const s of g.structs) items.push({ y: s.y, d: () => s.carried ? (ctx.save(), ctx.globalAlpha = 0.65, drawTower(s), ctx.restore()) : s.kind === 'post' ? drawPost(s) : s.kind === 'tower' ? drawTower(s) : s.kind === 'barracks' ? drawBarracks(s) : drawTable(s.x, s.y, false, s.pop) });
-  for (const z of g.zombies) items.push({ y: z.y, d: () => drawZombie(z) });
-  for (const s of g.soldiers) items.push({ y: s.y, d: () => drawSoldier(s) });
-  items.push({ y: g.hero.y, d: drawHero });
-  for (const t of scenery) if (t.x > vx - 120 && t.x < vx + vw + 120 && t.y > vy - 40 && t.y < vy + vh + 260) items.push({ y: t.y, d: () => drawArt(t.k, t.x, t.y, t.w, { flip: t.flip }) });
-  for (const p of pads) if (p.kind !== 'up' && p.kind !== 'weapon' && p.kind !== 'squadup' && p.kind !== 'fixtower' && p.kind !== 'expand' && p.kind !== 'fwdsite' && p.kind !== 'obkit' && p.kind !== 'obup' && p.kind !== 'oblink') items.push({ y: p.kind === 'gate' || p.kind === 'repair' ? GATES[p.gid].y + GATES[p.gid].h + 2 : p.kind === 'egate' ? GATES.N.y + GATES.N.h + 2 : p.kind === 'table' ? TABLE_POS.y : p.kind === 'wall' ? SEC[p.id].y + SEC[p.id].h + 1 : p.kind === 'rewall' ? SEC[p.wid].y + SEC[p.wid].h + 1 : p.y - 30, d: () => drawPadGhost(p) });
-  items.sort((a, b) => a.y - b.y);
-  for (const it of items) it.d();
+}
+function drawWorld() {
+  const sh = g.shake > 0 ? g.shake * 18 : 0, R = !!(window.R3D && R3D.ok), cs = R ? R3D.cos : 1;
+  const ox = g.cam.x + rand(-sh, sh), oy = g.cam.y + rand(-sh, sh);
+  ctx.save();
+  ctx.scale(ZOOM, ZOOM * cs);
+  ctx.translate(-ox, -oy);
+  const vx = g.cam.x, vy = g.cam.y, vw = viewW(), vh = viewHh() / cs;
+  const pads = state === 'play' || state === 'pause' ? currentPads() : [];
+  if (R) {
+    // the 3D view: ground markings go into the ground texture, the scene renders behind this canvas
+    const main = ctx; ctx = R3D.groundCtx(ox, oy, vw, vh); groundLayer(pads, true); ctx = main;
+    R3D.render(g, ox, oy, vw, vh, pads);
+  } else {
+    ctx.fillStyle = '#4a7432'; ctx.fillRect(vx - 40, vy - 40, vw + 80, vh + 80);
+    const sx = Math.max(MX0, vx), sy = Math.max(MY0, vy), sw = Math.min(MX1 - sx, vw + 2), shh = Math.min(MY1 - sy, vh + 2);
+    ctx.drawImage(bg, sx - MX0, sy - MY0, sw, shh, sx, sy, sw, shh);
+    groundLayer(pads, false);
+    // depth-sorted things
+    const items = [];
+    wallItems(items);
+    for (const gid in g.gates) if (!linkOpen(gid)) items.push({ y: GATES[gid].y + GATES[gid].h + 1, d: () => drawGate(gid, false) });
+    items.push({ y: HQ.y, d: drawHQ });
+    if (g.wallLvl <= 1) for (const [bx, by] of BARRELS) items.push({ y: by, d: () => fireBarrel(bx, by) });
+    for (const s of g.structs) items.push({ y: s.y, d: () => s.carried ? (ctx.save(), ctx.globalAlpha = 0.65, drawTower(s), ctx.restore()) : s.kind === 'post' ? drawPost(s) : s.kind === 'tower' ? drawTower(s) : s.kind === 'barracks' ? drawBarracks(s) : drawTable(s.x, s.y, false, s.pop) });
+    for (const z of g.zombies) items.push({ y: z.y, d: () => drawZombie(z) });
+    for (const s of g.soldiers) items.push({ y: s.y, d: () => drawSoldier(s) });
+    items.push({ y: g.hero.y, d: drawHero });
+    for (const t of scenery) if (t.x > vx - 120 && t.x < vx + vw + 120 && t.y > vy - 40 && t.y < vy + vh + 260) items.push({ y: t.y, d: () => drawArt(t.k, t.x, t.y, t.w, { flip: t.flip }) });
+    for (const p of pads) if (p.kind !== 'up' && p.kind !== 'weapon' && p.kind !== 'squadup' && p.kind !== 'fixtower' && p.kind !== 'expand' && p.kind !== 'fwdsite' && p.kind !== 'obkit' && p.kind !== 'obup' && p.kind !== 'oblink') items.push({ y: p.kind === 'gate' || p.kind === 'repair' ? GATES[p.gid].y + GATES[p.gid].h + 2 : p.kind === 'egate' ? GATES.N.y + GATES.N.h + 2 : p.kind === 'table' ? TABLE_POS.y : p.kind === 'wall' ? SEC[p.id].y + SEC[p.id].h + 1 : p.kind === 'rewall' ? SEC[p.wid].y + SEC[p.wid].h + 1 : p.y - 30, d: () => drawPadGhost(p) });
+    items.sort((a, b) => a.y - b.y);
+    for (const it of items) it.d();
+  }
   drawFx();
   drawGlobs();
   drawPlane();
@@ -2586,6 +2598,11 @@ loadAll().then(() => {
   requestAnimationFrame(frame);
 });
 
+// read-only view of the game for the 3D renderer (render3d.js)
+window.GAME = {
+  get g() { return g; }, get bg() { return bg; }, get scenery() { return scenery; }, get state() { return state; }, get H() { return H; },
+  W, ZOOM, MX0, MY0, MX1, MY1, C, HQ, GATES, SECTIONS, BARRELS, TOWER, secLive, gateUp, linkOpen, obOf, shelterCount, nests,
+};
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,

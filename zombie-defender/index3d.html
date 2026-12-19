@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14181c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>3D · Last Gate Defender</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root { --bg:#14181c; --panel:rgba(16,20,26,.92); --line:#2c3440; --text:#eef2f5; --muted:#9aa6b2; --accent:#3fd0ff; --gold:#ffcc33; --red:#ff4d4d; --green:#4cd964; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; touch-action:none; }
+  #wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  #game { display:block; background:transparent; touch-action:none; }
+  #g3d { position:fixed; z-index:0; background:#1d2a1d; }
+  #wrap { z-index:1; }
+  .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:24px 16px; background:rgba(8,10,14,.82); text-align:center; z-index:5; }
+  .screen.show { display:flex; }
+  h1 { margin:0; font-size:clamp(30px,9vw,46px); letter-spacing:1px; line-height:1.05; text-shadow:0 3px 0 #000; }
+  h1 span { color:var(--red); }
+  h2 { margin:0; font-size:28px; }
+  p { margin:0; color:var(--muted); max-width:360px; line-height:1.4; }
+  .btn { appearance:none; border:0; border-radius:14px; padding:14px 22px; font-size:18px; font-weight:700; color:#081016; background:var(--accent); min-width:200px; box-shadow:0 4px 0 #1d7ea0; cursor:pointer; }
+  .btn:active { transform:translateY(3px); box-shadow:0 1px 0 #1d7ea0; }
+  .btn.alt { background:#36414d; color:var(--text); box-shadow:0 4px 0 #1d242c; }
+  .btn.gold { background:var(--gold); box-shadow:0 4px 0 #b38a10; }
+  #levels { display:grid; grid-template-columns:repeat(4,64px); gap:10px; max-height:46vh; overflow-y:auto; padding:4px; }
+  .lv { height:64px; border-radius:12px; border:2px solid var(--line); background:#222a33; color:var(--text); font-size:20px; font-weight:800; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .lv small { font-size:11px; color:var(--gold); letter-spacing:1px; }
+  .lv.locked { opacity:.35; }
+  .lv.cur { border-color:var(--accent); }
+  .stars { font-size:34px; color:var(--gold); letter-spacing:4px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .credit { position:absolute; bottom:max(10px, env(safe-area-inset-bottom)); font-size:11px; color:#6c7884; }
+  #pauseBtn { position:fixed; z-index:4; display:none; width:40px; height:40px; border-radius:10px; border:0; background:rgba(0,0,0,.45); color:#fff; font-size:18px; font-weight:900; }
+  .sheet { position:fixed; bottom:0; z-index:6; display:flex; flex-direction:column; max-height:64vh; background:#11161c; border-top:2px solid var(--accent); border-radius:18px 18px 0 0; box-shadow:0 -10px 30px rgba(0,0,0,.5); padding-bottom:env(safe-area-inset-bottom, 0px); }
+  .sheet[hidden] { display:none; }
+  .sheet-head { display:flex; align-items:center; gap:10px; padding:12px 14px 6px; }
+  .sheet-head b { font-size:18px; flex:1; }
+  .sheet-coins { color:var(--gold); font-weight:800; }
+  .sheet-x { border:0; background:#26323e; color:#fff; width:36px; height:36px; border-radius:10px; font-size:18px; }
+  .tabs { display:flex; gap:6px; padding:4px 12px; }
+  .tab { flex:1; border:0; border-radius:10px; padding:9px 4px; background:#1c242d; color:var(--muted); font-weight:700; font-size:14px; }
+  .tab.on { background:var(--accent); color:#081016; }
+  .cards { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; padding:10px 12px 14px; overflow-y:auto; }
+  .card { position:relative; border:2px solid #2c3743; border-radius:12px; background:#1c242d; color:var(--text); padding:6px 4px 8px; display:flex; flex-direction:column; align-items:center; gap:2px; text-align:center; }
+  .card img { height:62px; width:100%; object-fit:contain; }
+  .card .nm { font-weight:700; font-size:12.5px; line-height:1.15; }
+  .card .ds { font-size:10.5px; color:var(--muted); line-height:1.2; }
+  .card .cost { color:var(--gold); font-weight:800; font-size:14px; }
+  .card.off { opacity:.45; }
+  .card .cdv { position:absolute; inset:0; border-radius:10px; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:20px; }
+  .info { display:flex; gap:12px; padding:6px 14px; align-items:center; }
+  .info img { width:96px; height:96px; object-fit:contain; flex:none; }
+  .info .st { flex:1; display:grid; grid-template-columns:auto 1fr; gap:3px 10px; font-size:14px; }
+  .info .st span:nth-child(odd) { color:var(--muted); }
+  .info-desc { padding:2px 14px 8px; color:var(--muted); font-size:13px; }
+  .acts { display:flex; gap:10px; padding:6px 14px 16px; }
+  .acts .btn { min-width:0; flex:1; font-size:16px; padding:12px 10px; }
+</style>
+</head>
+<body>
+<canvas id="g3d"></canvas>
+<div id="wrap"><canvas id="game"></canvas></div>
+<button id="pauseBtn" aria-label="Pause">II</button>
+
+<div class="screen show" id="menu">
+  <h1>LAST GATE<br><span>DEFENDER</span></h1>
+  <p>The horde walks down the road to your gate. Shoot them, grab the coins they drop, and walk onto the glowing pads to build your base piece by piece.</p>
+  <button class="btn" id="playBtn">Play</button>
+  <p id="bestText" style="color:var(--gold);font-weight:800"></p>
+  <div class="row"><button class="btn alt" id="soundBtn" style="min-width:140px">Sound: On</button><button class="btn alt" id="helpBtn" style="min-width:140px">How to play</button></div>
+  <div class="credit">Works offline</div>
+</div>
+
+<div class="screen" id="help">
+  <h2>How to play</h2>
+  <p>🕹️ Touch anywhere and drag to walk. You shoot the closest zombie by yourself.</p>
+  <p>🧟 Roads wind in from all around the map and fork as they go. Each wave the horde comes in at random entrances (watch the red ⚠ markers and flashing arrows) and every zombie picks its own way at each fork. More entrances open as the waves grow, and from wave 3 and wave 5 a new gate comes under attack. They pour through any broken wall or open gate and go for your HQ. If it falls, it's game over. Your base starts in ruins, so rebuild the walls fast.</p>
+  <p>🪙 Every zombie drops gold coins. Walk near them and they fly to you.</p>
+  <p>🏗️ Stand on the glowing pad and your coins fly into it. When it's paid, the building pops up and the next pad appears: gun towers, a barricade for the gate, a squad of soldiers, a weapon table, laser and missile towers, an electric gate, and then upgrades.</p>
+  <p>💥 Watch for orange exploders (they blow up walls and gates, so shoot them early and the blast hits the horde instead) and yellow spitters that hit your walls with acid from range. The ×1/×2 button speeds the game up.</p>
+  <p>🗺 You start in a basic camp of sandbags and fences. The rest of the map is hidden in fog and opens up area by area: West Fields at wave 3, East Ridge at wave 5, North Woods at wave 7 and the Far North at wave 10. Each new area has a ☣ zombie nest and room for a forward base. Nests keep sending out zombies and spread infection: zombies run faster on it, towers standing in it rot, and you can't build there. Destroy every nest once all areas are open to clear the region, then travel to the next region: a new map with tougher zombies, keeping your shelter upgrades.</p>
+  <p>🏠 Shelter: tap the house button to look inside your HQ. Restore its ruined floors with coins: Workshop (towers +20% damage), Bunk Room (soldiers +50% health), Hydro Farm (bonus coins every wave) and Kitchen (HQ +150 health). Each floor can then be upgraded to ★★ and ★★★: its bonus stacks per star, and the room gets more survivors and nicer furnishings. Each restored floor adds a storey to your HQ tower. The battle waits while you're inside.</p>
+  <p>🏰 Forward bases: once your first big guns are up you can build up to 3. Buy one from the pad in your base, walk to where you want it (the outline turns green where it fits, usually across a road) and tap PLACE HERE. Its walls and four gates go up straight away. Build the Supply Posts that link it to your main base to power it, then add two machine guns, a cannon and a 4-soldier Forward Squad. Powered outposts rebuild their own walls and gates between waves; if zombies wreck a post, that outpost's guns go dark until you repair it. Once its guns and squad are in, an Upgrade Base pad appears in the middle: Each upgrade also makes the base bigger (it shifts to whichever side has room) and adds a new gun slot. ★★ gives steel walls, electric gates, +25% gun damage and a Tesla slot; ★★★ gives spiked walls, much tougher gates, +50% gun damage, a Missile slot and 2 more soldiers. Any tower in the way ends up inside and joins the base.</p>
+  <p>🔗 Linking: once a forward base has all its Supply Posts built and is upgraded to ★★, Link pads appear by each of its gates, one per side. Stand near one to see its corridor outlined in green, and tap ⇄ CHANGE ROUTE to choose which main gate it joins and which way the walls run. Pay for the one you want and it builds a walled corridor. The gates at both ends are taken away, so the two bases and the corridor become one walled area. Forward bases can also link to each other: CHANGE ROUTE cycles through the main base's gates and the gates of your other forward bases. Chain them (Base 2 → Base 1 → main base) and soldiers run along the whole chain to help wherever the horde hits. A linked base stays powered through the link even if a post gets wrecked, and your soldiers use the corridors to run between bases: main-base soldiers go out to help a linked base under attack, and a linked base's forward squad runs back to help the main base when its own base is quiet, and everyone comes home through the corridor when it's quiet. Zombies have to smash through the corridor walls to cross it.</p>
+  <p>✥ Moving towers: stand next to any tower and tap MOVE TOWER, walk to a new spot and tap PLACE HERE (✕ puts it back). Towers can't go on roads or walls. A tower moved into a forward base runs on that base's power.</p>
+  <p>✈ From wave 2, tap the red plane button to call an airstrike on the thickest part of the horde. It costs coins (a bit more each time) and needs 25 seconds to reload.</p>
+  <p>🧱 Zombies can smash your walls and gates, and purple wreckers go straight for your towers. Rebuild anything they break on the pad that appears. Upgrade to Steel Walls, then Spiked Walls that hurt whoever hits them. Your soldiers run to whichever wall is under attack. Hire more with the +2 Soldiers pad, and later Expand Base into a south yard with a second barracks. The bigger your base, the bigger the hordes: from wave 10, every 5th wave is a massive horde. Every 4 waves the roads shift: one caves in and a new one opens.</p>
+  <p>💣 Once your base is walled up, stone platforms beside the roads unlock as the horde starts using them. Build machine guns or cannons where the roads fork and cross to stop the horde before it reaches your walls.</p>
+  <p>🔫 Stand at the weapon table to buy a better gun. You heal inside your walls. Gates repair themselves between waves; if one is smashed, a pad lets you rebuild it.</p>
+  <button class="btn" id="helpBack">Got it</button>
+</div>
+
+<div class="screen" id="pause">
+  <h2>Paused</h2>
+  <button class="btn" id="resumeBtn">Resume</button>
+  <button class="btn alt" id="restartBtn">Restart</button>
+  <button class="btn alt" id="quitBtn">Main menu</button>
+</div>
+
+<div class="screen" id="win">
+  <h2>Map cleared!</h2>
+  <p id="winText"></p>
+  <button class="btn" id="travelBtn">Travel to next region ➜</button>
+  <button class="btn alt" id="keepBtn">Keep defending here</button>
+  <button class="btn alt" id="winMenuBtn">Main menu</button>
+</div>
+<div class="screen" id="lose">
+  <h2>The base has fallen</h2>
+  <p id="loseText"></p>
+  <button class="btn" id="retryBtn">Try again</button>
+  <button class="btn alt" id="loseMenuBtn">Main menu</button>
+</div>
+
+<script src="art/art.js"></script>
+<script src="lib/three.min.js"></script>
+<script src="game.js"></script>
+<script src="render3d.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+</script>
+</body>
+</html>
