@@ -1,4 +1,4 @@
-/* Last Gate Defender — 3D view (stage 1: stand-in shapes).
+/* Last Gate Defender — 3D view.
    The game logic in game.js is unchanged: this draws the same world with three.js behind the 2D canvas,
    which keeps the HUD, health bars, labels and effects on top.
    Coordinates: game x -> 3D x, game y -> 3D z, height -> 3D y (1 unit = 1 game pixel). */
@@ -10,7 +10,7 @@ const R3D = window.R3D = { ok: false, cos: Math.cos(TILT) };
 if (!T || !G) return;
 T.ColorManagement.legacyMode = false;      // hex colours are sRGB, like the 2D game
 
-let renderer, scene, cam, sun, ground = null, lastBg = null, hq = null, trees = [];
+let renderer, scene, cam, sun, flashes = [], ground = null, lastBg = null, hq = null, trees = [];
 const mats = {};
 const mat = (c, o = {}) => mats[c + JSON.stringify(o)] || (mats[c + JSON.stringify(o)] = new T.MeshLambertMaterial(Object.assign({ color: c }, o)));
 
@@ -67,6 +67,8 @@ function init() {
   sun = new T.DirectionalLight(0xfff0d0, 1.6); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 1.5;
   scene.add(sun, sun.target);
+  // explosions and gunfire light up the ground around them (a fixed set of lights, so shaders never recompile)
+  for (let i = 0; i < 4; i++) { const l = new T.PointLight(0xffb050, 0, 320, 1.4); scene.add(l); flashes.push(l); }
   pools();
   loadModels();
   // ground markings (roads arrows, pads, rings, infection): redrawn each frame into this texture
@@ -258,14 +260,31 @@ function modelInstances(name, n) {
   const parts = []; M.root.updateMatrixWorld(true);
   const inv = new T.Matrix4().copy(M.root.parent ? M.root.parent.matrixWorld : new T.Matrix4()).invert();
   M.root.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) { const geo = o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld)); const m = new T.InstancedMesh(geo, o.material, n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; parts.push(m); } });
-  return { M, parts, add(x, z, height, ry) { const s = height / M.h; dummy.position.set(x, 0, z); dummy.rotation.set(0, ry, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); for (const p of parts) p.setMatrixAt(p.count++, dummy.matrix); } };
+  return { M, parts, add(x, z, height, ry) { const s = height / M.h; dummy.position.set(x, 0, z); dummy.rotation.set(0, ry, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); for (const p of parts) if (p.count < p.instanceMatrix.count) p.setMatrixAt(p.count++, dummy.matrix); } };
 }
 
+// ---------- quality: phones start lower; if frames get slow, drop to cheaper settings ----------
+// 0: sharp + soft 2048 shadows, 1: 1024 shadows, 2: no shadows, lower resolution
+let quality = matchMedia('(pointer: coarse)').matches ? 1 : 0, slow = 0, ftLast = 0, lastR = null, lastDpr = 1;
+try { const q = new URLSearchParams(location.search).get('q'); if (q != null) quality = +q; } catch (e) {}
+function applyQuality() {
+  sun.castShadow = quality < 2;
+  const sz = quality ? 1024 : 2048;
+  if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  if (lastR) { renderer.setPixelRatio(Math.min(lastDpr, quality === 0 ? 1.5 : quality === 1 ? 1.25 : 1)); renderer.setSize(lastR.width, lastR.height); }
+}
+function watchSpeed() {
+  const now = performance.now(), ft = ftLast ? now - ftLast : 16; ftLast = now;
+  if (ft > 250 || quality >= 2) return;              // a pause or tab switch, or already lowest
+  slow = ft > 30 ? slow + 1 : Math.max(0, slow - 2);
+  if (slow > 90) { quality++; slow = 0; applyQuality(); }
+}
+R3D.setQuality = q => { quality = q; applyQuality(); };
 R3D.layout = (r, dpr) => {
   if (!renderer) return;
   const cv = renderer.domElement;
   cv.style.position = 'fixed'; cv.style.left = r.left + 'px'; cv.style.top = r.top + 'px';
-  renderer.setPixelRatio(Math.min(dpr, 1.5)); renderer.setSize(r.width, r.height);
+  lastR = r; lastDpr = dpr; applyQuality();
 };
 // a canvas laid over the visible ground; game.js draws its ground markings into it
 const GK = 0.7;
@@ -278,7 +297,25 @@ R3D.groundCtx = (ox, oy, vw, vh) => {
   return D.x;
 };
 
+// walls, gates and coins from models (when given): instanced, refilled every frame
+const dynMI = {};
+function dyn(name, n) {
+  if (!MODELS[name]) return null;
+  let d = dynMI[name];
+  if (!d || d.ver !== modelsVer) { if (d) d.mi.parts.forEach(p => scene.remove(p)); d = dynMI[name] = { ver: modelsVer, mi: modelInstances(name, n) }; d.mi.parts.forEach(p => scene.add(p)); }
+  return d.mi;
+}
+function endDyn() { for (const k in dynMI) for (const p of dynMI[k].mi.parts) p.instanceMatrix.needsUpdate = true; }
+function resetDyn() { for (const k in dynMI) for (const p of dynMI[k].mi.parts) p.count = 0; }
+// lay copies of a wall model end to end along a wall section (models are long along their x axis)
+function wallModel(name, q, height, rise) {
+  const mi = dyn(name, 1500); if (!mi) return false;
+  const hz = q.w >= q.h, L = hz ? q.w : q.h, tile = mi.M.w * height / mi.M.h, n = Math.max(1, Math.round(L / tile)), step = L / n;
+  for (let i = 0; i < n; i++) mi.add(hz ? q.x + step * (i + 0.5) : q.x + q.w / 2, hz ? q.y + q.h / 2 : q.y + step * (i + 0.5), height * rise, hz ? 0 : Math.PI / 2);
+  return true;
+}
 R3D.render = (g, ox, oy, vw, vh) => {
+  watchSpeed(); resetDyn();
   if (G.bg !== lastBg) buildGround();
   else if (treesVer !== modelsVer) buildTrees();
   R3D.dyn.tex.needsUpdate = true;
@@ -299,6 +336,7 @@ R3D.render = (g, ox, oy, vw, vh) => {
     if (!g.walls.has(q.id)) { P.rubble.add(cx, 0, cz, 0, q.w, 7, q.h, '#6a6560'); continue; }
     const lvl = q.ob ? Math.max(g.wallLvl, (G.obOf(q.ob) || { lvl: 1 }).lvl) : g.wallLvl, W = WALLC[Math.min(3, lvl)];
     const rise = Math.min(1, (g.wallPop[q.id] || 0) / 0.5) || 1, hp = g.wallHp[q.id], hit = hp && hp.hitT > 0;
+    if (wallModel('wall' + (lvl > 1 ? lvl : ''), q, W[1] + 8, rise) || (lvl > 1 && wallModel('wall', q, W[1] + 8, rise))) continue;
     P.wall.add(cx, 0, cz, 0, q.w, W[1] * rise, q.h, hit ? '#ffffff' : W[0]);
     P.cap.add(cx, W[1] * rise, cz, 0, q.w + 2, 4, q.h + 2, lvl === 1 ? '#8f939a' : W[2]);
     if (lvl === 1) P.cap.add(cx, W[1] * rise, cz, 0, q.w, 22, Math.min(q.h, 3) || 3, '#9aa3ab');     // fence mesh above the sandbags
@@ -306,7 +344,8 @@ R3D.render = (g, ox, oy, vw, vh) => {
   }
   for (const gid in g.gates) {
     if (!G.gateUp(gid) || G.linkOpen(gid)) continue;
-    const Q = G.GATES[gid], el = g.gates[gid].electric;
+    const Q = G.GATES[gid], el = g.gates[gid].electric, gm = dyn(el && MODELS.gate_electric ? 'gate_electric' : 'gate', 40);
+    if (gm) { gm.add(Q.x + Q.w / 2, Q.y + Q.h / 2, 60, Q.w >= Q.h ? 0 : Math.PI / 2); continue; }
     P.gate.add(Q.x + Q.w / 2, 0, Q.y + Q.h / 2, 0, Q.w, 50, Q.h, g.gates[gid].hitT > 0 ? '#ffffff' : el ? '#2b6f96' : '#3a3f48');
     P.cap.add(Q.x + Q.w / 2, 50, Q.y + Q.h / 2, 0, Q.w, 5, Q.h, '#ffcc33');
   }
@@ -339,8 +378,15 @@ R3D.render = (g, ox, oy, vw, vh) => {
   for (const s of g.soldiers) if (s.hp > 0 && inView(s.x, s.y) && !charModel(s, 'soldier', s.x, s.y, s.ang, CHAR_H.soldier, false, near(s, 300))) person(s.x, s.y, s.ang, s.walk, 42, '#4c6b3a', '#e0b48a', true);
   const h = g.hero; if (!h.dead && !charModel(h, 'hero', h.x, h.y, h.ang, CHAR_H.hero, h.hitT > 0, near(h, 280))) person(h.x, h.y, h.ang, h.walk, 48, h.hitT > 0 ? '#ffffff' : '#b06a2a', '#e8bd92', true);
   // coins
-  for (const c of g.coins_) if (inView(c.x, c.y)) P.coin.add(c.x, 6 + (c.z || 0), c.y, g.time * 4 + c.x, 16, 16, 16, null, 1.2);
+  const cm = dyn('coin', 1500);
+  for (const c of g.coins_) if (inView(c.x, c.y)) if (cm) cm.add(c.x, c.y, 16, g.time * 4 + c.x); else P.coin.add(c.x, 6 + (c.z || 0), c.y, g.time * 4 + c.x, 16, 16, 16, null, 1.2);
+  let li = 0;
+  const flash = (x, z, y, power, color) => { if (li >= flashes.length) return; const l = flashes[li++]; l.position.set(x, y, z); l.intensity = power; l.color.set(color); };
+  for (const f of g.fx) if (f.k === 'boom' && f.t < 0.35 && inView(f.x, f.y)) flash(f.x, f.y, 70, 3.2 * (1 - f.t / 0.35), 0xffa040);
+  for (const f of g.fx) if (f.k === 'mflash' && f.t < 0.05 && inView(f.x, f.y)) flash(f.x, f.y + 20, 50, 1.2, 0xffd080);
+  for (; li < flashes.length; li++) flashes[li].intensity = 0;
   for (const k in P) P[k].end();
+  endDyn();
   sweep();
   renderer.render(scene, cam);
 };

@@ -30,9 +30,16 @@ jobs:
       - name: Bundle the game into the app
         run: |
           mkdir -p android/app/src/main/assets/www
-          cp -r zombie-defender/index.html zombie-defender/game.js zombie-defender/assets \
+          cp -r zombie-defender/index.html zombie-defender/game.js zombie-defender/index3d.html zombie-defender/render3d.js zombie-defender/lib zombie-defender/models zombie-defender/assets \
                 zombie-defender/icons zombie-defender/art zombie-defender/manifest.webmanifest zombie-defender/icon-192.png \
                 android/app/src/main/assets/www/
+          python3 - <<'PY'
+          import json, base64, os
+          d = 'android/app/src/main/assets/www/models'
+          names = json.load(open(d + '/models.json'))
+          md = {n: 'data:model/gltf-binary;base64,' + base64.b64encode(open('%s/%s.glb' % (d, n), 'rb').read()).decode() for n in names if os.path.exists('%s/%s.glb' % (d, n))}
+          open(d + '/models-data.js', 'w').write('window.MODEL_DATA = ' + json.dumps(md) + ';' if md else '')
+          PY
 
       - name: Build APK
         working-directory: android

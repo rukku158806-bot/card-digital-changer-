@@ -7,7 +7,7 @@
 
 // ---------- world layout ----------
 const W = 540;                       // logical canvas width
-const ZOOM = 0.8;
+let ZOOM = (() => { try { const z = +localStorage.getItem('lg_zoom'); return z >= 0.55 && z <= 1.15 ? z : 0.8; } catch (e) { return 0.8; } })();   // pinch or mouse wheel to change
 const WW = 1800, WH = 2600;          // core area (base, roads)
 // the playable world reaches well past the core on every side
 const MX0 = -500, MY0 = -700, MX1 = 2300, MY1 = 2900;
@@ -2206,6 +2206,16 @@ function groundLayer(pads, R) {
   if (!g.hero.dead) ring(g.hero.x, g.hero.y, 26, 'rgba(90,255,90,A)');
   for (const s of g.soldiers) if (s.hp > 0) ring(s.x, s.y, 20, 'rgba(90,255,90,A)');
 }
+const NO_GHOST = /^(up|weapon|squadup|fixtower|expand|fwdsite|obkit|obup|oblink)$/;
+const hasGhost = p => !NO_GHOST.test(p.kind);
+const ghostY = p => p.kind === 'gate' || p.kind === 'repair' ? GATES[p.gid].y + GATES[p.gid].h + 2 : p.kind === 'egate' ? GATES.N.y + GATES.N.h + 2 : p.kind === 'table' ? TABLE_POS.y : p.kind === 'wall' ? SEC[p.id].y + SEC[p.id].h + 1 : p.kind === 'rewall' ? SEC[p.wid].y + SEC[p.wid].h + 1 : p.y - 30;
+// 3D view: the overlay canvas is squashed to match the tilted ground, so stand things back up around their foot
+function upright(y, cs, fn) { ctx.save(); ctx.translate(0, y); ctx.scale(1, 1 / cs); ctx.translate(0, -y); fn(); ctx.restore(); }
+function uprightText(cs) {
+  const P = CanvasRenderingContext2D.prototype, c = ctx;
+  if (!cs) { delete c.fillText; delete c.strokeText; return; }
+  for (const k of ['fillText', 'strokeText']) c[k] = (t, x, y, m) => { c.save(); c.translate(x, y); c.scale(1, 1 / cs); m == null ? P[k].call(c, t, 0, 0) : P[k].call(c, t, 0, 0, m); c.restore(); };
+}
 function drawWorld() {
   const sh = g.shake > 0 ? g.shake * 18 : 0, R = !!(window.R3D && R3D.ok), cs = R ? R3D.cos : 1;
   const ox = g.cam.x + rand(-sh, sh), oy = g.cam.y + rand(-sh, sh);
@@ -2218,6 +2228,8 @@ function drawWorld() {
     // the 3D view: ground markings go into the ground texture, the scene renders behind this canvas
     const main = ctx; ctx = R3D.groundCtx(ox, oy, vw, vh); groundLayer(pads, true); ctx = main;
     R3D.render(g, ox, oy, vw, vh, pads);
+    for (const p of pads) if (hasGhost(p)) { const y = ghostY(p); upright(y, cs, () => drawPadGhost(p)); }
+    uprightText(cs);
   } else {
     ctx.fillStyle = '#4a7432'; ctx.fillRect(vx - 40, vy - 40, vw + 80, vh + 80);
     const sx = Math.max(MX0, vx), sy = Math.max(MY0, vy), sw = Math.min(MX1 - sx, vw + 2), shh = Math.min(MY1 - sy, vh + 2);
@@ -2234,7 +2246,7 @@ function drawWorld() {
     for (const s of g.soldiers) items.push({ y: s.y, d: () => drawSoldier(s) });
     items.push({ y: g.hero.y, d: drawHero });
     for (const t of scenery) if (t.x > vx - 120 && t.x < vx + vw + 120 && t.y > vy - 40 && t.y < vy + vh + 260) items.push({ y: t.y, d: () => drawArt(t.k, t.x, t.y, t.w, { flip: t.flip }) });
-    for (const p of pads) if (p.kind !== 'up' && p.kind !== 'weapon' && p.kind !== 'squadup' && p.kind !== 'fixtower' && p.kind !== 'expand' && p.kind !== 'fwdsite' && p.kind !== 'obkit' && p.kind !== 'obup' && p.kind !== 'oblink') items.push({ y: p.kind === 'gate' || p.kind === 'repair' ? GATES[p.gid].y + GATES[p.gid].h + 2 : p.kind === 'egate' ? GATES.N.y + GATES.N.h + 2 : p.kind === 'table' ? TABLE_POS.y : p.kind === 'wall' ? SEC[p.id].y + SEC[p.id].h + 1 : p.kind === 'rewall' ? SEC[p.wid].y + SEC[p.wid].h + 1 : p.y - 30, d: () => drawPadGhost(p) });
+    for (const p of pads) if (hasGhost(p)) items.push({ y: ghostY(p), d: () => drawPadGhost(p) });
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.d();
   }
@@ -2253,6 +2265,7 @@ function drawWorld() {
   for (const s of g.structs) if (s.ob && !s.broken && !s.carried && !(obOf(s.ob) || {}).on) { ctx.font = '26px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = Math.sin(g.time * 6) > 0 ? '#ff4a3a' : '#ffd24a'; ctx.fillText('⚡', s.x, s.y - 160); }
   for (const o of g.obs) { ctx.font = '900 24px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; const st = '★'.repeat(o.lvl) + '☆'.repeat(3 - o.lvl); ctx.strokeText(st, o.x0 + 70, o.y0 - 58); ctx.fillStyle = '#ffd24a'; ctx.fillText(st, o.x0 + 70, o.y0 - 58); }
   for (const p of pads) drawPadLabel(p);
+  if (R) uprightText(0);
   ctx.restore();
   return pads;
 }
@@ -2545,9 +2558,24 @@ canvas.addEventListener('pointerdown', e => {
   const hb = shelterBtn(); if (Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 8) { openShelter(); return; }
   if (g.wave >= 2 && Math.hypot(p.x - sb.x, p.y - sb.y) < sb.r + 8) { airstrike(); return; }
   const vb = speedBtn(); if (Math.hypot(p.x - vb.x, p.y - vb.y) < vb.r + 8) { g.fast = !g.fast; sfx('pay'); return; }
+  if (pinch || touches.size >= 1) return;   // a second finger starts a pinch instead (touches is filled by the listener below)
   g.joy = { on: true, id: e.pointerId, sx: p.x, sy: p.y, x: p.x, y: p.y };
   try { canvas.setPointerCapture(e.pointerId); } catch (er) {}
 });
+// pinch (two fingers) or mouse wheel: zoom the camera in or out
+const touches = new Map(); let pinch = null;
+function setZoom(z) { ZOOM = clamp(z, 0.55, 1.15); try { localStorage.setItem('lg_zoom', ZOOM.toFixed(3)); } catch (e) {} if (g) snapCam(); }
+canvas.addEventListener('pointerdown', e => {
+  touches.set(e.pointerId, toLocal(e));
+  if (touches.size === 2 && state === 'play') { const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: ZOOM }; if (g && g.joy) g.joy.on = false; }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, toLocal(e));
+  if (pinch && touches.size === 2) { const [a, b] = [...touches.values()]; setZoom(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); }
+});
+const endTouch = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; };
+canvas.addEventListener('pointerup', endTouch); canvas.addEventListener('pointercancel', endTouch);
+canvas.addEventListener('wheel', e => { if (state === 'play') { e.preventDefault(); setZoom(ZOOM * (e.deltaY > 0 ? 0.92 : 1.08)); } }, { passive: false });
 canvas.addEventListener('pointermove', e => { if (g && g.joy && g.joy.on && g.joy.id === e.pointerId) { const p = toLocal(e); g.joy.x = p.x; g.joy.y = p.y; } });
 const endJoy = e => { if (g && g.joy && g.joy.id === e.pointerId) g.joy.on = false; };
 canvas.addEventListener('pointerup', endJoy); canvas.addEventListener('pointercancel', endJoy);
@@ -2601,7 +2629,7 @@ loadAll().then(() => {
 // read-only view of the game for the 3D renderer (render3d.js)
 window.GAME = {
   get g() { return g; }, get bg() { return bg; }, get scenery() { return scenery; }, get state() { return state; }, get H() { return H; },
-  W, ZOOM, MX0, MY0, MX1, MY1, C, HQ, GATES, SECTIONS, BARRELS, TOWER, secLive, gateUp, linkOpen, obOf, shelterCount, nests,
+  get ZOOM() { return ZOOM; }, W, MX0, MY0, MX1, MY1, C, HQ, GATES, SECTIONS, BARRELS, TOWER, secLive, gateUp, linkOpen, obOf, shelterCount, nests,
 };
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,

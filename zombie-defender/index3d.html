@@ -75,6 +75,7 @@
   <button class="btn" id="playBtn">Play</button>
   <p id="bestText" style="color:var(--gold);font-weight:800"></p>
   <div class="row"><button class="btn alt" id="soundBtn" style="min-width:140px">Sound: On</button><button class="btn alt" id="helpBtn" style="min-width:140px">How to play</button></div>
+  <button class="btn alt" id="viewBtn" style="min-width:140px" onclick="location.href='index.html'">🗺️ 2D view</button>
   <div class="credit">Works offline</div>
 </div>
 
@@ -119,6 +120,7 @@
 </div>
 
 <script src="art/art.js"></script>
+<script src="models/models-data.js"></script>  <!-- made by the APK build (models packed in, since the app cannot fetch files); missing otherwise -->
 <script src="lib/three-bundle.min.js"></script>
 <script src="game.js"></script>
 <script src="render3d.js"></script>
