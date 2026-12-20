@@ -232,8 +232,9 @@ function charModel(key, name, x, z, ang, height, hit, shooting, runs) {
   I.dead = false; return true;
 }
 function towerModel(s, a, k) {
-  const M = MODELS['tower_' + s.type]; if (!M) return false;
-  const I = inst(s, 'tower_' + s.type); place(I, s.x, s.y, null, 110 * k, s.hitT > 0);
+  const nm = MODELS['tower_' + s.type] ? 'tower_' + s.type : s.type === 'gun' && MODELS.tower_mg ? 'tower_mg' : null;   // early machine guns use the mg model
+  if (!nm) return false;
+  const I = inst(s, nm); place(I, s.x, s.y, null, 110 * k, s.hitT > 0);
   if (I.head) I.head.rotation.y = I.h0 + Math.PI / 2 - a; else I.holder.rotation.y = Math.PI / 2 - a;
   I.holder.visible = true; return true;
 }

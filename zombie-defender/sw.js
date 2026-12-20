@@ -1,5 +1,5 @@
 // Caches everything on first visit so the game runs with no internet.
-const CACHE = 'lastgate-v54';
+const CACHE = 'lastgate-v55';
 const FILES = [
   "./",
   "index.html",
@@ -8,6 +8,19 @@ const FILES = [
   "render3d.js",
   "lib/three-bundle.min.js",
   "models/models.json",
+  "models/barracks.glb",
+  "models/bush.glb",
+  "models/coin.glb",
+  "models/gate.glb",
+  "models/gate_electric.glb",
+  "models/hq.glb",
+  "models/nest.glb",
+  "models/rock.glb",
+  "models/tower_laser.glb",
+  "models/tower_mg.glb",
+  "models/tower_missile.glb",
+  "models/tree.glb",
+  "models/wall.glb",
   "manifest.webmanifest",
   "icon-192.png",
   "icon-512.png",
