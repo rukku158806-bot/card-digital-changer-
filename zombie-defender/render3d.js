@@ -182,7 +182,26 @@ function prepModel(name, gl) {
 function loadModels() {
   if (!T.GLTFLoader) return;
   const L = new T.GLTFLoader(), data = window.MODEL_DATA;
-  const go = names => names.forEach(n => L.load(data ? data[n] : 'models/' + n + '.glb', gl => prepModel(n, gl), undefined, e => console.warn('model ' + n + ' failed to load', e)));
+  // textures inside the model become data: images (some pages block the blob: links three.js would use)
+  L.register(parser => ({ name: 'dataImages', loadTexture(i) {
+    const tex = parser.json.textures[i], src = parser.json.images[tex.source];
+    if (!src || src.bufferView == null) return null;
+    return parser.getDependency('bufferView', src.bufferView).then(buf => new Promise((res, rej) => {
+      const u8 = new Uint8Array(buf); let b = ''; for (let k = 0; k < u8.length; k += 0x8000) b += String.fromCharCode.apply(null, u8.subarray(k, k + 0x8000));
+      const img = new Image();
+      img.onload = () => { const t = new T.Texture(img); t.flipY = false; t.wrapS = t.wrapT = T.RepeatWrapping; t.needsUpdate = true; res(t); };
+      img.onerror = rej; img.src = 'data:' + (src.mimeType || 'image/png') + ';base64,' + btoa(b);
+    }));
+  } }));
+  const fail = n => e => console.warn('model ' + n + ' failed to load', e);
+  // packed models (data: links) are decoded here instead of fetched, for the same reason
+  const one = n => {
+    const d = data && data[n];
+    if (!d) return L.load('models/' + n + '.glb', gl => prepModel(n, gl), undefined, fail(n));
+    const bin = atob(d.slice(d.indexOf(',') + 1)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    L.parse(u8.buffer, '', gl => prepModel(n, gl), fail(n));
+  };
+  const go = names => names.forEach(one);
   if (data) go(Object.keys(data));
   else fetch('models/models.json').then(r => r.ok ? r.json() : []).then(go).catch(() => {});
 }
