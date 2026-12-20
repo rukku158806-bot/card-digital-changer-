@@ -10,7 +10,8 @@ const W = 540;                       // logical canvas width
 let ZOOM = (() => { try { const z = +localStorage.getItem('lg_zoom'); return z >= 0.55 && z <= 1.15 ? z : 0.8; } catch (e) { return 0.8; } })();   // pinch or mouse wheel to change
 const WW = 1800, WH = 2600;          // core area (base, roads)
 // the playable world reaches well past the core on every side
-const MX0 = -500, MY0 = -700, MX1 = 2300, MY1 = 2900;
+const MX0 = -1700, MY0 = -1900, MX1 = 3500, MY1 = 3300;
+const BGS = 0.65;                    // the ground picture is drawn at this scale (keeps it small enough for phones)
 const C = { x0: 600, x1: 1200, y0: 1680, y1: 2240, t: 30 };   // walled compound
 const MAINBOX = C;
 const HQ = { x: 900, y: 2090 };
@@ -144,11 +145,12 @@ const STEPS = [
 ];
 // ---------- forward outposts: up to three walled bases you place anywhere, wired to the main base ----------
 const OB_W = 320, OB_H = 200, OB_MAX = 3;
-const obCost = () => 250 + 150 * g.obs.length;
+const fwdCount = () => g.obs.filter(o => !o.home).length;
+const obCost = () => 250 + 150 * fwdCount();
 const obOf = id => g.obs.find(o => o.id === id);
 const OB_LVL = [null, { hp: 1, dmg: 1 }, { hp: 1.7, dmg: 1.25 }, { hp: 2.5, dmg: 1.5 }];
 const obUpCost = o => [0, 450, 900][o.lvl];
-const wallMax = id => { const q = SEC[id], o = q && q.ob && obOf(q.ob); return Math.round(WALL_HP[g.wallLvl] * (o ? OB_LVL[o.lvl].hp : 1)); };
+const wallMax = id => { const q = SEC[id], o = q && q.ob && obOf(q.ob); return Math.round(WALL_HP[g.wallLvl] * (o ? OB_LVL[o.lvl].hp * (o.home ? 1.6 : 1) : 1)); };
 const obGate = o => { const el = g.electric || o.lvl >= 2, hp = Math.round((el ? 650 : 300) * OB_LVL[o.lvl].hp); return { hp, max: hp, electric: el, cd: 0, hitT: 0, pop: 0 }; };
 // a grown outpost keeps its old footprint inside the new one, shifting to whichever side has room
 function obFits(b, self) {
@@ -213,7 +215,7 @@ function upgradeOutpost(o) {
   const sp = obFreeSpot(o); if (sp) o.pads.push({ id: o.id + 't' + (o.pads.length + 1), kind: 'tower', type, x: sp[0], y: sp[1], cost, name, ob: o.id });
   for (const q of SECTIONS) if (q.ob === o.id) { if (g.walls.has(q.id)) { const m = wallMax(q.id); g.wallHp[q.id] = { hp: m, max: m, hitT: 0 }; g.wallPop[q.id] = 0; } else { g.wallLost.delete(q.id); raiseWall(q.id); } }
   for (const k of 'NSWE') g.gates[o.id + k] = obGate(o);
-  g.banner = { text: 'FORWARD BASE ' + o.n + ' ' + '★'.repeat(o.lvl) + '!', t: 0, col: '#ffd24a', sub: (grew ? 'BASE GROWS · ' : '') + (o.lvl === 2 ? 'STEEL WALLS · ELECTRIC GATES · GUNS +25% · NEW TESLA SLOT' : 'SPIKED WALLS · GUNS +50% · NEW MISSILE SLOT · +2 SOLDIERS') };
+  g.banner = { text: (o.home ? o.n + ' BASE ' : 'FORWARD BASE ' + o.n + ' ') + '★'.repeat(o.lvl) + '!', t: 0, col: '#ffd24a', sub: (grew ? 'BASE GROWS · ' : '') + (o.lvl === 2 ? 'STEEL WALLS · ELECTRIC GATES · GUNS +25% · NEW TESLA SLOT' : 'SPIKED WALLS · GUNS +50% · NEW MISSILE SLOT · +2 SOLDIERS') };
 }
 const obOn = o => !!o.link || o.posts.every(id => g.structs.some(s => s.sid === id && !s.broken));
 const obAt = (x, y) => g.obs.find(o => x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1);
@@ -225,6 +227,7 @@ const nestNear = (B, m) => g.zombies.some(z => z.type === 'nest' && z.hp > 0 && 
 const rectDist = (x, y, R) => Math.hypot(x - clamp(x, R.x, R.x + R.w), y - clamp(y, R.y, R.y + R.h));
 function obValid(b) {
   if (!boxOpen(b)) return false;
+  if (SITES.some(q => !baseOf(q.area) && rectsOverlap(b, obBox(q.x, q.y, BASE_W, BASE_H), 60))) return false;
   if (b.x0 < MX0 + 60 || b.y0 < MY0 + 60 || b.x1 > MX1 - 60 || b.y1 > MY1 - 60) return false;
   if (b.x1 > C.x0 - 110 && b.x0 < C.x1 + 110 && b.y1 > C.y0 - 110 && b.y0 < EXP_Y1 + 60) return false;
   for (const o of g.obs) if (b.x1 > o.x0 - 60 && b.x0 < o.x1 + 60 && b.y1 > o.y0 - 60 && b.y0 < o.y1 + 60) return false;
@@ -251,7 +254,7 @@ function obGeometry(o) {
   G('E', x1 - t, cy - gw / 2, t, gw, false, [x1 + 34, cy], [x1 - 60, cy]);
 }
 function placeOutpost(x, y) {
-  const n = [1, 2, 3].find(k => !g.obs.some(o => o.n === k));
+  const n = [1, 2, 3].find(k => !g.obs.some(o => !o.home && o.n === k));
   const o = Object.assign(obBox(x, y), { id: 'o' + n, n, lvl: 1, posts: [], postPads: [], squad: false, on: false });
   g.obs.push(o); obGeometry(o);
   for (const q of SECTIONS) if (q.ob === o.id) raiseWall(q.id);
@@ -728,17 +731,56 @@ function expandBase() {
 // the map opens up area by area: each new area lifts out of the fog with its own nest and room for a base
 const AREAS = [
   { id: 'home', name: 'HOME CAMP', x0: 250, x1: 1550, y0: 1250, y1: MY1, wave: 0, nests: 0 },
-  { id: 'west', name: 'WEST FIELDS', x0: MX0, x1: 250, y0: 1250, y1: MY1, wave: 3, nests: 1 },
-  { id: 'east', name: 'EAST RIDGE', x0: 1550, x1: MX1, y0: 1250, y1: MY1, wave: 5, nests: 1 },
-  { id: 'north', name: 'NORTH WOODS', x0: MX0, x1: MX1, y0: 300, y1: 1250, wave: 7, nests: 1 },
-  { id: 'far', name: 'FAR NORTH', x0: MX0, x1: MX1, y0: MY0, y1: 300, wave: 10, nests: 2 },
+  { id: 'west', name: 'WEST FIELDS', x0: MX0, x1: 250, y0: 700, y1: MY1, wave: 3, nests: 1, site: { x: -750, y: 1900, dir: [-1, 0], cost: 500 } },
+  { id: 'east', name: 'EAST RIDGE', x0: 1550, x1: MX1, y0: 700, y1: MY1, wave: 5, nests: 1, site: { x: 2550, y: 1900, dir: [1, 0], cost: 700 } },
+  { id: 'north', name: 'NORTH WOODS', x0: MX0, x1: MX1, y0: -1000, y1: 1250, wave: 7, nests: 2, site: { x: -500, y: -420, dir: [0, -1], cost: 900 } },
+  { id: 'far', name: 'FAR NORTH', x0: MX0, x1: MX1, y0: MY0, y1: -1000, wave: 10, nests: 3 },
 ];
+// ---------- full bases: each of three areas has a site where you can found a second home base ----------
+const BASE_W = 640, BASE_H = 480;
+const SITES = AREAS.filter(a => a.site).map(a => Object.assign({ area: a }, a.site));
+const baseOf = a => g.obs.find(o => o.home && o.area === a.id);
+const baseHQ = o => g.structs.find(s => s.kind === 'bhq' && s.ob === o.id);
+const liveBases = () => g.obs.filter(o => o.home && baseHQ(o) && !baseHQ(o).broken);
+function foundBase(a) {
+  const st = a.site, o = Object.assign(obBox(st.x, st.y, BASE_W, BASE_H), { id: 'h' + a.id, n: a.name, home: true, area: a.id, lvl: 1, posts: [], postPads: [], squad: false, on: true });
+  g.obs.push(o); obGeometry(o);
+  for (const q of SECTIONS) if (q.ob === o.id) raiseWall(q.id);
+  for (const k of 'NSWE') g.gates[o.id + k] = obGate(o);
+  o.anchor = [clamp(st.x, C.x0 + 30, C.x1 - 30), clamp(st.y, C.y0, C.y1)]; o.end = [st.x, st.y];
+  addStruct({ kind: 'bhq', ob: o.id, x: st.x, y: st.y + 10, base: 600, hp: 900 * (1 + 0.3 * ((g.region || 1) - 1)), max: 900 * (1 + 0.3 * ((g.region || 1) - 1)), pop: 0 });
+  const { x0, y0, x1, y1 } = o, P = (k, kind, type, x, y, cost, name) => ({ id: o.id + k, kind, type, x, y, cost, name, ob: o.id });
+  o.pads = [
+    P('t1', 'tower', 'mg', x0 + 90, y0 + 95, 180, 'Machine Gun'), P('t2', 'tower', 'mg', x1 - 90, y0 + 95, 180, 'Machine Gun'),
+    P('sq', 'fsquad', null, x0 + 110, y1 - 70, 220, 'Base Squad'),
+    P('t3', 'tower', 'cannon', x0 + 90, y1 - 160, 240, 'Cannon'), P('t4', 'tower', 'cannon', x1 - 90, y1 - 160, 240, 'Cannon'),
+    P('t5', 'tower', 'laser', x1 - 110, y1 - 70, 300, 'Laser Tower'),
+  ];
+  g.banner = { text: a.name + ' BASE!', t: 0, col: '#7dff6a', sub: 'A NEW HOME BASE · BUILD ITS GUNS · ZOMBIES WILL COME FOR ITS HQ' };
+  for (let i = 0; i < 30; i++) g.fx.push({ k: 'dust', x: rand(o.x0, o.x1), y: rand(o.y0, o.y1), t: 0, life: 0.9 });
+  sfx('build'); buzz(50); g.shake = Math.max(g.shake, 0.3);
+  return o;
+}
+function baseFallen(s) {
+  towerBroken(s); boom(s.x + 40, s.y - 30, 160);
+  const o = obOf(s.ob); g.banner = { text: '⚠ ' + o.n + ' BASE HQ DESTROYED ⚠', t: 0, col: '#ff5050', sub: 'REBUILD IT ON ITS PAD' };
+  for (const z of g.zombies) if (z.goal === o) z.goal = null;
+}
+// some of every wave goes for each home base, coming in from the far side of its area
+function baseRaid(o, n) {
+  const st = SITES.find(q => q.area.id === o.area);
+  for (let i = 0; i < n; i++) {
+    const d = rand(900, 1200), side = rand(-500, 500);
+    const x = clamp(st.x + st.dir[0] * d + st.dir[1] * side, MX0 + 60, MX1 - 60), y = clamp(st.y + st.dir[1] * d + st.dir[0] * side, MY0 + 80, MY1 - 60);
+    const z = spawnZombie(pickType(), { x, y }); z.goal = o;
+  }
+}
 const areaAt = (x, y) => AREAS.find(a => x >= a.x0 && x < a.x1 && y >= a.y0 && y < a.y1) || AREAS[AREAS.length - 1];
 const openAt = (x, y) => g.areas.has(areaAt(x, y).id);
 const boxOpen = b => openAt(b.x0, b.y0) && openAt(b.x1, b.y0) && openAt(b.x0, b.y1) && openAt(b.x1, b.y1);
 function unlockArea(a) {
   g.areas.add(a.id); spawnNests(a, a.nests);
-  g.banner = { text: 'NEW AREA: ' + a.name, t: 0, col: '#7dff6a', sub: 'BUILD A BASE THERE · DESTROY ITS ☣ NEST' };
+  g.banner = { text: 'NEW AREA: ' + a.name, t: 0, col: '#7dff6a', sub: (a.site ? 'FOUND A NEW HOME BASE THERE' : 'BUILD A FORWARD BASE THERE') + ' · DESTROY ITS ☣ NEST' + (a.nests > 1 ? 'S' : '') };
 }
 const nests = () => g.zombies.filter(z => z.type === 'nest' && z.hp > 0);
 const infected = p => g.infect.some(n => Math.hypot(p.x - n.x, (p.y - n.y) * 1.4) < n.r);
@@ -746,8 +788,8 @@ function spawnNests(a, n) {
   // spots off the roads inside the new area, far apart
   const cands = [];
   for (let i = 0; i < 600 && cands.length < n; i++) {
-    const x = rand(a.x0 + 160, a.x1 - 160), y = rand(Math.max(MY0, a.y0) + 160, Math.min(a.y1, 2700) - 160);
-    if (distToPath(x, y) < 130 || Math.hypot(x - HQ.x, y - HQ.y) < 700 || nests().some(c => Math.hypot(c.x - x, c.y - y) < 600) || cands.some(c => Math.hypot(c.x - x, c.y - y) < 600) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 150) || nearBases(x, y, 260)) continue;
+    const x = rand(a.x0 + 160, a.x1 - 160), y = rand(Math.max(MY0, a.y0) + 160, Math.min(a.y1, MY1 - 200) - 160);
+    if (distToPath(x, y) < 130 || Math.hypot(x - HQ.x, y - HQ.y) < 700 || nests().some(c => Math.hypot(c.x - x, c.y - y) < 600) || cands.some(c => Math.hypot(c.x - x, c.y - y) < 600) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 150) || nearBases(x, y, 260) || SITES.some(q => Math.hypot(q.x - x, q.y - y) < 750)) continue;
     cands.push({ x, y });
   }
   for (const c of cands) {
@@ -764,7 +806,8 @@ function updateNests(dt) {
       n.spawnT = fighting ? rand(8, 11) : rand(16, 20);
       const k = fighting ? 1 + Math.floor(g.wave / 5) : 1;
       // nest spawn doesn't hold the wave open, so you still get breaks between waves
-      for (let i = 0; i < k; i++) spawnZombie(pickType(), { x: n.x + rand(-60, 60), y: n.y + rand(20, 60) }).fromNest = true;
+      const hb = baseOf(areaAt(n.x, n.y)); 
+      for (let i = 0; i < k; i++) { const z = spawnZombie(pickType(), { x: n.x + rand(-60, 60), y: n.y + rand(20, 60) }); z.fromNest = true; if (hb && liveBases().includes(hb) && Math.random() < 0.6) z.goal = hb; }
       g.fx.push({ k: 'acid', x: n.x, y: n.y + 20, t: 0, life: 0.6 });
     }
   }
@@ -812,6 +855,7 @@ function startWave() {
   if (big) n = Math.round(n * (g.wave <= 10 ? 1.35 : 1.6));
   const farmV = roomOn('farm') && g.wave > 1 ? (20 + g.wave * 6) * roomLvl('farm') : 0; g.coins += farmV;
   g.toSpawn = n; g.waveTotal = n + (g.wave % 5 === 0 ? 1 : 0); g.waveKills = 0; g.spawnT = 1.2;
+  g.raids = liveBases().map(o => ({ o, n: 4 + g.wave * 2, t: rand(4, 10) })); g.waveTotal += g.raids.reduce((a, r) => a + r.n, 0);
   g.bossLeft = g.wave % 5 === 0 ? 1 : 0;
   g.banner = { text: big ? 'MASSIVE HORDE!' : 'WAVE ' + g.wave, t: 0, col: big ? '#ff5050' : '#ffffff', sub: farmV ? 'HYDRO FARM +' + farmV + ' COINS' : undefined };
   // a new side of the base comes under attack at waves 3 and 5 (which side is random each game)
@@ -853,7 +897,7 @@ function spawnZombie(type, at) {
   const d = ZT[type], m = type === 'boss' ? 1 + 0.5 * (g.wave / 5 - 1) : hpMul();
   // each zombie comes in at one of this wave's entrances and picks its own way through the forks
   const ent = at ? 'eN' : g.hot[Math.floor(Math.random() * g.hot.length)], path = randomPath(ent), P = path.pts;
-  const si = type === 'boss' ? 1 : g.wave <= 1 ? Math.max(1, P.length - 3 + Math.floor(Math.random() * 2)) : 1 + Math.floor(Math.random() * Math.min(2, P.length - 2)), k = Math.random();
+  const si = type === 'boss' ? 2 : g.wave <= 1 ? Math.max(2, P.length - 3 + Math.floor(Math.random() * 2)) : 2 + Math.floor(Math.random() * Math.min(2, P.length - 3)), k = Math.random();
   const sx = P[si - 1][0] + (P[si][0] - P[si - 1][0]) * k, sy = P[si - 1][1] + (P[si][1] - P[si - 1][1]) * k;
   const z = { type, x: at ? at.x : sx + rand(-30, 30), y: at ? at.y : sy + rand(-20, 20), wp: at ? 99 : si, road: path.gate, path: P, off: rand(-42, 42),
     hp: d.hp * m, max: d.hp * m, sp: d.sp * rand(0.9, 1.1), w: d.w, dmg: d.dmg, r: d.w * 0.32, ang: 1.57, walk: rand(0, 4), hitT: 0, atkT: 0, slow: 0 };
@@ -861,12 +905,13 @@ function spawnZombie(type, at) {
   return z;
 }
 function updateWaves(dt) {
-  if (g.wave === 0 || (g.toSpawn === 0 && g.bossLeft === 0 && !g.zombies.some(z => z.type !== 'nest' && !z.fromNest))) {
+  if (g.wave === 0 || (g.toSpawn === 0 && g.bossLeft === 0 && !(g.raids || []).some(r => r.n > 0) && !g.zombies.some(z => z.type !== 'nest' && !z.fromNest))) {
     g.breakT -= dt;
     if (g.breakT <= 0) { startWave(); g.breakT = 5; }
     return;
   }
   g.spawnT -= dt;
+  for (const r of g.raids || []) if (r.n > 0 && (r.t -= dt) <= 0 && g.zombies.length < 240) { const k = Math.min(r.n, Math.round(rand(3, 5 + g.wave * 0.5))); baseRaid(r.o, k); r.n -= k; r.t = rand(3, 5); }
   if (g.toSpawn > 0 && g.spawnT <= 0 && g.zombies.length < 240) {
     // hordes: a pack, then a short pause
     const pack = Math.min(g.toSpawn, Math.round(rand(4, 6 + g.wave * 0.8) * (1 + g.done.size / 35) * (g.wave % 5 === 0 && g.wave >= 10 ? 1.5 : 1)));
@@ -941,6 +986,9 @@ function updateZombies(dt) {
     } else if (prey) {
       tx = prey.x; ty = prey.y;
       if (pd < z.r + 16) attack = prey;
+    } else if (z.goal && (z.goalS = baseHQ(z.goal)) && !z.goalS.broken) {
+      const s = z.goalS; tx = s.x + z.off * 0.5; ty = s.y + 12;
+      if (Math.hypot(s.x - z.x, s.y - z.y) < 70 + z.r) attack = s;
     } else if (z.wp < z.path.length) {
       const P = z.path; tx = P[z.wp][0] + z.off; ty = P[z.wp][1];
       if (Math.hypot(tx - z.x, ty - z.y) < 30) z.wp++;
@@ -986,6 +1034,7 @@ function updateZombies(dt) {
         else if (z.gate && attack === g.gates[z.gate]) { attack.hp -= dmg; attack.hitT = 0.12; spikes(z); if (attack.hp <= 0) gateBroken(z.gate); }
         else if (z.wall && attack === g.wallHp[z.wall]) { attack.hp -= dmg; attack.hitT = 0.12; spikes(z); if (attack.hp <= 0) wallBroken(z.wall); }
         else if (attack.kind === 'tower' || attack.kind === 'post') { attack.hp -= dmg; attack.hitT = 0.12; sfx('hit'); if (attack.hp <= 0) towerBroken(attack); }
+        else if (attack.kind === 'bhq') { attack.hp -= dmg * 0.3; attack.hitT = 0.15; sfx('hit'); if (attack.hp <= 0) baseFallen(attack); }
         else if (attack === g.hq) { g.hq.hp -= dmg * 0.3; g.hq.hitT = 0.15; sfx('hit'); g.shake = Math.max(g.shake, 0.12); if (g.hq.hp <= 0) gameOver(); }
         else { attack.hp -= dmg; if (attack.hp <= 0) { attack.hp = 0; attack.respawnT = 7; } }
         z.walk += 1;
@@ -1225,6 +1274,7 @@ function updateStructs(dt) {
   for (const s of g.structs) {
     if (s.kind === 'post') { s.pop = (s.pop || 0) + dt; s.hitT = (s.hitT || 0) - dt; if (!s.broken && g.zombies.length === 0) s.hp = Math.min(s.max, s.hp + s.max * 0.2 * dt); continue; }
     s.pop += dt; s.fireT += dt;
+    if (s.kind === 'bhq') { s.pop = (s.pop || 0) + dt; s.hitT = (s.hitT || 0) - dt; if (!s.broken && !g.zombies.some(z => z.goal && z.hp > 0)) s.hp = Math.min(s.max, s.hp + s.max * 0.05 * dt); continue; }
     if (s.kind !== 'tower') continue;
     s.hitT = (s.hitT || 0) - dt;
     if (s.broken) { if (Math.random() < dt * 4) g.fx.push({ k: 'smoke', x: s.x + rand(-20, 20), y: s.y - 30, t: 0, life: 1.2, sz: rand(16, 26) }); continue; }
@@ -1492,9 +1542,10 @@ function currentPads() {
   const out = [];
   for (const gid in g.gates) if (g.gates[gid].hp <= 0 && !GATES[gid].fwd && !linkOpen(gid)) out.push({ id: 'repair' + gid + g.wave, kind: 'repair', gid, x: GATES[gid].pad[0], y: GATES[gid].pad[1], cost: 20 + 5 * g.wave, name: 'Rebuild Gate' });
   for (const id of g.wallLost) if (secLive(SEC[id]) && !SEC[id].fwd) out.push({ id: 'rewall' + id + g.wave, kind: 'rewall', wid: id, x: SEC[id].pad[0], y: SEC[id].pad[1], cost: 10 + 3 * g.wave, name: 'Rebuild Wall' });
-  for (const s of g.structs) if (s.broken) out.push({ id: 'fix' + s.id + g.wave, kind: 'fixtower', s, x: s.x, y: s.y + 58, cost: Math.round(s.base * 0.35 / 5) * 5 + 10, name: s.kind === 'post' ? 'Repair Post' : 'Repair Tower' });
+  for (const s of g.structs) if (s.broken) out.push({ id: 'fix' + s.id + g.wave, kind: 'fixtower', s, x: s.x, y: s.y + 58, cost: Math.round(s.base * 0.35 / 5) * 5 + 10, name: s.kind === 'post' ? 'Repair Post' : s.kind === 'bhq' ? 'Rebuild HQ' : 'Repair Tower' });
   // the forward base opens up once the main base has its first big guns
-  if ((g.done.has('t3') || g.wave >= 4) && g.areas.size > 1 && g.obs.length < OB_MAX && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + g.obs.length, kind: 'obkit', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (g.obs.length + 1) + '/' + OB_MAX });
+  if ((g.done.has('t3') || g.wave >= 4) && g.areas.size > 1 && fwdCount() < OB_MAX && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + fwdCount(), kind: 'obkit', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (fwdCount() + 1) + '/' + OB_MAX });
+  for (const st of SITES) if (g.areas.has(st.area.id) && !baseOf(st.area)) out.push({ id: 'site' + st.area.id, kind: 'site', area: st.area, x: st.x, y: st.y, cost: st.cost, name: 'Found ' + st.area.name + ' Base' });
   for (const o of g.obs) { if (!o.link) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
     if (!o.link && o.lvl >= 2 && o.posts.every(id => g.done.has(id))) {
       if (!o._lp || g.time - o._lp.t > 1) o._lp = { t: g.time, plans: planLinks(o) };
@@ -1547,8 +1598,9 @@ function complete(p) {
   else if (p.kind === 'post') addStruct({ kind: 'post', sid: p.id, ob: p.ob, x: p.x, y: p.y, base: p.cost, hp: 140, max: 140 });
   else if (p.kind === 'oblink') { const o = obOf(p.ob), pl = planLink(o, p.k); if (pl) { buildLink(o, pl); for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'SOLDIERS CAN MOVE BETWEEN BASES · POWERED BY THE LINK' }; for (const q of g.obs) q._lp = null; } else g.coins += p.cost; }
   else if (p.kind === 'obup') { upgradeOutpost(obOf(p.ob)); px = p.x; py = p.y; }
+  else if (p.kind === 'site') foundBase(p.area);
   else if (p.kind === 'obkit') { g.carry = { kind: 'ob', cost: p.cost }; g.banner = { text: 'PLACE YOUR FORWARD BASE', t: 0, col: '#7dff6a', sub: 'WALK ANYWHERE, THEN TAP PLACE HERE' }; px = g.hero.x; py = g.hero.y; }
-  else if (p.kind === 'fixtower') { Object.assign(p.s, { broken: false, hp: p.s.max, pop: 0 }); px = p.s.x; py = p.s.y; }
+  else if (p.kind === 'fixtower') { Object.assign(p.s, { broken: false, hp: p.s.max, pop: 0 }); px = p.s.x; py = p.s.y; if (p.s.kind === 'bhq') g.banner = { text: obOf(p.s.ob).n + ' BASE IS BACK!', t: 0, col: '#7dff6a' }; }
   else if (p.kind === 'rewall') { g.wallLost.delete(p.wid); raiseWall(p.wid); const q = SEC[p.wid]; px = q.x + q.w / 2; py = q.y + q.h; }
   else if (p.kind === 'wallup') { g.wallLvl = p.lvl; for (const id of g.walls) { g.wallHp[id] = { hp: wallMax(id), max: wallMax(id), hitT: 0 }; g.wallPop[id] = 0; } g.banner = { text: p.name.toUpperCase() + '!', t: 0, col: '#9fd8ff' }; }
   else if (p.kind === 'expand') expandBase();
@@ -1556,7 +1608,7 @@ function complete(p) {
   else if (p.kind === 'gate' || p.kind === 'repair') { const G = GATES[p.gid]; g.gates[p.gid] = newGate(); px = G.x + G.w / 2; py = G.y + G.h; }
   else if (p.kind === 'egate') { g.electric = true; for (const gid in g.gates) if (g.gates[gid].hp > 0) g.gates[gid] = newGate(); }
   else if (p.kind === 'wall') { raiseWall(p.id); const q = SEC[p.id]; px = q.x + q.w / 2; py = q.y + q.h; for (let i = 0; i < 6; i++) g.fx.push({ k: 'dust', x: q.x + rand(0, q.w), y: q.y + q.h + rand(-6, 6), t: 0, life: 0.7 }); }
-  else if (p.kind === 'fsquad') { obOf(p.ob).squad = true; g.banner = { text: 'FORWARD SQUAD!', t: 0, col: '#7dff6a', sub: '4 SOLDIERS HOLD THE FORWARD BASE' }; }
+  else if (p.kind === 'fsquad') { const o = obOf(p.ob); o.squad = true; g.banner = { text: o.home ? 'BASE SQUAD!' : 'FORWARD SQUAD!', t: 0, col: '#7dff6a', sub: '4 SOLDIERS HOLD ' + (o.home ? 'THE ' + o.n + ' BASE' : 'THE FORWARD BASE') }; }
   else if (p.kind === 'squad') { g.squadLvl = 1; addStruct({ kind: 'barracks', x: p.x, y: p.y }); }
   else if (p.kind === 'squadup') g.squadLvl++;
   else if (p.kind === 'table') { g.table = true; addStruct({ kind: 'table', x: TABLE_POS.x, y: TABLE_POS.y }); px = TABLE_POS.x; py = TABLE_POS.y; }
@@ -1644,16 +1696,16 @@ function distToPath(x, y, all) {
 }
 const GRASS = ['#5b8a3c', '#7c8a42', '#4f7f5c', '#8a8250'];   // each region has its own ground
 function buildBackground() {
-  bg = document.createElement('canvas'); bg.width = MX1 - MX0; bg.height = MY1 - MY0;
-  const b = bg.getContext('2d'), R = rng(77 + 131 * (g.region - 1)); b.translate(-MX0, -MY0);
+  bg = document.createElement('canvas'); bg.width = Math.ceil((MX1 - MX0) * BGS); bg.height = Math.ceil((MY1 - MY0) * BGS);
+  const b = bg.getContext('2d'), R = rng(77 + 131 * (g.region - 1)); b.scale(BGS, BGS); b.translate(-MX0, -MY0);
   const BW = MX1 - MX0, BH = MY1 - MY0, rx = () => MX0 + R() * BW, ry = () => MY0 + R() * BH;
   b.fillStyle = GRASS[(g.region - 1) % GRASS.length]; b.fillRect(MX0, MY0, BW, BH);
-  for (let i = 0; i < 3800; i++) {                          // soft grass patches
+  for (let i = 0; i < 9000; i++) {                          // soft grass patches
     const x = rx(), y = ry(), r = 20 + R() * 70;
     b.fillStyle = R() < 0.5 ? 'rgba(40,80,30,0.10)' : 'rgba(150,190,90,0.08)';
     b.beginPath(); b.ellipse(x, y, r, r * 0.6, 0, 0, 6.283); b.fill();
   }
-  for (let i = 0; i < 11000; i++) {                         // grass blades
+  for (let i = 0; i < 26000; i++) {                         // grass blades
     const x = rx(), y = ry();
     b.strokeStyle = R() < 0.5 ? 'rgba(35,70,25,0.45)' : 'rgba(170,210,110,0.35)'; b.lineWidth = 1.5;
     b.beginPath(); b.moveTo(x, y); b.lineTo(x + R() * 4 - 2, y - 4 - R() * 5); b.stroke();
@@ -1661,7 +1713,7 @@ function buildBackground() {
   // the road the horde walks down
   const road = (w, col) => { for (const e of EDGES) { if (!edgeOn(e)) continue; b.strokeStyle = col; b.lineWidth = w; b.lineJoin = 'round'; b.lineCap = 'round'; b.beginPath(); e.pts.forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); if (GATE_NODE[e.b]) { const G = GATES[GATE_NODE[e.b]]; b.lineTo(G.x + G.w / 2, G.y + G.h / 2); } b.stroke(); } };
   road(138, 'rgba(70,50,30,0.35)'); road(122, '#9b7a52'); road(96, '#a8875c');
-  for (let i = 0; i < 1300; i++) { const x = rx(), y = ry(); if (distToPath(x, y) < 55) { b.fillStyle = R() < 0.5 ? 'rgba(80,58,35,0.35)' : 'rgba(200,170,120,0.3)'; b.fillRect(x, y, 3 + R() * 4, 2 + R() * 3); } }
+  for (let i = 0; i < 3200; i++) { const x = rx(), y = ry(); if (distToPath(x, y) < 55) { b.fillStyle = R() < 0.5 ? 'rgba(80,58,35,0.35)' : 'rgba(200,170,120,0.3)'; b.fillRect(x, y, 3 + R() * 4, 2 + R() * 3); } }
   // compound floor: concrete slabs
   b.fillStyle = '#9aa0a6'; b.fillRect(C.x0, C.y0, C.x1 - C.x0, C.y1 - C.y0);
   for (let y = C.y0; y < C.y1; y += 50) for (let x = C.x0; x < C.x1; x += 50) {
@@ -1700,9 +1752,9 @@ function buildBackground() {
   chevrons = EDGES.map(e => pathPoints(e.pts, 64));
   if (scenery.length) return;      // trees stay put when the roads shift or the base grows
   const kinds = ['tr_tree', 'tr_tree', 'tr_trees', 'tr_bushes', 'tr_rocks'];
-  for (let i = 0; i < 2400 && scenery.length < 320; i++) {
+  for (let i = 0; i < 7000 && scenery.length < 800; i++) {
     const x = MX0 + 30 + R() * (MX1 - MX0 - 60), y = MY0 + 40 + R() * (MY1 - MY0 - 60);
-    if (distToPath(x, y, true) < 120 || (x > C.x0 - 140 && x < C.x1 + 140 && y > C.y0 - 260 && y < EXP_Y1 + 60) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 110) || STEPS.some(q => q.kind === 'tower' && Math.hypot(q.x - x, q.y - y) < 110)) continue;
+    if (distToPath(x, y, true) < 120 || (x > C.x0 - 140 && x < C.x1 + 140 && y > C.y0 - 260 && y < EXP_Y1 + 60) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 110) || STEPS.some(q => q.kind === 'tower' && Math.hypot(q.x - x, q.y - y) < 110) || SITES.some(q => Math.abs(q.x - x) < BASE_W / 2 + 90 && Math.abs(q.y - y) < BASE_H / 2 + 120)) continue;
     if (scenery.some(s => Math.hypot(s.x - x, s.y - y) < 80)) continue;
     scenery.push({ k: kinds[Math.floor(R() * kinds.length)], x, y, w: 120 + R() * 50, flip: R() < 0.5 });
   }
@@ -2040,9 +2092,10 @@ function drawTable(x, y, ghost, pop) {
   ctx.restore();
   ctx.restore();
 }
-function drawHQ() {
-  const x = HQ.x, fy = HQ.y, pulse = 0.6 + 0.4 * Math.sin(g.time * 3);
-  ctx.save(); ctx.translate(x + (g.hq.hitT > 0 ? Math.sin(g.time * 70) * 2 : 0), fy); ctx.lineJoin = 'round';
+function drawHQ(b) {   // b: a home base's HQ (no b: the main HQ)
+  const x = b ? b.x : HQ.x, fy = b ? b.y : HQ.y, pulse = 0.6 + 0.4 * Math.sin(g.time * 3), hit = b ? b.hitT > 0 : g.hq.hitT > 0;
+  ctx.save(); ctx.translate(x + (hit ? Math.sin(g.time * 70) * 2 : 0), fy); ctx.lineJoin = 'round';
+  if (b) { const p = easeBack(Math.min(1, b.pop / 0.45)); ctx.scale(0.9 * p, 0.9 * p); }
   ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(6, -6, 70, 26, 0, 0, 6.283); ctx.fill();
   octagon(0, -12, 64, 26); ctx.fillStyle = '#1c2230'; ctx.fill();
   ctx.fillStyle = '#2a3142'; ctx.fillRect(-61, -34, 122, 22);
@@ -2054,7 +2107,7 @@ function drawHQ() {
   ctx.fillStyle = 'rgba(63,208,255,' + pulse + ')'; ctx.fillRect(-12, -59, 24, 4);
   for (const wx of [-32, 18]) { ctx.fillStyle = 'rgba(63,208,255,' + (0.5 + 0.5 * pulse) + ')'; ctx.fillRect(wx, -94, 14, 16); }
   // every restored shelter floor adds a lit storey to the tower
-  const ns = shelterCount();
+  const ns = b ? 0 : shelterCount();
   for (let k = 0; k < ns; k++) {
     const sy = -104 - (k + 1) * 30, rm = ROOMS.filter(r => roomOn(r.id))[k];
     ctx.fillStyle = '#e0b040'; ctx.fillRect(-40, sy + 26, 80, 4);
@@ -2199,6 +2252,7 @@ function groundLayer(pads, R) {
   drawChevrons();
   drawFwdGround();
   for (const p of pads) if (p.kind === 'expand') { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 6; ctx.setLineDash([22, 14]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.fillStyle = 'rgba(125,255,106,0.08)'; ctx.fillRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.restore(); }
+  for (const p of pads) if (p.kind === 'site') { const B = obBox(p.x, p.y, BASE_W, BASE_H); ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 7; ctx.setLineDash([26, 16]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(B.x0, B.y0, BASE_W, BASE_H); ctx.fillStyle = 'rgba(125,255,106,0.07)'; ctx.fillRect(B.x0, B.y0, BASE_W, BASE_H); ctx.restore(); }
   for (const p of pads) drawPad(p);
   for (const c of g.corpses) drawCorpse(c);
   if (!R) for (const c of g.coins_) floorCoin(c.x, c.y, c.z);
@@ -2233,15 +2287,15 @@ function drawWorld() {
   } else {
     ctx.fillStyle = '#4a7432'; ctx.fillRect(vx - 40, vy - 40, vw + 80, vh + 80);
     const sx = Math.max(MX0, vx), sy = Math.max(MY0, vy), sw = Math.min(MX1 - sx, vw + 2), shh = Math.min(MY1 - sy, vh + 2);
-    ctx.drawImage(bg, sx - MX0, sy - MY0, sw, shh, sx, sy, sw, shh);
+    ctx.drawImage(bg, (sx - MX0) * BGS, (sy - MY0) * BGS, sw * BGS, shh * BGS, sx, sy, sw, shh);
     groundLayer(pads, false);
     // depth-sorted things
     const items = [];
     wallItems(items);
     for (const gid in g.gates) if (!linkOpen(gid)) items.push({ y: GATES[gid].y + GATES[gid].h + 1, d: () => drawGate(gid, false) });
-    items.push({ y: HQ.y, d: drawHQ });
+    items.push({ y: HQ.y, d: () => drawHQ() });
     if (g.wallLvl <= 1) for (const [bx, by] of BARRELS) items.push({ y: by, d: () => fireBarrel(bx, by) });
-    for (const s of g.structs) items.push({ y: s.y, d: () => s.carried ? (ctx.save(), ctx.globalAlpha = 0.65, drawTower(s), ctx.restore()) : s.kind === 'post' ? drawPost(s) : s.kind === 'tower' ? drawTower(s) : s.kind === 'barracks' ? drawBarracks(s) : drawTable(s.x, s.y, false, s.pop) });
+    for (const s of g.structs) items.push({ y: s.y, d: () => s.carried ? (ctx.save(), ctx.globalAlpha = 0.65, drawTower(s), ctx.restore()) : s.kind === 'bhq' ? (s.broken ? drawRubble(s.x - 70, s.y - 30, 140, 30) : drawHQ(s)) : s.kind === 'post' ? drawPost(s) : s.kind === 'tower' ? drawTower(s) : s.kind === 'barracks' ? drawBarracks(s) : drawTable(s.x, s.y, false, s.pop) });
     for (const z of g.zombies) items.push({ y: z.y, d: () => drawZombie(z) });
     for (const s of g.soldiers) items.push({ y: s.y, d: () => drawSoldier(s) });
     items.push({ y: g.hero.y, d: drawHero });
@@ -2261,6 +2315,7 @@ function drawWorld() {
   for (const gid in g.gates) { const gt = g.gates[gid], G = GATES[gid]; if (gt.hp > 0 && !linkOpen(gid)) bar(G.x + G.w / 2, G.horiz ? G.y - 90 : G.y - 80, G.horiz ? 96 : 70, 9, gt.hp / gt.max, gt.electric ? '#3fd0ff' : '#ffb02e'); }
   for (const id in g.wallHp) { const w = g.wallHp[id], q = SEC[id]; if (w.hp < w.max && secLive(q)) bar(q.x + q.w / 2, q.y - 64, Math.min(80, Math.max(q.w, q.h) * 0.6), 6, w.hp / w.max, g.wallLvl >= 2 ? '#7fc4ff' : '#c9d0d8'); }
   for (const s of g.structs) if ((s.kind === 'tower' || s.kind === 'post') && !s.broken && s.hp < s.max) bar(s.x, s.y - 150, 60, 6, s.hp / s.max, '#ffb02e');
+  for (const s of g.structs) if (s.kind === 'bhq' && !s.broken) bar(s.x, s.y - 175, 100, 9, s.hp / s.max, s.hp / s.max > 0.35 ? '#5bea4a' : '#ff4a3a');
   bar(HQ.x, HQ.y - 190 - shelterCount() * 30, 110, 10, g.hq.hp / g.hq.max, g.hq.hp / g.hq.max > 0.35 ? '#5bea4a' : '#ff4a3a');
   for (const s of g.structs) if (s.ob && !s.broken && !s.carried && !(obOf(s.ob) || {}).on) { ctx.font = '26px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = Math.sin(g.time * 6) > 0 ? '#ff4a3a' : '#ffd24a'; ctx.fillText('⚡', s.x, s.y - 160); }
   for (const o of g.obs) { ctx.font = '900 24px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; const st = '★'.repeat(o.lvl) + '☆'.repeat(3 - o.lvl); ctx.strokeText(st, o.x0 + 70, o.y0 - 58); ctx.fillStyle = '#ffd24a'; ctx.fillText(st, o.x0 + 70, o.y0 - 58); }
@@ -2634,6 +2689,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
+  foundBase, SITES, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();

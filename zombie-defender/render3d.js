@@ -382,6 +382,7 @@ R3D.render = (g, ox, oy, vw, vh) => {
       const nb = s.type === 'mg' || s.type === 'gun' ? 2 : 1;
       for (let i = 0; i < nb; i++) { const off = nb > 1 ? (i ? 7 : -7) * k : 0; P.tbar.add(s.x - Math.sin(a) * off - Math.cos(a) * kick, 62 * k, s.y + Math.cos(a) * off - Math.sin(a) * kick, -a, 46 * k, 38 * k, 38 * k, '#30343b'); }
     } else if (s.kind === 'post') { P.pole.add(s.x, 0, s.y, 0, 8, 80, 8, '#6a7078'); P.lamp.add(s.x, 84, s.y, 0, 16, 16, 16, (G.obOf(s.ob) || {}).on ? '#7fe8ff' : '#ff5a4a'); }
+    else if (s.kind === 'bhq') { if (!propModel(s, 'hq', s.x, s.y - 25, 180)) { P.hut.add(s.x, 0, s.y, 0, 110, 70, 80, s.hitT > 0 ? '#ffffff' : '#4a5568'); P.cap.add(s.x, 70, s.y, 0, 116, 6, 86, '#e0b040'); } }
     else if (s.kind === 'barracks') { if (!propModel(s, 'barracks', s.x, s.y, 130)) P.hut.add(s.x, 0, s.y, 0, 120, 50, 80, '#55663f'); }
     else P.hut.add(s.x, 0, s.y, 0, 90, 26, 44, '#3a3d42');
   }
