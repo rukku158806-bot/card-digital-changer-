@@ -396,7 +396,7 @@ R3D.render = (g, ox, oy, vw, vh) => {
   }
   // your people
   const near = (p, r) => g.zombies.some(z => z.hp > 0 && Math.abs(z.x - p.x) < r && Math.abs(z.y - p.y) < r);
-  for (const s of g.soldiers) if (s.hp > 0 && inView(s.x, s.y) && !charModel(s, 'soldier', s.x, s.y, s.ang, CHAR_H.soldier, false, near(s, 300))) person(s.x, s.y, s.ang, s.walk, 42, '#4c6b3a', '#e0b48a', true);
+  for (const s of g.soldiers) if (s.hp > 0 && inView(s.x, s.y) && !charModel(s, s.chief ? 'hero' : 'soldier', s.x, s.y, s.ang, s.chief ? CHAR_H.hero : CHAR_H.soldier, false, near(s, 300))) person(s.x, s.y, s.ang, s.walk, s.chief ? 48 : 42, s.chief ? '#c8962a' : '#4c6b3a', '#e0b48a', true);
   const h = g.hero; if (!h.dead && !charModel(h, 'hero', h.x, h.y, h.ang, CHAR_H.hero, h.hitT > 0, near(h, 280))) person(h.x, h.y, h.ang, h.walk, 48, h.hitT > 0 ? '#ffffff' : '#b06a2a', '#e8bd92', true);
   // coins
   const cm = dyn('coin', 1500);

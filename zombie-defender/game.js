@@ -1263,6 +1263,8 @@ function updateSoldiers(dt) {
   }
   // every forward and home base with a squad: 4 soldiers, 6 at ★★★, more when bases have merged into it
   for (const o of g.obs) {
+    // every home base has its own hero: tough, hits hard, repairs fully and fast
+    if (o.home && !g.soldiers.some(s => s.home.ob === o && s.chief)) { const home = { x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2, ob: o }, m = soldierMax() * 6; g.soldiers.push({ i: g.sid = (g.sid || 100) + 1, k: -1, chief: true, home, x: home.x, y: home.y + 60, hp: m, max: m, cd: 0, ang: -1.57, walk: 0, respawnT: 0, skin: 'hero' }); }
     const n = squadSize(o);
     for (let k = 0; k < n; k++) {
       if (g.soldiers.some(s => s.home.ob === o && s.k === k)) continue;
@@ -1295,11 +1297,11 @@ function updateSoldiers(dt) {
       const k = s.i * 2.399; px = clamp(help.x + Math.cos(k) * 46, C.x0 + 45, C.x1 - 45); py = clamp(help.y + Math.sin(k) * 30, C.y0 + 60, C.y1 - 40);
       if (dist(s, help) < 170) { px = s.x; py = s.y; }
       s.job = null;
-    } else if ((s.job = repairJob(s, B))) {
+    } else if ((s.job = repairJob(s, B, s.chief ? 1 : FIX_TO))) {
       // nothing to shoot: patch up its base (soldiers keep things standing, up to 70%)
       px = s.job.x; py = s.job.y;
-      if (Math.hypot(px - s.x, py - s.y) < 40) { const o = s.job.o; o.hp = Math.min(o.max * FIX_TO, o.hp + o.max * 0.05 * dt); if (Math.random() < dt * 5) g.fx.push({ k: 'spark', x: s.job.fx + rand(-14, 14), y: s.job.fy - rand(10, 40), t: 0, life: 0.35 }); }
-    } else if (B) { const o = B.home ? HSLOT[s.k % HSLOT.length] : s.k >= 4 ? [s.k % 2 ? 110 : -110, 6] : OSLOT[s.k]; px = clamp(s.home.x + o[0], B.x0 + 50, B.x1 - 50); py = clamp(s.home.y + o[1], B.y0 + 50, B.y1 - 40); }
+      if (Math.hypot(px - s.x, py - s.y) < 40) { const o = s.job.o; o.hp = Math.min(o.max * (s.chief ? 1 : FIX_TO), o.hp + o.max * (s.chief ? 0.14 : 0.05) * dt); if (Math.random() < dt * 5) g.fx.push({ k: 'spark', x: s.job.fx + rand(-14, 14), y: s.job.fy - rand(10, 40), t: 0, life: 0.35 }); }
+    } else if (B) { const o = s.chief ? [0, 75] : B.home ? HSLOT[s.k % HSLOT.length] : s.k >= 4 ? [s.k % 2 ? 110 : -110, 6] : OSLOT[s.k]; px = clamp(s.home.x + o[0], B.x0 + 50, B.x1 - 50); py = clamp(s.home.y + o[1], B.y0 + 50, B.y1 - 40); }
     else [px, py] = POSTS[s.i];
     if (net && !help) [px, py] = navTo(s, px, py);
     const dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy), run = th ? 190 : 150;
@@ -1309,18 +1311,18 @@ function updateSoldiers(dt) {
     const z = nearestZombie(s, 300);
     if (z) {
       s.ang = Math.atan2(z.y - s.y, z.x - s.x);
-      if (s.cd <= 0) { s.cd = 1 / 2.6; shoot(s, s.x + Math.cos(s.ang) * 20, s.y - 32, z, Math.min(6, 1.6 + 0.3 * g.wave), '#fff3b0'); }
+      if (s.cd <= 0) { s.cd = s.chief ? 1 / 4.5 : 1 / 2.6; shoot(s, s.x + Math.cos(s.ang) * 20, s.y - 32, z, Math.min(6, 1.6 + 0.3 * g.wave) * (s.chief ? 3 : 1), s.chief ? '#ffd24a' : '#fff3b0'); }
     }
   }
 }
 // ---------- upkeep: soldiers patch their own base up to 70%, the hero fixes anything near him all the way ----------
 const FIX_TO = 0.7;
-function repairJob(s, B) {
+function repairJob(s, B, cap = FIX_TO) {
   const box = B ? { x0: B.x0 - 40, x1: B.x1 + 40, y0: B.y0 - 40, y1: B.y1 + 40 } : { x0: C.x0 - 40, x1: C.x1 + 40, y0: C.y0 - 40, y1: EXP_Y1 + 40 };
   const inB = (x, y) => x > box.x0 && x < box.x1 && y > box.y0 && y < box.y1;
   if (g.zombies.some(z => z.hp > 0 && z.type !== 'nest' && Math.hypot(z.x - s.x, z.y - s.y) < 420)) return null;
-  if (s.job && s.job.o.hp > 0 && s.job.o.hp < s.job.o.max * FIX_TO - 0.5) return s.job;
-  let best = null, bf = FIX_TO - 0.02;
+  if (s.job && s.job.o.hp > 0 && s.job.o.hp < s.job.o.max * cap - 0.5) return s.job;
+  let best = null, bf = cap - 0.02;
   const take = (o, x, y, fx, fy) => { if (!o || o.hp <= 0 || !inB(fx, fy)) return; const f = o.hp / o.max; if (f >= bf) return; if (g.soldiers.some(q => q !== s && q.job && q.job.o === o)) return; bf = f; best = { o, x, y, fx, fy }; };
   // stand on the inside of a wall or gate
   const cx = B ? (B.x0 + B.x1) / 2 : (C.x0 + C.x1) / 2, cy = B ? (B.y0 + B.y1) / 2 : (C.y0 + C.y1) / 2;
@@ -2306,7 +2308,7 @@ function drawHero() {
 }
 function drawSoldier(s) {
   if (s.hp <= 0) return;
-  drawChar(s.skin, s.x, s.y, 46, Math.floor(s.walk), s.ang, false);
+  drawChar(s.skin, s.x, s.y, s.chief ? 54 : 46, Math.floor(s.walk), s.ang, false);
 }
 function drawFx() {
   for (const t of g.tracers) {
@@ -2380,7 +2382,7 @@ function groundLayer(pads, R) {
   if (!R) for (const c of g.coins_) floorCoin(c.x, c.y, c.z);
   // green rings under your people
   if (!g.hero.dead) ring(g.hero.x, g.hero.y, 26, 'rgba(90,255,90,A)');
-  for (const s of g.soldiers) if (s.hp > 0) ring(s.x, s.y, 20, 'rgba(90,255,90,A)');
+  for (const s of g.soldiers) if (s.hp > 0) ring(s.x, s.y, s.chief ? 28 : 20, s.chief ? 'rgba(255,210,74,A)' : 'rgba(90,255,90,A)');
 }
 const NO_GHOST = /^(up|weapon|squadup|fixtower|expand|fwdsite|obkit|obup|oblink)$/;
 const hasGhost = p => !NO_GHOST.test(p.kind);
@@ -2433,7 +2435,8 @@ function drawWorld() {
   // bars and labels on top
   const h = g.hero;
   if (!h.dead) bar(h.x, h.y - 80, 56, 7, h.hp / h.max, '#5bea4a');
-  for (const s of g.soldiers) if (s.hp > 0 && s.hp < s.max) bar(s.x, s.y - 64, 36, 5, s.hp / s.max, '#5bea4a');
+  for (const s of g.soldiers) if (s.hp > 0 && s.hp < s.max && !s.chief) bar(s.x, s.y - 64, 36, 5, s.hp / s.max, '#5bea4a');
+  for (const s of g.soldiers) if (s.chief && s.hp > 0) { bar(s.x, s.y - 80, 50, 6, s.hp / s.max, '#ffd24a'); ctx.font = '900 16px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; const nm = '★ ' + s.home.ob.n.split(' ')[0] + ' HERO'; ctx.strokeText(nm, s.x, s.y - 90); ctx.fillStyle = '#ffd24a'; ctx.fillText(nm, s.x, s.y - 90); }
   for (const gid in g.gates) { const gt = g.gates[gid], G = GATES[gid]; if (gt.hp > 0 && !linkOpen(gid)) bar(G.x + G.w / 2, G.horiz ? G.y - 90 : G.y - 80, G.horiz ? 96 : 70, 9, gt.hp / gt.max, gt.electric ? '#3fd0ff' : '#ffb02e'); }
   for (const id in g.wallHp) { const w = g.wallHp[id], q = SEC[id]; if (w.hp < w.max && secLive(q)) bar(q.x + q.w / 2, q.y - 64, Math.min(80, Math.max(q.w, q.h) * 0.6), 6, w.hp / w.max, g.wallLvl >= 2 ? '#7fc4ff' : '#c9d0d8'); }
   for (const s of g.structs) if ((s.kind === 'tower' || s.kind === 'post') && !s.broken && s.hp < s.max) bar(s.x, s.y - 150, 60, 6, s.hp / s.max, '#ffb02e');
