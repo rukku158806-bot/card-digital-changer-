@@ -492,7 +492,7 @@ function towerSpotOk(x, y, s) {
   for (const q of SECTIONS) if (secLive(q) && rectDist(x, y, q) < 48) return false;
   for (const gid in GATES) if (rectDist(x, y, GATES[gid]) < 48) return false;
   if (currentPads().some(q => Math.hypot(q.x - x, q.y - y) < 70)) return false;
-  if (Math.abs(x - heliPad().x) < HELI_PAD_R + 45 && Math.abs(y - heliPad().y) < HELI_PAD_R + 45) return false;
+  if (Math.abs(x - heliPad().x) < HELI_PAD_R + 40 && Math.abs(y - heliPad().y) < HELI_PAD_R + 40) return false;
   return true;
 }
 const routeBtn = () => ({ x: W / 2, y: H - 225, w: 260, h: 56 });
@@ -1071,7 +1071,7 @@ function pickType() {
   return 'walker';
 }
 // nothing may appear inside (or right against) the main base, a forward or home base, a corridor or the helipad
-const safeAt = (x, y, m) => (x > C.x0 - m && x < C.x1 + m && y > C.y0 - m && y < C.y1 + m) || nearBases(x, y, m) || (Math.abs(x - 1310) < HELI_PAD_R + m && Math.abs(y - 2330) < HELI_PAD_R + m);
+const safeAt = (x, y, m) => (x > C.x0 - m && x < C.x1 + m && y > C.y0 - m && y < C.y1 + m) || nearBases(x, y, m) || false;
 function pushOut(z, m) {
   if (!safeAt(z.x, z.y, m)) return;
   for (let r = 80; r < 1600; r += 60) for (let i = 0; i < 16; i++) {
@@ -1609,12 +1609,11 @@ const HELI_FUEL = 28, HELI_REFUEL = 25, HELI_COST = 150, HELI_ALT = 150;
 const heliBtn = () => ({ x: W - 160, y: H - 170, r: 36 });
 const heliModeBtn = () => ({ x: W - 160, y: H - 252, r: 28 });
 const HELI_GUARD = 260;
-const heliPad = () => ({ x: 1310, y: 2330 });   // its own concrete pad just outside the base's south-east corner
-const HELI_PAD_R = 78;
+const heliPad = () => ({ x: 900, y: 1893 });   // its own pad in the middle of the main base, between the front towers and the HQ
+const HELI_PAD_R = 52;
 function drawHelipad() {
   if (g.wave < 3 && !g.heli) return;
   const P = heliPad(), r = HELI_PAD_R;
-  if (!g.padClear) { g.padClear = 1; clearScenery({ x0: P.x - r - 30, x1: P.x + r + 30, y0: P.y - r - 30, y1: P.y + r }); }
   ctx.save(); ctx.translate(P.x, P.y);
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-r - 4, -r + 6, 2 * r + 8, 2 * r + 4);
   ctx.fillStyle = '#7d848c'; ctx.fillRect(-r, -r, 2 * r, 2 * r);
