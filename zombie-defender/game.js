@@ -494,6 +494,7 @@ function towerSpotOk(x, y, s) {
   if (currentPads().some(q => Math.hypot(q.x - x, q.y - y) < 70)) return false;
   if (Math.abs(x - heliPad().x) < HELI_PAD_R + 40 && Math.abs(y - heliPad().y) < HELI_PAD_R + 40) return false;
   if (Math.abs(x - carHome().x) < 90 && Math.abs(y - carHome().y) < 75) return false;
+  if (g.obs.some(o => o.home && Math.abs(x - (o.x1 - 75)) < 90 && Math.abs(y - (o.y1 - 60)) < 75)) return false;
   return true;
 }
 const routeBtn = () => ({ x: W / 2, y: H - 225, w: 260, h: 56 });
@@ -1387,7 +1388,7 @@ function updateSoldiers(dt) {
   // every forward and home base with a squad: 4 soldiers, 6 at ★★★, more when bases have merged into it
   for (const o of g.obs) {
     // every home base has its own hero: tough, hits hard, repairs fully and fast
-    if (o.home && !o.heroOn && o.squad && o.pads.every(q => g.done.has(q.id))) { o.heroOn = true; g.banner = { text: '⭐ ' + o.n.split(' ')[0] + ' HERO ARRIVES ⭐', t: 0, col: '#ffd24a', sub: 'THE BASE IS FINISHED · ITS HERO NOW LEADS THE DEFENCE' }; sfx('build'); }
+    if (o.home && !o.heroOn && o.squad && o.pads.every(q => g.done.has(q.id))) { o.heroOn = true; g.banner = { text: '⭐ ' + o.n.split(' ')[0] + ' HERO ARRIVES ⭐', t: 0, col: '#ffd24a', sub: 'THE BASE IS FINISHED · ITS HERO AND 🚙 PATROL CAR ARE ACTIVE' }; sfx('build'); }
     if (o.home && o.heroOn && !g.soldiers.some(s => s.home.ob === o && s.chief)) { const home = { x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2, ob: o }, m = soldierMax() * 6; g.soldiers.push({ i: g.sid = (g.sid || 100) + 1, k: -1, chief: true, home, x: home.x, y: home.y + 60, hp: m, max: m, cd: 0, ang: -1.57, walk: 0, respawnT: 0, skin: 'hero' }); }
     const n = squadSize(o);
     for (let k = 0; k < n; k++) {
@@ -1700,11 +1701,16 @@ const carBtn = () => ({ x: W - 62, y: H - 432, r: 30 });
 const carHome = () => g.expanded ? { x: 725, y: 2425 } : { x: 1100, y: 2150 };
 const carMax = () => 260 + 25 * g.wave;
 const inMain = (x, y) => x > C.x0 && x < C.x1 && y > C.y0 && y < C.y1;
-function carGate(ax, ay, bx, by) { let best = null, bd = 1e9; for (const k of MAIN_GATES) { const G = GATES[k], d = Math.hypot(G.inn[0] - ax, G.inn[1] - ay) + Math.hypot(G.out[0] - bx, G.out[1] - by); if (d < bd) { bd = d; best = G; } } return best; }
+// each finished home base also gets its own patrol car (it arrives with the base's hero) that drives out to deal with zombies near that base
+const homeOf = c => c.o ? { x: c.o.x1 - 75, y: c.o.y1 - 60 } : carHome();
+const inHome = (c, x, y) => c.o ? x > c.o.x0 && x < c.o.x1 && y > c.o.y0 && y < c.o.y1 : inMain(x, y);
+const homeGates = c => c.o ? [...'NSWE'].map(k => GATES[c.o.id + k]).filter(G => G && G.out && G.inn) : MAIN_GATES.map(k => GATES[k]);
+function carGate(c, ax, ay, bx, by) { let best = null, bd = 1e9; for (const G of homeGates(c)) { const d = Math.hypot(G.inn[0] - ax, G.inn[1] - ay) + Math.hypot(G.out[0] - bx, G.out[1] - by); if (d < bd) { bd = d; best = G; } } return best; }
 function carRoute(c, tx, ty) {
-  const a = inMain(c.x, c.y), b = inMain(tx, ty);
+  const a = inHome(c, c.x, c.y), b = inHome(c, tx, ty);
   if (a === b) return [[tx, ty]];
-  const G = carGate(a ? c.x : tx, a ? c.y : ty, a ? tx : c.x, a ? ty : c.y);
+  const G = carGate(c, a ? c.x : tx, a ? c.y : ty, a ? tx : c.x, a ? ty : c.y);
+  if (!G) return [[tx, ty]];
   return a ? [G.inn, G.out, [tx, ty]] : [G.out, G.inn, [tx, ty]];
 }
 function carTap(p) {
@@ -1717,13 +1723,29 @@ function carTap(p) {
 function carBuy() {
   if (g.coins < CAR_COST) { sfx('deny'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: 'Need ● ' + CAR_COST, t: 0 }); return; }
   g.coins -= CAR_COST; const H = carHome();
-  g.car = { x: H.x, y: H.y, ang: -1.57, gang: -1.57, st: 'park', hp: carMax(), cd: 0, gun: 0, path: [], crew: [{ skin: 'hero', hero: true }, { skin: 'soldier2' }, { skin: 'soldier3' }].map((q, i) => Object.assign(q, { i, x: H.x, y: H.y, out: false, hp: 1, cd: rand(0, 0.4), ang: -1.57, walk: 0 })) };
+  g.car = newCar(H, [{ skin: 'hero', hero: true }, { skin: 'soldier2' }, { skin: 'soldier3' }]);
   g.banner = { text: '🚙 PATROL CAR READY', t: 0, col: '#7dff6a', sub: 'TAP 🚙 THEN THE MAP TO SEND IT OUT' }; sfx('build');
 }
+function newCar(H, crew, o) { return { o, x: H.x, y: H.y, ang: -1.57, gang: -1.57, st: 'park', hp: carMax(), cd: 0, gun: 0, path: [], crew: crew.map((q, i) => Object.assign(q, { i, x: H.x, y: H.y, out: false, hp: 1, cd: rand(0, 0.4), ang: -1.57, walk: 0 })) }; }
+function addBaseCar(o) { (g.bcars = g.bcars || []).push(newCar({ x: o.x1 - 75, y: o.y1 - 60 }, [{ skin: 'soldier1' }, { skin: 'soldier4' }], o)); }
+// a base car's own mind: go after zombies close to its base, come back when the area is clear
+function baseCarBrain(c, dt) {
+  if (c.st === 'wreck' || c.st === 'home') return;
+  if ((c.think = (c.think || 0) - dt) > 0) return; c.think = 1;
+  const o = c.o, cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2;
+  let best = null, bd = 800;
+  for (const z of g.zombies) { if (z.hp <= 0 || z.type === 'nest') continue; const d = Math.hypot(z.x - cx, z.y - cy); if (d < bd && !inHome(c, z.x, z.y)) { bd = d; best = z; } }
+  if (best && c.hp > carMax() * 0.5) { if (c.st === 'park' || Math.hypot(best.x - c.tx, best.y - c.ty) > 250) { c.st = 'go'; c.tx = best.x; c.ty = best.y; c.path = carRoute(c, best.x, best.y); } c.idle = 0; }
+  else if (c.st === 'patrol' && (c.idle = (c.idle || 0) + 1) > 4) { const H = homeOf(c); c.st = 'home'; c.path = carRoute(c, H.x, H.y); }
+}
 function updateCar(dt) {
-  const c = g.car; if (!c) return;
-  if (c.st === 'wreck') { c.cd -= dt; if (c.cd <= 0) { const H = carHome(); Object.assign(c, { x: H.x, y: H.y, st: 'park', hp: carMax() }); g.texts.push({ x: H.x, y: H.y - 60, text: '🚙 Repaired', t: 0 }); } return; }
-  if (c.st === 'park') { const H = carHome(); c.x = H.x; c.y = H.y; c.hp = Math.min(carMax(), c.hp + 40 * dt); }
+  if (g.car) updateOneCar(g.car, dt);
+  for (const o of g.obs) if (o.home && o.heroOn && !(g.bcars || []).some(c => c.o === o)) addBaseCar(o);
+  for (const c of g.bcars || []) { if (!g.obs.includes(c.o)) continue; baseCarBrain(c, dt); updateOneCar(c, dt); }
+}
+function updateOneCar(c, dt) {
+  if (c.st === 'wreck') { c.cd -= dt; if (c.cd <= 0) { const H = homeOf(c); Object.assign(c, { x: H.x, y: H.y, st: 'park', hp: carMax() }); g.texts.push({ x: H.x, y: H.y - 60, text: '🚙 Repaired', t: 0 }); } return; }
+  if (c.st === 'park') { const H = homeOf(c); c.x = H.x; c.y = H.y; c.hp = Math.min(carMax(), c.hp + 40 * dt); }
   // drive along the path; at the target, patrol a loop around it
   if (c.st !== 'park') {
     if (!c.path.length) {
@@ -1743,8 +1765,8 @@ function updateCar(dt) {
     const d = Math.hypot(z.x - c.x, z.y - c.y);
     if (d < 34 + z.r) { c.hp -= (z.dmg || 8) * 0.7 * dt; if (c.st !== 'park' && z.type !== 'boss' && z.type !== 'brute') hurtZombie(z, 40 * dt, c); }
   }
-  if (c.hp <= 0) { for (const q of c.crew) { q.out = false; q.hp = crewMax(q) * 0.3; } c.st = 'wreck'; c.cd = CAR_REBUILD; boom(c.x, c.y, 120); sfx('boom'); g.banner = { text: '🚙 PATROL CAR DESTROYED', t: 0, col: '#ff7a3a', sub: 'BACK AT THE BASE IN ' + CAR_REBUILD + 's' }; return; }
-  if (c.st !== 'park' && c.hp < carMax() * 0.25 && c.st !== 'home') { const H = carHome(); c.st = 'home'; c.path = carRoute(c, H.x, H.y); g.texts.push({ x: c.x, y: c.y - 60, text: '🚙 Coming back to fix up', t: 0 }); }
+  if (c.hp <= 0) { for (const q of c.crew) { q.out = false; q.hp = crewMax(q) * 0.3; } c.st = 'wreck'; c.cd = CAR_REBUILD; boom(c.x, c.y, 120); sfx('boom'); if (!c.o) g.banner = { text: '🚙 PATROL CAR DESTROYED', t: 0, col: '#ff7a3a', sub: 'BACK AT THE BASE IN ' + CAR_REBUILD + 's' }; return; }
+  if (c.st !== 'park' && c.hp < carMax() * 0.25 && c.st !== 'home') { const H = homeOf(c); c.st = 'home'; c.path = carRoute(c, H.x, H.y); if (!c.o) g.texts.push({ x: c.x, y: c.y - 60, text: '🚙 Coming back to fix up', t: 0 }); }
   updateCrew(c, dt);
   // roof gun
   const z = nearestZombie(c, 300);
@@ -1773,14 +1795,18 @@ function drawCrew(c, cs) {
   for (const q of c.crew) if (q.out) upright(q.y, cs, () => { drawChar(q.skin, q.x, q.y, q.hero ? 52 : 44, Math.floor(q.walk), q.ang, false); if (q.hero) { ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('★ PATROL HERO', q.x, q.y - 62); ctx.fillStyle = '#ffd24a'; ctx.fillText('★ PATROL HERO', q.x, q.y - 62); } });
 }
 function drawCarGround() {
+  for (const c of g.bcars || []) if (g.obs.includes(c.o)) parkMark(homeOf(c));
   if (!g.car && g.wave < 2) return;
-  const H = carHome(); ctx.save(); ctx.translate(H.x, H.y);
-  ctx.fillStyle = 'rgba(60,64,70,0.55)'; ctx.fillRect(-48, -34, 96, 68); ctx.strokeStyle = '#f2f2f2'; ctx.lineWidth = 4; ctx.setLineDash([10, 8]); ctx.strokeRect(-48, -34, 96, 68); ctx.setLineDash([]);
-  ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '900 34px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('P', 0, 2); ctx.textBaseline = 'alphabetic'; ctx.restore();
+  parkMark(carHome());
   const c = g.car; if (c && (c.st === 'go' || c.st === 'patrol') && c.tx != null) { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,0.85)'; ctx.lineWidth = 4; ctx.setLineDash([12, 10]); ctx.lineDashOffset = -g.time * 30; ctx.beginPath(); ctx.ellipse(c.tx, c.ty, 190, 125, 0, 0, 6.283); ctx.stroke(); ctx.restore(); }
 }
-function drawCar(cs) {
-  const c = g.car; if (!c) return;
+function parkMark(H) {
+  ctx.save(); ctx.translate(H.x, H.y);
+  ctx.fillStyle = 'rgba(60,64,70,0.55)'; ctx.fillRect(-48, -34, 96, 68); ctx.strokeStyle = '#f2f2f2'; ctx.lineWidth = 4; ctx.setLineDash([10, 8]); ctx.strokeRect(-48, -34, 96, 68); ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '900 34px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('P', 0, 2); ctx.textBaseline = 'alphabetic'; ctx.restore();
+}
+function drawCar(cs) { if (g.car) drawOneCar(g.car, cs); for (const c of g.bcars || []) if (g.obs.includes(c.o)) drawOneCar(c, cs); }
+function drawOneCar(c, cs) {
   if (c.st === 'wreck') { ctx.save(); ctx.fillStyle = 'rgba(30,30,30,0.6)'; ctx.beginPath(); ctx.ellipse(c.x, c.y, 34, 18, 0, 0, 6.283); ctx.fill(); ctx.restore(); return; }
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(c.x + 4, c.y + 6, 36, 20, 0, 0, 6.283); ctx.fill(); ctx.restore();
   drawCrew(c, cs);
@@ -3170,7 +3196,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
