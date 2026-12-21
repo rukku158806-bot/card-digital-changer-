@@ -493,6 +493,7 @@ function towerSpotOk(x, y, s) {
   for (const gid in GATES) if (rectDist(x, y, GATES[gid]) < 48) return false;
   if (currentPads().some(q => Math.hypot(q.x - x, q.y - y) < 70)) return false;
   if (Math.abs(x - heliPad().x) < HELI_PAD_R + 40 && Math.abs(y - heliPad().y) < HELI_PAD_R + 40) return false;
+  if (Math.abs(x - carHome().x) < 90 && Math.abs(y - carHome().y) < 75) return false;
   return true;
 }
 const routeBtn = () => ({ x: W / 2, y: H - 225, w: 260, h: 56 });
@@ -1609,7 +1610,8 @@ const HELI_FUEL = 28, HELI_REFUEL = 25, HELI_COST = 150, HELI_ALT = 150;
 const heliBtn = () => ({ x: W - 160, y: H - 170, r: 36 });
 const heliModeBtn = () => ({ x: W - 160, y: H - 252, r: 28 });
 const HELI_GUARD = 260;
-const heliPad = () => ({ x: 900, y: 1893 });   // its own pad in the middle of the main base, between the front towers and the HQ
+// its own pad: in the middle of the main base at first, then at the back once the south area is added
+const heliPad = () => g.expanded ? { x: 1075, y: 2425 } : { x: 900, y: 1893 };
 const HELI_PAD_R = 52;
 function drawHelipad() {
   if (g.wave < 3 && !g.heli) return;
@@ -1692,6 +1694,121 @@ function drawHeli(cs) {
   });
   if (h.st === 'fly' && h.tx != null) { const atk = g.heliMode === 'atk', R = atk ? 200 : HELI_GUARD; ctx.save(); ctx.strokeStyle = atk ? 'rgba(255,80,60,0.85)' : 'rgba(90,170,255,0.85)'; ctx.lineWidth = 4; ctx.setLineDash([12, 10]); ctx.lineDashOffset = -g.time * 30; ctx.beginPath(); ctx.ellipse(h.tx, h.ty, R, R * 0.62, 0, 0, 6.283); ctx.stroke(); if (atk) { ctx.setLineDash([]); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(h.tx - 34, h.ty); ctx.lineTo(h.tx + 34, h.ty); ctx.moveTo(h.tx, h.ty - 22); ctx.lineTo(h.tx, h.ty + 22); ctx.stroke(); ctx.beginPath(); ctx.ellipse(h.tx, h.ty, 26, 16, 0, 0, 6.283); ctx.stroke(); } ctx.restore(); }
 }
+// ---------- patrol car: a fast armed jeep. Tap 🚙, tap the map: it drives out through the nearest gate and patrols there ----------
+const CAR_COST = 120, CAR_REBUILD = 30;
+const carBtn = () => ({ x: W - 62, y: H - 432, r: 30 });
+const carHome = () => g.expanded ? { x: 725, y: 2425 } : { x: 1100, y: 2150 };
+const carMax = () => 260 + 25 * g.wave;
+const inMain = (x, y) => x > C.x0 && x < C.x1 && y > C.y0 && y < C.y1;
+function carGate(ax, ay, bx, by) { let best = null, bd = 1e9; for (const k of MAIN_GATES) { const G = GATES[k], d = Math.hypot(G.inn[0] - ax, G.inn[1] - ay) + Math.hypot(G.out[0] - bx, G.out[1] - by); if (d < bd) { bd = d; best = G; } } return best; }
+function carRoute(c, tx, ty) {
+  const a = inMain(c.x, c.y), b = inMain(tx, ty);
+  if (a === b) return [[tx, ty]];
+  const G = carGate(a ? c.x : tx, a ? c.y : ty, a ? tx : c.x, a ? ty : c.y);
+  return a ? [G.inn, G.out, [tx, ty]] : [G.out, G.inn, [tx, ty]];
+}
+function carTap(p) {
+  const c = g.car; g.carAim = false; if (!c || c.st === 'wreck') return;
+  const cs = window.R3D && R3D.ok ? R3D.cos : 1, wx = clamp(p.x / ZOOM + g.cam.x, MX0 + 60, MX1 - 60), wy = clamp(p.y / (ZOOM * cs) + g.cam.y, MY0 + 80, MY1 - 60);
+  if (inMain(wx, wy)) { const H = carHome(); c.st = 'home'; c.path = carRoute(c, H.x, H.y); c.tx = null; sfx('pay'); return; }
+  c.st = 'go'; c.tx = wx; c.ty = wy; c.path = carRoute(c, wx, wy); c.pi = 0;
+  g.fx.push({ k: 'pillar', x: wx, y: wy, t: 0, life: 0.8 }); sfx('pay');
+}
+function carBuy() {
+  if (g.coins < CAR_COST) { sfx('deny'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: 'Need ● ' + CAR_COST, t: 0 }); return; }
+  g.coins -= CAR_COST; const H = carHome();
+  g.car = { x: H.x, y: H.y, ang: -1.57, gang: -1.57, st: 'park', hp: carMax(), cd: 0, gun: 0, path: [], crew: [{ skin: 'hero', hero: true }, { skin: 'soldier2' }, { skin: 'soldier3' }].map((q, i) => Object.assign(q, { i, x: H.x, y: H.y, out: false, hp: 1, cd: rand(0, 0.4), ang: -1.57, walk: 0 })) };
+  g.banner = { text: '🚙 PATROL CAR READY', t: 0, col: '#7dff6a', sub: 'TAP 🚙 THEN THE MAP TO SEND IT OUT' }; sfx('build');
+}
+function updateCar(dt) {
+  const c = g.car; if (!c) return;
+  if (c.st === 'wreck') { c.cd -= dt; if (c.cd <= 0) { const H = carHome(); Object.assign(c, { x: H.x, y: H.y, st: 'park', hp: carMax() }); g.texts.push({ x: H.x, y: H.y - 60, text: '🚙 Repaired', t: 0 }); } return; }
+  if (c.st === 'park') { const H = carHome(); c.x = H.x; c.y = H.y; c.hp = Math.min(carMax(), c.hp + 40 * dt); }
+  // drive along the path; at the target, patrol a loop around it
+  if (c.st !== 'park') {
+    if (!c.path.length) {
+      if (c.st === 'home') { c.st = 'park'; c.ang = -1.57; }
+      else { c.st = 'patrol'; c.loop = ((c.loop || 0) + 1) % 4; const a = c.loop * 1.571 + 0.785; c.path = [[c.tx + Math.cos(a) * 170, c.ty + Math.sin(a) * 110]]; }
+    }
+    const t = c.path[0];
+    if (t) {
+      const dx = t[0] - c.x, dy = t[1] - c.y, d = Math.hypot(dx, dy), sp = c.st === 'patrol' ? 170 : 300;
+      if (d < 12) c.path.shift();
+      else { const want = Math.atan2(dy, dx); let da = want - c.ang; while (da > Math.PI) da -= 6.283; while (da < -Math.PI) da += 6.283; c.ang += da * Math.min(1, dt * 7); const k = Math.min(1, sp * dt / d); c.x += dx * k; c.y += dy * k; }
+    }
+  }
+  // zombies that reach it hurt it; it runs small ones over
+  for (const z of g.zombies) {
+    if (z.hp <= 0 || z.type === 'nest') continue;
+    const d = Math.hypot(z.x - c.x, z.y - c.y);
+    if (d < 34 + z.r) { c.hp -= (z.dmg || 8) * 0.7 * dt; if (c.st !== 'park' && z.type !== 'boss' && z.type !== 'brute') hurtZombie(z, 40 * dt, c); }
+  }
+  if (c.hp <= 0) { for (const q of c.crew) { q.out = false; q.hp = crewMax(q) * 0.3; } c.st = 'wreck'; c.cd = CAR_REBUILD; boom(c.x, c.y, 120); sfx('boom'); g.banner = { text: '🚙 PATROL CAR DESTROYED', t: 0, col: '#ff7a3a', sub: 'BACK AT THE BASE IN ' + CAR_REBUILD + 's' }; return; }
+  if (c.st !== 'park' && c.hp < carMax() * 0.25 && c.st !== 'home') { const H = carHome(); c.st = 'home'; c.path = carRoute(c, H.x, H.y); g.texts.push({ x: c.x, y: c.y - 60, text: '🚙 Coming back to fix up', t: 0 }); }
+  updateCrew(c, dt);
+  // roof gun
+  const z = nearestZombie(c, 300);
+  const want = z ? Math.atan2(z.y - c.y, z.x - c.x) : c.ang; let da = want - c.gang; while (da > Math.PI) da -= 6.283; while (da < -Math.PI) da += 6.283; c.gang += da * Math.min(1, dt * 9);
+  c.gun -= dt;
+  if (z && c.gun <= 0) { c.gun = 0.12; shoot(null, c.x + Math.cos(c.gang) * 26, c.y - 22 + Math.sin(c.gang) * 14, z, 3.5 + g.wave * 0.5, '#ffe08a'); }
+}
+// the crew: a hero and two soldiers ride along, jump out to fight while it patrols, and get back in when it drives on
+const crewMax = q => (q.hero ? 6 : 2) * soldierMax();
+function updateCrew(c, dt) {
+  for (const q of c.crew) {
+    if (q.hp === 1 && !q.init) { q.hp = crewMax(q); q.init = 1; }
+    const fight = c.st === 'patrol' && q.hp > crewMax(q) * 0.2;
+    if (!q.out) { q.x = c.x; q.y = c.y; if (c.st === 'park') q.hp = Math.min(crewMax(q), q.hp + crewMax(q) * 0.2 * dt); if (fight) { q.out = true; q.ox = rand(-70, 70); q.oy = rand(30, 70) * (q.i % 2 ? 1 : -1); } continue; }
+    // on foot: hold a spot near the car, or run back to it
+    const tx = fight ? c.x + q.ox : c.x, ty = fight ? c.y + q.oy : c.y, dx = tx - q.x, dy = ty - q.y, d = Math.hypot(dx, dy);
+    if (d > 6) { const sp = fight ? 150 : 260, k = Math.min(1, sp * dt / d); q.x += dx * k; q.y += dy * k; q.walk += dt * 8; q.ang = Math.atan2(dy, dx); }
+    if (!fight && d < 20) { q.out = false; continue; }
+    for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && Math.hypot(z.x - q.x, z.y - q.y) < 26 + z.r) q.hp -= (z.dmg || 8) * dt;
+    q.cd -= dt;
+    const z = nearestZombie(q, q.hero ? 300 : 240);
+    if (z) { q.ang = Math.atan2(z.y - q.y, z.x - q.x); if (q.cd <= 0) { q.cd = q.hero ? 0.25 : 0.4; shoot(null, q.x + Math.cos(q.ang) * 18, q.y - 24, z, (q.hero ? 9 : 5) + g.wave * (q.hero ? 1.2 : 0.7), q.hero ? '#ffd24a' : '#ffe08a'); } }
+  }
+}
+function drawCrew(c, cs) {
+  for (const q of c.crew) if (q.out) upright(q.y, cs, () => { drawChar(q.skin, q.x, q.y, q.hero ? 52 : 44, Math.floor(q.walk), q.ang, false); if (q.hero) { ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('★ PATROL HERO', q.x, q.y - 62); ctx.fillStyle = '#ffd24a'; ctx.fillText('★ PATROL HERO', q.x, q.y - 62); } });
+}
+function drawCarGround() {
+  if (!g.car && g.wave < 2) return;
+  const H = carHome(); ctx.save(); ctx.translate(H.x, H.y);
+  ctx.fillStyle = 'rgba(60,64,70,0.55)'; ctx.fillRect(-48, -34, 96, 68); ctx.strokeStyle = '#f2f2f2'; ctx.lineWidth = 4; ctx.setLineDash([10, 8]); ctx.strokeRect(-48, -34, 96, 68); ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '900 34px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('P', 0, 2); ctx.textBaseline = 'alphabetic'; ctx.restore();
+  const c = g.car; if (c && (c.st === 'go' || c.st === 'patrol') && c.tx != null) { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,0.85)'; ctx.lineWidth = 4; ctx.setLineDash([12, 10]); ctx.lineDashOffset = -g.time * 30; ctx.beginPath(); ctx.ellipse(c.tx, c.ty, 190, 125, 0, 0, 6.283); ctx.stroke(); ctx.restore(); }
+}
+function drawCar(cs) {
+  const c = g.car; if (!c) return;
+  if (c.st === 'wreck') { ctx.save(); ctx.fillStyle = 'rgba(30,30,30,0.6)'; ctx.beginPath(); ctx.ellipse(c.x, c.y, 34, 18, 0, 0, 6.283); ctx.fill(); ctx.restore(); return; }
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(c.x + 4, c.y + 6, 36, 20, 0, 0, 6.283); ctx.fill(); ctx.restore();
+  drawCrew(c, cs);
+  upright(c.y, cs, () => {
+    ctx.save(); ctx.translate(c.x, c.y - 8); ctx.rotate(c.ang);
+    ctx.fillStyle = '#1b1b1b'; for (const [x, y] of [[-17, -17], [15, -17], [-17, 17], [15, 17]]) ctx.fillRect(x - 8, y - 5, 16, 10);   // wheels
+    const body = ctx.createLinearGradient(0, -15, 0, 15); body.addColorStop(0, '#c9b46a'); body.addColorStop(1, '#8a7638');
+    ctx.fillStyle = body; rr(ctx, -28, -15, 56, 30, 7); ctx.fill(); ctx.strokeStyle = '#4a3d18'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = '#9fd8ff'; ctx.fillRect(10, -12, 7, 24);                                          // windscreen
+    ctx.fillStyle = '#6b5c2a'; ctx.fillRect(-24, -11, 10, 22);
+    ctx.rotate(c.gang - c.ang); ctx.fillStyle = '#2b2b2b'; ctx.beginPath(); ctx.arc(-4, 0, 8, 0, 6.283); ctx.fill(); ctx.fillRect(-2, -2.5, 26, 5);   // roof gun
+    if (c.crew && !c.crew[0].out) { ctx.fillStyle = '#5a4a2a'; ctx.beginPath(); ctx.arc(-10, 0, 7, 0, 6.283); ctx.fill(); ctx.fillStyle = '#3d5a2a'; ctx.beginPath(); ctx.arc(-10, 0, 5, 0, 6.283); ctx.fill(); }   // gunner's helmet
+    ctx.restore();
+    if (c.hp < carMax()) { const f = Math.max(0, c.hp / carMax()); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(c.x - 26, c.y - 46, 52, 7); ctx.fillStyle = f > 0.4 ? '#5cff6a' : '#ff5a4a'; ctx.fillRect(c.x - 25, c.y - 45, 50 * f, 5); }
+  });
+}
+function drawCarBtn() {
+  if (g.wave < 2 && !g.car) return;
+  const b = carBtn(), c = g.car, out = c && c.st !== 'park' && c.st !== 'wreck';
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 3, 0, 6.283); ctx.fill();
+  ctx.fillStyle = g.carAim ? '#ffb02e' : !c ? (g.coins >= CAR_COST ? '#4b6a2a' : '#5a5f68') : c.st === 'wreck' ? '#5a5f68' : '#8a7638'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
+  if (c && c.st !== 'wreck') { ctx.strokeStyle = c.hp > carMax() * 0.4 ? '#5cff6a' : '#ff5a4a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 1, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, c.hp) / carMax()); ctx.stroke(); }
+  ctx.font = '26px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('🚙', b.x, b.y);
+  const lab = g.carAim ? 'TAP MAP' : !c ? '● ' + CAR_COST : c.st === 'wreck' ? Math.ceil(c.cd) + 's' : c.st === 'home' ? 'HOME' : out ? 'MOVE' : 'SEND';
+  ctx.font = '900 13px system-ui'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(lab, b.x - b.r - 26, b.y); ctx.fillStyle = '#ffe680'; ctx.fillText(lab, b.x - b.r - 26, b.y);
+  if (g.carAim) { ctx.font = '900 22px system-ui'; ctx.lineWidth = 6; const t = '🚙 Tap where to patrol (tap the base = come home)'; const f = Math.min(1, (W - 20) / ctx.measureText(t).width); ctx.save(); ctx.translate(W / 2, 120); ctx.scale(f, f); ctx.strokeText(t, 0, 0); ctx.fillStyle = '#ffd24a'; ctx.fillText(t, 0, 0); ctx.restore(); }
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
+}
 function drawHeliBtn() {
   if (g.wave < 3) return;
   const b = heliBtn(), h = g.heli, cd = h && h.st === 'pad' ? h.cd : 0, out = h && h.st !== 'pad', ready = !out && cd <= 0 && g.coins >= HELI_COST;
@@ -1723,7 +1840,7 @@ function airstrike() {
   return true;
 }
 function updateStrike(dt) {
-  updateHeli(dt);
+  updateCar(dt); updateHeli(dt);
   g.strikeT = Math.max(0, (g.strikeT || 0) - dt);
   if (g.plane) { g.plane.t += dt; if (g.plane.t > 3.5) g.plane = null; }
   for (const b of g.bombs) {
@@ -1753,7 +1870,7 @@ function drawSpeedBtn() {
   ctx.restore();
 }
 function drawStrikeBtn() {
-  drawSpeedBtn(); drawShelterBtn(); drawCarryHUD(); if (g.pick) return; drawHeliBtn();
+  drawSpeedBtn(); drawShelterBtn(); drawCarryHUD(); if (g.pick) return; drawHeliBtn(); drawCarBtn();
   if (g.wave < 2) return;
   const b = strikeBtn(), cd = g.strikeT || 0, cost = strikeCost(), ready = cd <= 0 && g.coins >= cost;
   ctx.save();
@@ -2601,6 +2718,7 @@ function groundLayer(pads, R) {
   drawChevrons();
   drawFwdGround();
   drawHelipad();
+  drawCarGround();
   for (const p of pads) if (p.kind === 'expand') { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 6; ctx.setLineDash([22, 14]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.fillStyle = 'rgba(125,255,106,0.08)'; ctx.fillRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.restore(); }
   for (const p of pads) if (p.kind === 'site') { const B = obBox(p.x, p.y, BASE_W, BASE_H); ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 7; ctx.setLineDash([26, 16]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(B.x0, B.y0, BASE_W, BASE_H); ctx.fillStyle = 'rgba(125,255,106,0.07)'; ctx.fillRect(B.x0, B.y0, BASE_W, BASE_H); ctx.restore(); }
   for (const p of pads) drawPad(p);
@@ -2657,6 +2775,7 @@ function drawWorld() {
   drawFx();
   drawGlobs();
   drawPlane();
+  drawCar(cs);
   drawHeli(cs);
   drawFog(vx, vy, vw, vh);
   drawPick();
@@ -2960,7 +3079,9 @@ canvas.addEventListener('pointerdown', e => {
   if (g.pick) { pickTap(toLocal(e)); return; }
   const p = toLocal(e), sb = strikeBtn();
   { const m = heliModeBtn(), h = g.heli; if ((g.heliAim || (h && h.st === 'fly')) && Math.hypot(p.x - m.x, p.y - m.y) < m.r + 8) { g.heliMode = g.heliMode === 'atk' ? 'def' : 'atk'; if (h) h.mode = g.heliMode; sfx('pay'); return; } }
-  { const hb = heliBtn(); if (g.wave >= 3 && Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 8) { const h = g.heli; if (h && h.st === 'back') { sfx('deny'); return; } if (h && h.st === 'pad' && h.cd > 0) { sfx('deny'); return; } g.heliAim = !g.heliAim; sfx('pay'); return; } }
+  { const hb = heliBtn(); if (g.wave >= 3 && Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 8) { const h = g.heli; if (h && h.st === 'back') { sfx('deny'); return; } if (h && h.st === 'pad' && h.cd > 0) { sfx('deny'); return; } g.heliAim = !g.heliAim; g.carAim = false; sfx('pay'); return; } }
+  { const cb = carBtn(); if ((g.wave >= 2 || g.car) && Math.hypot(p.x - cb.x, p.y - cb.y) < cb.r + 8) { if (!g.car) { carBuy(); return; } if (g.car.st === 'wreck') { sfx('deny'); return; } g.carAim = !g.carAim; g.heliAim = false; sfx('pay'); return; } }
+  if (g.carAim) { carTap(p); return; }
   if (g.heliAim) { heliTap(p); return; }
   const CB = carryBtns(), inR = r => Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.y - r.y) < r.h / 2;
   if (g.carry && inR(CB.place)) { carryPlace(); return; }
@@ -3049,7 +3170,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt,  heliTap, heliBtn, get heli() { return g.heli; },  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
