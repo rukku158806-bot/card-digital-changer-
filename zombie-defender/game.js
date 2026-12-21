@@ -494,7 +494,77 @@ function towerSpotOk(x, y, s) {
   return true;
 }
 const routeBtn = () => ({ x: W / 2, y: H - 225, w: 260, h: 56 });
-function linkNear() { if (g.carry) return null; for (const p of currentPads()) if (p.kind === 'oblink' && Math.hypot(p.x - g.hero.x, p.y - g.hero.y) < 140) return p; return null; }
+function linkNear() { return null; }
+// ---------- link planner: see every way a base can connect, tap one, build it ----------
+const canLink = o => !o.link && o.lvl >= 2 && o.posts.every(id => g.done.has(id));
+function linkBase() { if (g.carry || g.pick || g.hero.dead) return null; const h = g.hero; return g.obs.find(o => canLink(o) && h.x > o.x0 - 60 && h.x < o.x1 + 60 && h.y > o.y0 - 60 && h.y < o.y1 + 60) || null; }
+function openPick(o) {
+  const opts = Object.values(planLinks(o, true)).flat().sort((a, b) => a.len - b.len);
+  if (!opts.length) { g.banner = { text: 'NO WAY THROUGH', t: 0, col: '#ff7a3a', sub: 'NOTHING CAN BE REACHED FROM THIS BASE RIGHT NOW' }; sfx('hit'); return; }
+  g.pick = { o, opts, i: 0, z0: ZOOM }; g.joy = null; sfx('pay');
+}
+const pickBtns = () => ({ prev: { x: 48, y: H - 150, w: 64, h: 60 }, next: { x: W - 48, y: H - 150, w: 64, h: 60 }, build: { x: W / 2, y: H - 150, w: 250, h: 60 }, close: { x: W - 40, y: H - 250, w: 56, h: 56 } });
+function pickTap(p) {
+  const P = g.pick, B = pickBtns(), inR = r => Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.y - r.y) < r.h / 2, n = P.opts.length;
+  if (inR(B.close)) { closePick(); sfx('pay'); return; }
+  if (inR(B.prev)) { P.i = (P.i + n - 1) % n; sfx('pay'); return; }
+  if (inR(B.next)) { P.i = (P.i + 1) % n; sfx('pay'); return; }
+  if (inR(B.build)) {
+    const pl = P.opts[P.i], cost = linkCost(pl);
+    if (g.coins < cost) { sfx('hit'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: 'Need ● ' + cost, t: 0 }); return; }
+    g.coins -= cost; const o = P.o; buildLink(o, pl);
+    for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id);
+    g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'SOLDIERS CAN MOVE BETWEEN BASES · POWERED BY THE LINK' };
+    for (const q of g.obs) q._lp = null; closePick(); sfx('build'); buzz(50); return;
+  }
+  // tap a numbered marker on the map
+  const cs = window.R3D && R3D.ok ? R3D.cos : 1; let best = -1, bd = 60;
+  const seen = {};
+  P.opts.forEach((pl, j) => { let [x, y] = pickEnd(pl); const kk = pl.m + '|' + Math.round(x), c = seen[kk] = (seen[kk] || 0) + 1; x += (c - 1) * 46 * 0.8 / ZOOM; sy = (y - g.cam.y) * ZOOM * cs, d = Math.hypot(sx - p.x, sy - p.y); if (d < bd) { bd = d; best = j; } });
+  if (best >= 0) { P.i = best; sfx('pay'); }
+}
+const pickEnd = pl => { const G = GATES[pl.m]; return [G.x + G.w / 2, G.y + G.h / 2]; };
+function pickCam(dt) {
+  const pl = g.pick.opts[g.pick.i], o = g.pick.o, xs = [...pl.pts.map(p => p[0]), o.x0, o.x1], ys = [...pl.pts.map(p => p[1]), o.y0, o.y1];
+  const x0 = Math.min(...xs) - 180, x1 = Math.max(...xs) + 180, y0 = Math.min(...ys) - 180, y1 = Math.max(...ys) + 180, cs = window.R3D && R3D.ok ? R3D.cos : 1;
+  // zoom out so the whole route fits above the panel
+  const zw = clamp(Math.min(W / (x1 - x0), (H - 330) / ((y1 - y0) * cs)), 0.22, g.pick.z0), k = Math.min(1, dt * 5);
+  ZOOM += (zw - ZOOM) * k;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, tx = cx - W / 2 / ZOOM, ty = cy - (H - 330) / 2 / (ZOOM * cs) - 40 / ZOOM;
+  g.cam.x += (tx - g.cam.x) * k; g.cam.y += (ty - g.cam.y) * k;
+}
+function closePick() { if (g.pick) ZOOM = g.pick.z0; g.pick = null; snapCam(); }
+function drawPick() {
+  const P = g.pick; if (!P) return;
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const u = 0.8 / ZOOM;
+  P.opts.forEach((pl, j) => { if (j === P.i) return; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 6 * u; ctx.setLineDash([18, 14]); ctx.beginPath(); pl.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); });
+  ctx.setLineDash([]);
+  const pl = P.opts[P.i];
+  ctx.fillStyle = 'rgba(125,255,106,0.28)'; ctx.strokeStyle = 'rgba(125,255,106,0.95)'; ctx.lineWidth = 4;
+  for (let i = 0; i < pl.pts.length - 1; i++) { const R = legRect(pl.pts[i], pl.pts[i + 1], LINK_D); ctx.fillRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0); ctx.strokeRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0); }
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6 * u; ctx.setLineDash([22 * u, 12 * u]); ctx.lineDashOffset = -g.time * 60; ctx.beginPath(); pl.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); ctx.setLineDash([]);
+  // numbered markers at each target gate (several routes to one gate share a spot, so fan them out)
+  const seen = {};
+  P.opts.forEach((q, j) => { let [x, y] = pickEnd(q); const k = q.m + '|' + Math.round(x), c = seen[k] = (seen[k] || 0) + 1; x += (c - 1) * 46 * u; const on = j === P.i;
+    ctx.fillStyle = on ? '#ffd24a' : 'rgba(20,26,34,0.85)'; ctx.strokeStyle = on ? '#7a4a00' : '#ffffff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, (on ? 26 : 21) * u, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = on ? '#3a2400' : '#ffffff'; ctx.font = '900 ' + Math.round((on ? 24 : 20) * u) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(j + 1), x, y + 1); ctx.textBaseline = 'alphabetic'; });
+  ctx.restore();
+}
+function drawPickHUD() {
+  const P = g.pick; if (!P) return;
+  const B = pickBtns(), pl = P.opts[P.i], cost = linkCost(pl), ok = g.coins >= cost;
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(10,14,20,0.78)'; rr(ctx, 12, H - 300, W - 24, 196, 20); ctx.fill();
+  ctx.fillStyle = '#ffd24a'; ctx.font = '900 22px system-ui'; ctx.fillText('🔗 CONNECT ' + (P.o.home ? P.o.n + ' BASE' : 'FORWARD BASE ' + P.o.n), W / 2 - 20, H - 272);
+  ctx.fillStyle = '#fff'; ctx.font = '800 18px system-ui'; ctx.fillText('Route ' + (P.i + 1) + '/' + P.opts.length + ' → ' + gateName(pl.m) + ' · from its ' + SIDE_NAME[pl.k] + ' side', W / 2, H - 236);
+  ctx.fillStyle = '#bbb'; ctx.font = '700 14px system-ui'; ctx.fillText('Tap a number on the map, or use ◀ ▶', W / 2, H - 210);
+  const btn = (r, col, txt, f) => { ctx.fillStyle = col; rr(ctx, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 16); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = f; ctx.fillText(txt, r.x, r.y + 1); };
+  btn(B.prev, 'rgba(60,70,90,0.95)', '◀', '900 26px system-ui'); btn(B.next, 'rgba(60,70,90,0.95)', '▶', '900 26px system-ui');
+  btn(B.build, ok ? 'rgba(40,150,60,0.96)' : 'rgba(90,90,90,0.9)', 'BUILD  ● ' + cost, '900 22px system-ui');
+  btn(B.close, 'rgba(160,50,50,0.95)', '✕', '900 24px system-ui');
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
+}
 const carryBtns = () => ({ place: { x: W / 2 - 40, y: H - 150, w: 210, h: 60 }, cancel: { x: W / 2 + 112, y: H - 150, w: 60, h: 60 } });
 function nearTower() {
   if (g.carry || g.hero.dead) return null;
@@ -520,7 +590,8 @@ function carryCancel() {
 }
 function drawCarryHUD() {
   const B = carryBtns(), nt = nearTower(), p = B.place, lk = linkNear();
-  if (lk && lk.plan.n > 1) { const r = routeBtn(); ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(40,150,60,0.94)'; rr(ctx, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 16); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 19px system-ui'; ctx.fillText('⇄ CHANGE ROUTE ' + (lk.plan.i + 1) + '/' + lk.plan.n, r.x, r.y + 1); ctx.restore(); ctx.textBaseline = 'alphabetic'; }
+  if (g.pick) { drawPickHUD(); return; }
+  const lb = linkBase(); if (lb) { const r = routeBtn(); ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(40,150,60,0.94)'; rr(ctx, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 16); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 20px system-ui'; ctx.fillText('🔗 CONNECT BASES', r.x, r.y + 1); ctx.restore(); ctx.textBaseline = 'alphabetic'; }
   if (!g.carry && !nt) return;
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (g.carry) {
@@ -1670,10 +1741,6 @@ function currentPads() {
   if (!(g.carry && g.carry.kind === 'ob')) for (const H of liveBases()) if (fwdOf(H.id) < HOME_FWD) out.push({ id: 'obkit' + H.id + fwdOf(H.id), kind: 'obkit', parent: H.id, x: Math.round((H.x0 + H.x1) / 2 - 170), y: Math.round((H.y0 + H.y1) / 2 + 10), cost: obCost(), name: 'Forward Base ' + (fwdOf(H.id) + 1) + '/' + HOME_FWD });
   for (const st of SITES) if (g.areas.has(st.area.id) && !baseOf(st.area)) out.push({ id: 'site' + st.area.id, kind: 'site', area: st.area, x: st.x, y: st.y, cost: st.cost, name: 'Found ' + st.area.name + ' Base' });
   for (const o of g.obs) { if (!o.link) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
-    if (!o.link && o.lvl >= 2 && o.posts.every(id => g.done.has(id))) {
-      if (!o._lp || g.time - o._lp.t > 1) o._lp = { t: g.time, plans: planLinks(o) };
-      for (const k in o._lp.plans) { const pl = o._lp.plans[k], [x, y] = linkPadPos(o, k); out.push({ id: o.id + 'link' + k, kind: 'oblink', ob: o.id, k, plan: pl, x, y, cost: linkCost(pl), name: 'Link → ' + gateName(pl.m) }); }
-    }
     if (o.lvl < 3 && o.pads.every(q => g.done.has(q.id))) out.push({ id: o.id + 'up' + (o.lvl + 1), kind: 'obup', ob: o.id, x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2 + 8, cost: obUpCost(o), name: 'Upgrade Base ' + '★'.repeat(o.lvl + 1) }); }
   const next = STEPS.filter(q => !g.done.has(q.id) && (!q.route || g.routes.includes(q.route)) && (!q.id.match(/^(wL3|wR3|barracks2|t7|t8)$/) || g.expanded)).slice(0, 2);
   out.push(...next);
@@ -2433,6 +2500,7 @@ function drawWorld() {
   drawGlobs();
   drawPlane();
   drawFog(vx, vy, vw, vh);
+  drawPick();
   // bars and labels on top
   const h = g.hero;
   if (!h.dead) bar(h.x, h.y - 80, 56, 7, h.hp / h.max, '#5bea4a');
@@ -2730,11 +2798,12 @@ canvas.addEventListener('pointerdown', e => {
   audioInit();
   if (state === 'shelter') { shelterTap(toLocal(e)); return; }
   if (state !== 'play') return;
+  if (g.pick) { pickTap(toLocal(e)); return; }
   const p = toLocal(e), sb = strikeBtn();
   const CB = carryBtns(), inR = r => Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.y - r.y) < r.h / 2;
   if (g.carry && inR(CB.place)) { carryPlace(); return; }
   if (g.carry && inR(CB.cancel)) { carryCancel(); return; }
-  const lk = linkNear(); if (lk && lk.plan.n > 1 && inR(routeBtn())) { const o = obOf(lk.ob); o.route = o.route || {}; o.route[lk.k] = (o.route[lk.k] || 0) + 1; o._lp = null; sfx('pay'); return; }
+  const lb = linkBase(); if (lb && inR(routeBtn())) { openPick(lb); return; }
   if (!g.carry && nearTower() && inR(CB.place)) { pickTower(nearTower()); return; }
   const hb = shelterBtn(); if (Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 8) { openShelter(); return; }
   if (g.wave >= 2 && Math.hypot(p.x - sb.x, p.y - sb.y) < sb.r + 8) { airstrike(); return; }
@@ -2791,7 +2860,8 @@ let last = 0;
 function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
   if (g) {
-    if (state === 'play') { update(dt); if (g.fast) update(dt); }
+    if (state === 'play' && g.pick) { g.time += dt; pickCam(dt); }
+    else if (state === 'play') { update(dt); if (g.fast) update(dt); }
     else if (state === 'shelter') g.time += dt;
     else if (state === 'menu') { g.time += dt; g.cam.x = HQ.x - viewW() / 2 + Math.sin(g.time * 0.15) * 160; g.cam.y = clamp(C.y0 - viewHh() * 0.55, MY0, MY1 - viewHh()); }
   }
@@ -2815,7 +2885,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
