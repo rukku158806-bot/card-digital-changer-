@@ -113,6 +113,8 @@ const POSTS = [[860, 1820], [940, 1820], [700, 1915], [1100, 1915], [900, 1860],
   [690, 1770], [1110, 1770], [690, 2120], [1110, 2120], [760, 2455], [1040, 2455]];
 const BARRACKS2 = { x: 900, y: 2400 };
 const OSLOT = [[-38, 50], [38, 50], [-38, -42], [38, -42]];   // forward squad posts, around an outpost's centre
+const HSLOT = [[-140, 80], [140, 80], [-140, -70], [140, -70], [-220, 10], [220, 10], [-60, 120], [60, 120], [-260, 120], [260, 120], [-260, -110], [260, -110]];   // home base squad posts
+const squadSize = o => Math.min(HSLOT.length, (o.squad ? 4 + (o.lvl >= 3 ? 2 : 0) : 0) + (o.extraSq || 0));
 const WALL_HP = [0, 320, 600, 900], WALL_NAME = ['', 'Wall', 'Steel Walls', 'Spiked Walls'];
 const TEST = /[?&]test\b/.test(location.search);
 const wallStep = (id, cost) => ({ id, kind: 'wall', get x() { return SEC[id].pad[0]; }, get y() { return SEC[id].pad[1]; }, cost, name: 'Wall' });
@@ -146,6 +148,8 @@ const STEPS = [
 // ---------- forward outposts: up to three walled bases you place anywhere, wired to the main base ----------
 const OB_W = 320, OB_H = 200, OB_MAX = 3;
 const fwdCount = () => g.obs.filter(o => !o.home).length;
+const fwdOf = key => g.obs.filter(o => !o.home && (o.parent || 'main') === key).length + (key === 'main' ? 0 : (obOf(key) || {}).merged || 0);
+const HOME_FWD = 2, MERGE_GAP = 320;
 const obCost = () => 250 + 150 * fwdCount();
 const obOf = id => g.obs.find(o => o.id === id);
 const OB_LVL = [null, { hp: 1, dmg: 1 }, { hp: 1.7, dmg: 1.25 }, { hp: 2.5, dmg: 1.5 }];
@@ -197,7 +201,7 @@ function growOutpost(o, w, h) {
     st.x = clamp(st.x, o.x0 + 55, o.x1 - 55); st.y = clamp(st.y, o.y0 + 70, o.y1 - 40);
   }
   for (let i = 0; i < 24; i++) g.fx.push({ k: 'dust', x: rand(o.x0, o.x1), y: rand(o.y0, o.y1), t: 0, life: 0.9 });
-  g.shake = Math.max(g.shake, 0.3);
+  g.shake = Math.max(g.shake, 0.3); clearScenery(o);
   return true;
 }
 function obFreeSpot(o) {
@@ -216,6 +220,7 @@ function upgradeOutpost(o) {
   for (const q of SECTIONS) if (q.ob === o.id) { if (g.walls.has(q.id)) { const m = wallMax(q.id); g.wallHp[q.id] = { hp: m, max: m, hitT: 0 }; g.wallPop[q.id] = 0; } else { g.wallLost.delete(q.id); raiseWall(q.id); } }
   for (const k of 'NSWE') g.gates[o.id + k] = obGate(o);
   g.banner = { text: (o.home ? o.n + ' BASE ' : 'FORWARD BASE ' + o.n + ' ') + '★'.repeat(o.lvl) + '!', t: 0, col: '#ffd24a', sub: (grew ? 'BASE GROWS · ' : '') + (o.lvl === 2 ? 'STEEL WALLS · ELECTRIC GATES · GUNS +25% · NEW TESLA SLOT' : 'SPIKED WALLS · GUNS +50% · NEW MISSILE SLOT · +2 SOLDIERS') };
+  if (!o.home) tryMerge(o);
 }
 const obOn = o => !!o.link || o.posts.every(id => g.structs.some(s => s.sid === id && !s.broken));
 const obAt = (x, y) => g.obs.find(o => x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1);
@@ -230,11 +235,71 @@ function obValid(b) {
   if (SITES.some(q => !baseOf(q.area) && rectsOverlap(b, obBox(q.x, q.y, BASE_W, BASE_H), 60))) return false;
   if (b.x0 < MX0 + 60 || b.y0 < MY0 + 60 || b.x1 > MX1 - 60 || b.y1 > MY1 - 60) return false;
   if (b.x1 > C.x0 - 110 && b.x0 < C.x1 + 110 && b.y1 > C.y0 - 110 && b.y0 < EXP_Y1 + 60) return false;
-  for (const o of g.obs) if (b.x1 > o.x0 - 60 && b.x0 < o.x1 + 60 && b.y1 > o.y0 - 60 && b.y0 < o.y1 + 60) return false;
+  const M = mergeTarget(b);
+  for (const o of g.obs) if (o !== (M && M.H) && b.x1 > o.x0 - 60 && b.x0 < o.x1 + 60 && b.y1 > o.y0 - 60 && b.y0 < o.y1 + 60) return false;
   if (g.obs.some(o => o.link && o.link.rects.some(r => rectsOverlap(b, r, 40)))) return false;
   const inB = (x, y, k) => x > b.x0 - k && x < b.x1 + k && y > b.y0 - k && y < b.y1 + k;
-  if (g.structs.some(s => !s.carried && inB(s.x, s.y, 40))) return false;
+  if (g.structs.some(s => !s.carried && inB(s.x, s.y, 40) && !(M && s.ob === M.H.id))) return false;
   if (g.zombies.some(z => z.hp > 0 && inB(z.x, z.y, z.type === 'nest' ? 120 : 10))) return false;
+  return true;
+}
+// ---------- merging: a forward base set down close to a home base joins it as one bigger walled base ----------
+const boxGap = (a, b) => Math.max(0, a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1);
+function mergeTarget(b, self) {
+  let best = null;
+  for (const H of g.obs) {
+    if (!H.home || H === self) continue;
+    const gap = boxGap(b, H); if (gap > MERGE_GAP) continue;
+    const U = { x0: Math.min(b.x0, H.x0), y0: Math.min(b.y0, H.y0), x1: Math.max(b.x1, H.x1), y1: Math.max(b.y1, H.y1) };
+    if (U.x1 - U.x0 > 1500 || U.y1 - U.y0 > 1200) continue;
+    if (U.x0 < MX0 + 60 || U.y0 < MY0 + 60 || U.x1 > MX1 - 60 || U.y1 > MY1 - 60) continue;
+    if (U.x1 > C.x0 - 110 && U.x0 < C.x1 + 110 && U.y1 > C.y0 - 110 && U.y0 < EXP_Y1 + 60) continue;
+    if (g.obs.some(o => o !== H && o !== self && rectsOverlap(U, o, 40))) continue;
+    if (nestNear(U, 100)) continue;
+    if (!best || gap < best.gap) best = { H, U, gap };
+  }
+  return best;
+}
+function tryMerge(F) {
+  if (!F || F.home) return false;
+  const M = mergeTarget(F, F); if (!M) return false;
+  const { H, U } = M;
+  // the forward base's walls come down; the home base's walls go up around both
+  for (const q of g.obs) if (q.link && q.link.to === F) q.link.to = H;
+  obClear(F); g.obs.splice(g.obs.indexOf(F), 1);
+  const hadLink = !!H.link, k = hadLink && H.link.k, m = hadLink && H.link.m;
+  obClear(H); Object.assign(H, U); obGeometry(H);
+  for (const q of SECTIONS) if (q.ob === H.id) raiseWall(q.id);
+  for (const kk of 'NSWE') g.gates[H.id + kk] = obGate(H);
+  if (hadLink) { H.link = null; const pl = planLink(H, k, m) || planLink(H, null, m) || planLink(H); if (pl) buildLink(H, pl); }
+  for (const q of g.obs) if (q.link && q.link.to === H) relink(q);
+  // its guns, posts, pads and soldiers join the home base
+  for (const st of g.structs) if (st.ob === F.id) st.ob = H.id;
+  for (const q of F.pads) if (!g.done.has(q.id)) { q.ob = H.id; H.pads.push(q); }
+  if (F.parent === H.id) H.merged = (H.merged || 0) + 1;
+  H.extraSq = (H.extraSq || 0) + (F.squad ? 4 : 0) + 2;
+  const cx = (H.x0 + H.x1) / 2, cy = (H.y0 + H.y1) / 2;
+  for (const sd of g.soldiers) if (sd.home.ob === H) sd.home = { x: cx, y: cy, ob: H };
+  for (const sd of g.soldiers) if (sd.home.ob === F) {
+    // the forward squad moves in, taking free posts in the bigger base
+    let k = 0; while (g.soldiers.some(o => o.home.ob === H && o.k === k)) k++;
+    sd.home = { x: cx, y: cy, ob: H }; sd.k = k;
+  }
+  g.soldiers = g.soldiers.filter(sd => sd.home.ob !== H || sd.k < squadSize(H));
+  // anything caught under the new walls ends up inside
+  for (const st of g.structs) {
+    if (st.carried || !(st.x > H.x0 - 50 && st.x < H.x1 + 50 && st.y > H.y0 - 50 && st.y < H.y1 + 50)) continue;
+    if (st.kind === 'tower') st.ob = H.id;
+    st.x = clamp(st.x, H.x0 + 55, H.x1 - 55); st.y = clamp(st.y, H.y0 + 70, H.y1 - 40);
+  }
+  for (const sp of g.structs) if (sp.kind === 'bhq' && sp.ob === H.id) { const nx = clamp(sp.x, H.x0 + 120, H.x1 - 120), ny = clamp(sp.y, H.y0 + 130, H.y1 - 80); sp.x = nx; sp.y = ny; }
+  // two more gun pads in the new ground
+  const sp1 = obFreeSpot(H); if (sp1) H.pads.push({ id: H.id + 'm' + (H.merged || 0) + 'a' + g.wave, kind: 'tower', type: 'missile', x: sp1[0], y: sp1[1], cost: 320, name: 'Missile Tower', ob: H.id });
+  const sp2 = obFreeSpot(H); if (sp2) H.pads.push({ id: H.id + 'm' + (H.merged || 0) + 'b' + g.wave, kind: 'tower', type: 'tesla', x: sp2[0], y: sp2[1], cost: 300, name: 'Tesla Tower', ob: H.id });
+  for (let i = 0; i < 40; i++) g.fx.push({ k: 'dust', x: rand(H.x0, H.x1), y: rand(H.y0, H.y1), t: 0, life: 0.9 });
+  clearScenery(H);
+  g.banner = { text: 'BASES MERGED!', t: 0, col: '#7dff6a', sub: H.n + ' BASE GROWS · +2 SOLDIERS · NEW GUN PADS' };
+  g.shake = Math.max(g.shake, 0.4); sfx('build'); buzz(60);
   return true;
 }
 function obGeometry(o) {
@@ -253,15 +318,15 @@ function obGeometry(o) {
   G('W', x0, cy - gw / 2, t, gw, false, [x0 - 34, cy], [x0 + 60, cy]);
   G('E', x1 - t, cy - gw / 2, t, gw, false, [x1 + 34, cy], [x1 - 60, cy]);
 }
-function placeOutpost(x, y) {
-  const n = [1, 2, 3].find(k => !g.obs.some(o => !o.home && o.n === k));
-  const o = Object.assign(obBox(x, y), { id: 'o' + n, n, lvl: 1, posts: [], postPads: [], squad: false, on: false });
+function placeOutpost(x, y, parent = 'main') {
+  let n = 1; while (g.obs.some(o => !o.home && o.n === n)) n++;
+  const o = Object.assign(obBox(x, y), { id: 'o' + n, n, parent, lvl: 1, posts: [], postPads: [], squad: false, on: false });
   g.obs.push(o); obGeometry(o);
   for (const q of SECTIONS) if (q.ob === o.id) raiseWall(q.id);
   for (const k of 'NSWE') g.gates[o.id + k] = obGate(o);
   // the supply line: a post every ~260px between the main base and the outpost, nudged off the roads
   const cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2;
-  const ax = clamp(cx, C.x0 + 30, C.x1 - 30), ay = clamp(cy, C.y0, C.y1), bx = clamp(ax, o.x0 + 30, o.x1 - 30), by = clamp(ay, o.y0, o.y1);
+  const PB = obOf(parent) || C, ax = clamp(cx, PB.x0 + 30, PB.x1 - 30), ay = clamp(cy, PB.y0, PB.y1), bx = clamp(ax, o.x0 + 30, o.x1 - 30), by = clamp(ay, o.y0, o.y1);
   o.anchor = [ax, ay]; o.end = [bx, by];
   const d = Math.hypot(bx - ax, by - ay), np = Math.max(0, Math.ceil(d / 260) - 1), ux = -(by - ay) / (d || 1), uy = (bx - ax) / (d || 1);
   for (let i = 1; i <= np; i++) {
@@ -277,6 +342,7 @@ function placeOutpost(x, y) {
     { id: o.id + 'sq', kind: 'fsquad', x: o.x0 + 75, y: o.y1 - 52, cost: 200, name: 'Forward Squad', ob: o.id },
     { id: o.id + 't3', kind: 'tower', type: 'mg', x: o.x1 - 75, y: o.y1 - 52, cost: 220, name: 'Machine Gun', ob: o.id },
   ];
+  clearScenery(o);
   g.banner = { text: 'FORWARD BASE ' + n + '!', t: 0, col: '#7dff6a', sub: np ? 'BUILD ' + np + ' SUPPLY POST' + (np > 1 ? 'S' : '') + ' TO POWER IT' : 'POWERED BY THE MAIN BASE' };
   for (let i = 0; i < 16; i++) g.fx.push({ k: 'dust', x: rand(o.x0, o.x1), y: rand(o.y0, o.y1), t: 0, life: 0.9 });
   sfx('build'); buzz(40); g.shake = Math.max(g.shake, 0.25);
@@ -443,7 +509,7 @@ function carryPlace() {
   const c = g.carry; if (!c) return false;
   if (!carryValid()) { sfx('hit'); return false; }
   const [x, y] = carrySpot();
-  if (c.kind === 'ob') placeOutpost(x, y);
+  if (c.kind === 'ob') { const o = placeOutpost(x, y, c.parent); tryMerge(o); }
   else { const s = c.s, o = obAt(x, y); s.carried = false; s.x = x; s.y = y; s.ob = o ? o.id : null; s.pop = 0; g.fx.push({ k: 'pillar', x, y, t: 0, life: 1.1 }); sfx('build'); buzz(25); }
   g.carry = null; return true;
 }
@@ -474,7 +540,8 @@ function drawCarryGround() {
   if (!g.carry) return;
   const ok = carryValid(), [x, y] = carrySpot();
   ctx.save(); ctx.fillStyle = ok ? 'rgba(125,255,106,0.18)' : 'rgba(255,70,60,0.2)'; ctx.strokeStyle = ok ? '#7dff6a' : '#ff4a3a'; ctx.lineWidth = 5; ctx.setLineDash([18, 12]); ctx.lineDashOffset = -g.time * 40;
-  if (g.carry.kind === 'ob') { const b = obBox(x, y); ctx.fillRect(b.x0, b.y0, OB_W, OB_H); ctx.strokeRect(b.x0, b.y0, OB_W, OB_H); }
+  if (g.carry.kind === 'ob') { const b = obBox(x, y); ctx.fillRect(b.x0, b.y0, OB_W, OB_H); ctx.strokeRect(b.x0, b.y0, OB_W, OB_H);
+    const M = ok && mergeTarget(b); if (M) { const U = M.U; ctx.strokeStyle = '#ffd24a'; ctx.setLineDash([10, 10]); ctx.strokeRect(U.x0, U.y0, U.x1 - U.x0, U.y1 - U.y0); ctx.setLineDash([]); ctx.font = '900 30px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.strokeText('MERGES WITH ' + M.H.n + ' BASE', (b.x0 + b.x1) / 2, b.y0 - 24); ctx.fillStyle = '#ffd24a'; ctx.fillText('MERGES WITH ' + M.H.n + ' BASE', (b.x0 + b.x1) / 2, b.y0 - 24); } }
   else { ctx.beginPath(); ctx.ellipse(x, y, 52, 24, 0, 0, 6.283); ctx.fill(); ctx.stroke(); }
   ctx.restore();
 }
@@ -756,6 +823,7 @@ function foundBase(a) {
     P('t3', 'tower', 'cannon', x0 + 90, y1 - 160, 240, 'Cannon'), P('t4', 'tower', 'cannon', x1 - 90, y1 - 160, 240, 'Cannon'),
     P('t5', 'tower', 'laser', x1 - 110, y1 - 70, 300, 'Laser Tower'),
   ];
+  clearScenery(o);
   g.banner = { text: a.name + ' BASE!', t: 0, col: '#7dff6a', sub: 'A NEW HOME BASE · BUILD ITS GUNS · ZOMBIES WILL COME FOR ITS HQ' };
   for (let i = 0; i < 30; i++) g.fx.push({ k: 'dust', x: rand(o.x0, o.x1), y: rand(o.y0, o.y1), t: 0, life: 0.9 });
   sfx('build'); buzz(50); g.shake = Math.max(g.shake, 0.3);
@@ -1187,13 +1255,20 @@ function updateHero(dt) {
 }
 function updateSoldiers(dt) {
   // the first barracks fills the first eight posts, the second barracks the rest
-  const want = (g.squadLvl ? Math.min(8, 1 + 2 * g.squadLvl) : 0) + (g.b2 ? 6 : 0) + g.obs.filter(o => o.squad).length * 4 + g.obs.filter(o => o.squad && o.lvl >= 3).length * 2;
-  for (let i = 0; i < 50 && g.soldiers.length < want; i++) {
-    const ob = i >= 32 ? baseOf(SITES[Math.floor((i - 32) / 6)].area) : i >= 26 ? g.obs.find(o => !o.home && o.n === Math.floor((i - 26) / 2) + 1) : i >= 14 ? g.obs.find(o => !o.home && o.n === Math.floor((i - 14) / 4) + 1) : null;
-    const extra = i >= 32 ? (i - 32) % 6 >= 4 : i >= 26;
-    if (g.soldiers.some(s => s.i === i) || (i < 8 && i >= (g.squadLvl ? 1 + 2 * g.squadLvl : 0)) || (i >= 8 && i < 14 && !g.b2) || (i >= 14 && !(ob && ob.squad && (!extra || ob.lvl >= 3)))) continue;
-    const home = ob ? { x: (ob.x0 + ob.x1) / 2, y: (ob.y0 + ob.y1) / 2, ob } : i < 8 ? { x: 770, y: 2060 } : BARRACKS2;
+  // main base: the first barracks fills posts 0-7, the second barracks 8-13
+  for (let i = 0; i < 14; i++) {
+    if (g.soldiers.some(s => s.i === i) || (i < 8 && i >= (g.squadLvl ? 1 + 2 * g.squadLvl : 0)) || (i >= 8 && !g.b2)) continue;
+    const home = i < 8 ? { x: 770, y: 2060 } : BARRACKS2;
     g.soldiers.push({ i, home, x: home.x, y: home.y, hp: soldierMax(), max: soldierMax(), cd: rand(0, 0.5), ang: -1.57, walk: 0, respawnT: 0, skin: 'soldier' + (1 + i % 4) });
+  }
+  // every forward and home base with a squad: 4 soldiers, 6 at ★★★, more when bases have merged into it
+  for (const o of g.obs) {
+    const n = squadSize(o);
+    for (let k = 0; k < n; k++) {
+      if (g.soldiers.some(s => s.home.ob === o && s.k === k)) continue;
+      const home = { x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2, ob: o }, i = g.sid = (g.sid || 100) + 1;
+      g.soldiers.push({ i, k, home, x: home.x, y: home.y, hp: soldierMax(), max: soldierMax(), cd: rand(0, 0.5), ang: -1.57, walk: 0, respawnT: 0, skin: 'soldier' + (1 + k % 4) });
+    }
   }
   const net = g.obs.some(o => o.link);
   for (const z of g.zombies) { const np = net && z.hp > 0 && netPoint(z); z.net = !!np; z.root = np ? rootOf(np.o) : null; }
@@ -1215,7 +1290,7 @@ function updateSoldiers(dt) {
         [px, py] = netPoint(th) || [th.x, th.y]; px += ox * 0.6; py += oy * 0.6;
         if (dist(s, th) < 150) { px = s.x; py = s.y; }
       }
-    } else if (B && s.i % 2 === 0 && (help = mainTrouble(s)) && !nearBases(help.x, help.y, 0) && !g.zombies.some(z => z.hp > 0 && z.type !== 'nest' && z.x > B.x0 - 500 && z.x < B.x1 + 500 && z.y > B.y0 - 500 && z.y < B.y1 + 500)) {
+    } else if (B && s.k % 2 === 0 && (help = mainTrouble(s)) && !nearBases(help.x, help.y, 0) && !g.zombies.some(z => z.hp > 0 && z.type !== 'nest' && z.x > B.x0 - 500 && z.x < B.x1 + 500 && z.y > B.y0 - 500 && z.y < B.y1 + 500)) {
       // its own base is quiet: half the squad runs to help the main base
       const k = s.i * 2.399; px = clamp(help.x + Math.cos(k) * 46, C.x0 + 45, C.x1 - 45); py = clamp(help.y + Math.sin(k) * 30, C.y0 + 60, C.y1 - 40);
       if (dist(s, help) < 170) { px = s.x; py = s.y; }
@@ -1224,7 +1299,7 @@ function updateSoldiers(dt) {
       // nothing to shoot: patch up its base (soldiers keep things standing, up to 70%)
       px = s.job.x; py = s.job.y;
       if (Math.hypot(px - s.x, py - s.y) < 40) { const o = s.job.o; o.hp = Math.min(o.max * FIX_TO, o.hp + o.max * 0.05 * dt); if (Math.random() < dt * 5) g.fx.push({ k: 'spark', x: s.job.fx + rand(-14, 14), y: s.job.fy - rand(10, 40), t: 0, life: 0.35 }); }
-    } else if (B) { const o = B.home && s.i >= 32 ? [[-140, 80], [140, 80], [-140, -70], [140, -70], [-220, 10], [220, 10]][(s.i - 32) % 6] : s.i >= 26 ? [s.i % 2 ? 110 : -110, 6] : OSLOT[(s.i - 14) % 4]; px = s.home.x + o[0]; py = s.home.y + o[1]; }
+    } else if (B) { const o = B.home ? HSLOT[s.k % HSLOT.length] : s.k >= 4 ? [s.k % 2 ? 110 : -110, 6] : OSLOT[s.k]; px = clamp(s.home.x + o[0], B.x0 + 50, B.x1 - 50); py = clamp(s.home.y + o[1], B.y0 + 50, B.y1 - 40); }
     else [px, py] = POSTS[s.i];
     if (net && !help) [px, py] = navTo(s, px, py);
     const dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy), run = th ? 190 : 150;
@@ -1588,7 +1663,8 @@ function currentPads() {
   for (const id of g.wallLost) if (secLive(SEC[id]) && !SEC[id].fwd) out.push({ id: 'rewall' + id + g.wave, kind: 'rewall', wid: id, x: SEC[id].pad[0], y: SEC[id].pad[1], cost: 10 + 3 * g.wave, name: 'Rebuild Wall' });
   for (const s of g.structs) if (s.broken) out.push({ id: 'fix' + s.id + g.wave, kind: 'fixtower', s, x: s.x, y: s.y + 58, cost: Math.round(s.base * 0.35 / 5) * 5 + 10, name: s.kind === 'post' ? 'Repair Post' : s.kind === 'bhq' ? 'Rebuild HQ' : 'Repair Tower' });
   // the forward base opens up once the main base has its first big guns
-  if ((g.done.has('t3') || g.wave >= 4) && g.areas.size > 1 && fwdCount() < OB_MAX && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + fwdCount(), kind: 'obkit', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (fwdCount() + 1) + '/' + OB_MAX });
+  if ((g.done.has('t3') || g.wave >= 4) && g.areas.size > 1 && fwdOf('main') < OB_MAX && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + fwdOf('main'), kind: 'obkit', parent: 'main', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (fwdOf('main') + 1) + '/' + OB_MAX });
+  if (!(g.carry && g.carry.kind === 'ob')) for (const H of liveBases()) if (fwdOf(H.id) < HOME_FWD) out.push({ id: 'obkit' + H.id + fwdOf(H.id), kind: 'obkit', parent: H.id, x: Math.round((H.x0 + H.x1) / 2 - 170), y: Math.round((H.y0 + H.y1) / 2 + 10), cost: obCost(), name: 'Forward Base ' + (fwdOf(H.id) + 1) + '/' + HOME_FWD });
   for (const st of SITES) if (g.areas.has(st.area.id) && !baseOf(st.area)) out.push({ id: 'site' + st.area.id, kind: 'site', area: st.area, x: st.x, y: st.y, cost: st.cost, name: 'Found ' + st.area.name + ' Base' });
   for (const o of g.obs) { if (!o.link) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
     if (!o.link && o.lvl >= 2 && o.posts.every(id => g.done.has(id))) {
@@ -1643,7 +1719,7 @@ function complete(p) {
   else if (p.kind === 'oblink') { const o = obOf(p.ob), pl = planLink(o, p.k); if (pl) { buildLink(o, pl); for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'SOLDIERS CAN MOVE BETWEEN BASES · POWERED BY THE LINK' }; for (const q of g.obs) q._lp = null; } else g.coins += p.cost; }
   else if (p.kind === 'obup') { upgradeOutpost(obOf(p.ob)); px = p.x; py = p.y; }
   else if (p.kind === 'site') foundBase(p.area);
-  else if (p.kind === 'obkit') { g.carry = { kind: 'ob', cost: p.cost }; g.banner = { text: 'PLACE YOUR FORWARD BASE', t: 0, col: '#7dff6a', sub: 'WALK ANYWHERE, THEN TAP PLACE HERE' }; px = g.hero.x; py = g.hero.y; }
+  else if (p.kind === 'obkit') { g.carry = { kind: 'ob', cost: p.cost, parent: p.parent || 'main' }; g.banner = { text: 'PLACE YOUR FORWARD BASE', t: 0, col: '#7dff6a', sub: 'WALK ANYWHERE, THEN TAP PLACE HERE' }; px = g.hero.x; py = g.hero.y; }
   else if (p.kind === 'fixtower') { Object.assign(p.s, { broken: false, hp: p.s.max, pop: 0 }); px = p.s.x; py = p.s.y; if (p.s.kind === 'bhq') g.banner = { text: obOf(p.s.ob).n + ' BASE IS BACK!', t: 0, col: '#7dff6a' }; }
   else if (p.kind === 'rewall') { g.wallLost.delete(p.wid); raiseWall(p.wid); const q = SEC[p.wid]; px = q.x + q.w / 2; py = q.y + q.h; }
   else if (p.kind === 'wallup') { g.wallLvl = p.lvl; for (const id of g.walls) { g.wallHp[id] = { hp: wallMax(id), max: wallMax(id), hitT: 0 }; g.wallPop[id] = 0; } g.banner = { text: p.name.toUpperCase() + '!', t: 0, col: '#9fd8ff' }; }
@@ -1715,7 +1791,9 @@ function snapCam() { const t = camTarget(); g.cam.x = t.x; g.cam.y = t.y; }
 function followCam(dt) { const t = camTarget(), k = Math.min(1, dt * 6); g.cam.x += (t.x - g.cam.x) * k; g.cam.y += (t.y - g.cam.y) * k; }
 
 // ---------- background (drawn once) ----------
-let bg = null, scenery = [], chevrons = [];
+let bg = null, scenery = [], chevrons = [], sceneryVer = 0;
+// trees and rocks under a new or bigger base are cleared away
+function clearScenery(B) { const n = scenery.length; scenery = scenery.filter(t => !(t.x > B.x0 - 40 && t.x < B.x1 + 40 && t.y > B.y0 - 20 && t.y < B.y1 + 90)); if (scenery.length !== n) sceneryVer++; }
 function resetScenery() { scenery = []; }
 function pathPoints(P, step) {
   const out = [];
@@ -2727,13 +2805,13 @@ loadAll().then(() => {
 
 // read-only view of the game for the 3D renderer (render3d.js)
 window.GAME = {
-  get g() { return g; }, get bg() { return bg; }, get scenery() { return scenery; }, get state() { return state; }, get H() { return H; },
+  get g() { return g; }, get bg() { return bg; }, get scenery() { return scenery; }, get sceneryVer() { return sceneryVer; }, get state() { return state; }, get H() { return H; },
   get ZOOM() { return ZOOM; }, W, MX0, MY0, MX1, MY1, C, HQ, GATES, SECTIONS, BARRELS, TOWER, secLive, gateUp, linkOpen, obOf, shelterCount, nests,
 };
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  foundBase, SITES, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();

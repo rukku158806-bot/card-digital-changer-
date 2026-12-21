@@ -98,7 +98,7 @@ function buildTrees() {
   const crown = new T.InstancedMesh(new T.ConeGeometry(0.42, 1, 8).translate(0, 0.5, 0), mat('#3f7a32'), n * 4);
   const bush = new T.InstancedMesh(new T.IcosahedronGeometry(0.5, 1), mat('#4a8a3a'), n * 3);
   const rock = new T.InstancedMesh(new T.DodecahedronGeometry(0.5, 0), mat('#8d8f93'), n * 3);
-  treesVer = modelsVer;
+  treesVer = modelsVer; sceneryV = G.sceneryVer;
   const mTree = modelInstances('tree', n * 2), mBush = modelInstances('bush', n), mRock = modelInstances('rock', n);
   let a = 0, b = 0, c = 0, d = 0;
   const put = (m, i, x, y, z, s, sy = s, ry = 0) => { dummy.position.set(x, y, z); dummy.rotation.set(0, ry, 0); dummy.scale.set(s, sy, s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); };
@@ -163,7 +163,7 @@ function person(x, y, ang, walk, w, bodyC, headC, gun) {
 const CHAR_H = { zombie: 1.5, boss: 1.4, soldier: 72, hero: 80 };   // zombies: times their size; people: game units
 const MAX_ANIMATED = 160;                                          // more than this on screen fall back to stand-ins
 const MODELS = {};
-let modelsVer = 0, treesVer = -1, lastT = 0, frameNo = 0;
+let sceneryV = 0, modelsVer = 0, treesVer = -1, lastT = 0, frameNo = 0;
 function prepModel(name, gl) {
   const root = gl.scene;
   root.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.isSkinnedMesh) o.frustumCulled = false; } });
@@ -337,7 +337,7 @@ function wallModel(name, q, height, rise) {
 R3D.render = (g, ox, oy, vw, vh) => {
   watchSpeed(); resetDyn();
   if (G.bg !== lastBg) buildGround();
-  else if (treesVer !== modelsVer) buildTrees();
+  else if (treesVer !== modelsVer || sceneryV !== G.sceneryVer) buildTrees();
   R3D.dyn.tex.needsUpdate = true;
   // camera: orthographic, tilted back, centred on the middle of the visible ground
   const tx = ox + vw / 2, tz = oy + vh / 2, ah = G.H / G.ZOOM;
