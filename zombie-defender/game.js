@@ -232,6 +232,7 @@ const nestNear = (B, m) => g.zombies.some(z => z.type === 'nest' && z.hp > 0 && 
 const rectDist = (x, y, R) => Math.hypot(x - clamp(x, R.x, R.x + R.w), y - clamp(y, R.y, R.y + R.h));
 function obValid(b) {
   if (!boxOpen(b)) return false;
+  { const P = heliPad(); if (rectsOverlap(b, { x0: P.x - HELI_PAD_R, x1: P.x + HELI_PAD_R, y0: P.y - HELI_PAD_R, y1: P.y + HELI_PAD_R }, 40)) return false; }
   if (SITES.some(q => !baseOf(q.area) && rectsOverlap(b, obBox(q.x, q.y, BASE_W, BASE_H), 60))) return false;
   if (b.x0 < MX0 + 60 || b.y0 < MY0 + 60 || b.x1 > MX1 - 60 || b.y1 > MY1 - 60) return false;
   if (b.x1 > C.x0 - 110 && b.x0 < C.x1 + 110 && b.y1 > C.y0 - 110 && b.y0 < EXP_Y1 + 60) return false;
@@ -491,6 +492,7 @@ function towerSpotOk(x, y, s) {
   for (const q of SECTIONS) if (secLive(q) && rectDist(x, y, q) < 48) return false;
   for (const gid in GATES) if (rectDist(x, y, GATES[gid]) < 48) return false;
   if (currentPads().some(q => Math.hypot(q.x - x, q.y - y) < 70)) return false;
+  if (Math.abs(x - heliPad().x) < HELI_PAD_R + 45 && Math.abs(y - heliPad().y) < HELI_PAD_R + 45) return false;
   return true;
 }
 const routeBtn = () => ({ x: W / 2, y: H - 225, w: 260, h: 56 });
@@ -501,7 +503,7 @@ function linkBase() { if (g.carry || g.pick || g.hero.dead) return null; const h
 function openPick(o) {
   const opts = Object.values(planLinks(o, true)).flat().sort((a, b) => a.len - b.len);
   if (!opts.length) { g.banner = { text: 'NO WAY THROUGH', t: 0, col: '#ff7a3a', sub: 'NOTHING CAN BE REACHED FROM THIS BASE RIGHT NOW' }; sfx('hit'); return; }
-  g.pick = { o, opts, i: 0, z0: ZOOM }; g.joy = null; sfx('pay');
+  g.pick = { o, opts, i: 0, k: opts[0].k, z0: ZOOM }; g.joy = null; sfx('pay');
 }
 const pickBtns = () => ({ prev: { x: 48, y: H - 150, w: 64, h: 60 }, next: { x: W - 48, y: H - 150, w: 64, h: 60 }, build: { x: W / 2, y: H - 150, w: 250, h: 60 }, close: { x: W - 40, y: H - 250, w: 56, h: 56 } });
 function pickTap(p) {
@@ -517,15 +519,27 @@ function pickTap(p) {
     g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'SOLDIERS CAN MOVE BETWEEN BASES · POWERED BY THE LINK' };
     for (const q of g.obs) q._lp = null; closePick(); sfx('build'); buzz(50); return;
   }
-  // tap a numbered marker on the map
-  const cs = window.R3D && R3D.ok ? R3D.cos : 1; let best = -1, bd = 60;
-  const seen = {};
-  P.opts.forEach((pl, j) => { let [x, y] = pickEnd(pl); const kk = pl.m + '|' + Math.round(x), c = seen[kk] = (seen[kk] || 0) + 1; x += (c - 1) * 46 * 0.8 / ZOOM; sy = (y - g.cam.y) * ZOOM * cs, d = Math.hypot(sx - p.x, sy - p.y); if (d < bd) { bd = d; best = j; } });
-  if (best >= 0) { P.i = best; sfx('pay'); }
+  pickPoint(p, true);
 }
+// two steps: tap a blue arrow on your base (where the corridor leaves), then a gold ring (the gate it joins). Dragging from one to the other works too.
+function pickPoint(p, tap) {
+  const P = g.pick, cs = window.R3D && R3D.ok ? R3D.cos : 1, scr = ([x, y]) => [(x - g.cam.x) * ZOOM, (y - g.cam.y) * ZOOM * cs];
+  let best = null, bd = 56;
+  for (const [k, pt] of pickSides(P)) { const [sx, sy] = scr(pt), d = Math.hypot(sx - p.x, sy - p.y); if (d < bd) { bd = d; best = { k }; } }
+  for (const m of pickGates(P)) { const [sx, sy] = scr(pickEnd({ m })), d = Math.hypot(sx - p.x, sy - p.y); if (d < bd) { bd = d; best = { m }; } }
+  if (!best) return false;
+  const cur = P.opts[P.i];
+  if (best.k) { P.drag = tap; if (best.k === cur.k) return true; P.k = best.k; const j = P.opts.findIndex(q => q.k === best.k && q.m === cur.m); P.i = j >= 0 ? j : P.opts.findIndex(q => q.k === best.k); sfx('pay'); return true; }
+  const L = P.opts.map((q, j) => j).filter(j => P.opts[j].m === best.m && P.opts[j].k === P.k);
+  if (!L.length) return true;
+  P.i = L[(L.indexOf(P.i) + (P.opts[P.i].m === best.m && tap ? 1 : 0)) % L.length] ?? L[0]; if (tap) sfx('pay');
+  return true;
+}
+const pickSides = P => { const o = {}; for (const q of P.opts) if (!o[q.k]) o[q.k] = q.pts[q.pts.length - 1]; return Object.entries(o); };
+const pickGates = P => [...new Set(P.opts.filter(q => q.k === P.k).map(q => q.m))];
 const pickEnd = pl => { const G = GATES[pl.m]; return [G.x + G.w / 2, G.y + G.h / 2]; };
 function pickCam(dt) {
-  const pl = g.pick.opts[g.pick.i], o = g.pick.o, xs = [...pl.pts.map(p => p[0]), o.x0, o.x1], ys = [...pl.pts.map(p => p[1]), o.y0, o.y1];
+  const pl = g.pick.opts[g.pick.i], o = g.pick.o, ends = pickGates(g.pick).map(m => pickEnd({ m })), xs = [...pl.pts.map(p => p[0]), ...ends.map(p => p[0]), o.x0, o.x1], ys = [...pl.pts.map(p => p[1]), ...ends.map(p => p[1]), o.y0, o.y1];
   const x0 = Math.min(...xs) - 180, x1 = Math.max(...xs) + 180, y0 = Math.min(...ys) - 180, y1 = Math.max(...ys) + 180, cs = window.R3D && R3D.ok ? R3D.cos : 1;
   // zoom out so the whole route fits above the panel
   const zw = clamp(Math.min(W / (x1 - x0), (H - 330) / ((y1 - y0) * cs)), 0.22, g.pick.z0), k = Math.min(1, dt * 5);
@@ -538,17 +552,25 @@ function drawPick() {
   const P = g.pick; if (!P) return;
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const u = 0.8 / ZOOM;
-  P.opts.forEach((pl, j) => { if (j === P.i) return; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 6 * u; ctx.setLineDash([18, 14]); ctx.beginPath(); pl.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); });
+  P.opts.forEach((pl, j) => { if (j === P.i || pl.k !== P.k) return; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 5 * u; ctx.setLineDash([16 * u, 14 * u]); ctx.beginPath(); pl.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); });
   ctx.setLineDash([]);
   const pl = P.opts[P.i];
   ctx.fillStyle = 'rgba(125,255,106,0.28)'; ctx.strokeStyle = 'rgba(125,255,106,0.95)'; ctx.lineWidth = 4;
   for (let i = 0; i < pl.pts.length - 1; i++) { const R = legRect(pl.pts[i], pl.pts[i + 1], LINK_D); ctx.fillRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0); ctx.strokeRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0); }
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6 * u; ctx.setLineDash([22 * u, 12 * u]); ctx.lineDashOffset = -g.time * 60; ctx.beginPath(); pl.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); ctx.setLineDash([]);
-  // numbered markers at each target gate (several routes to one gate share a spot, so fan them out)
-  const seen = {};
-  P.opts.forEach((q, j) => { let [x, y] = pickEnd(q); const k = q.m + '|' + Math.round(x), c = seen[k] = (seen[k] || 0) + 1; x += (c - 1) * 46 * u; const on = j === P.i;
-    ctx.fillStyle = on ? '#ffd24a' : 'rgba(20,26,34,0.85)'; ctx.strokeStyle = on ? '#7a4a00' : '#ffffff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, (on ? 26 : 21) * u, 0, 6.283); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = on ? '#3a2400' : '#ffffff'; ctx.font = '900 ' + Math.round((on ? 24 : 20) * u) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(j + 1), x, y + 1); ctx.textBaseline = 'alphabetic'; });
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6 * u; ctx.setLineDash([22 * u, 12 * u]); ctx.lineDashOffset = g.time * 60; ctx.beginPath(); pl.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); ctx.setLineDash([]);
+  const pulse = 1 + 0.12 * Math.sin(g.time * 6), label = (t, x, y, col) => { ctx.font = '900 ' + Math.round(15 * u) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 5 * u; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y); };
+  // step 1: blue arrows on this base's sides
+  const ARW = { N: -1.571, S: 1.571, W: 3.1416, E: 0 };
+  for (const [k, [x, y]] of pickSides(P)) { const on = k === P.k, r = (on ? 30 : 24) * u;
+    ctx.save(); ctx.translate(x, y); ctx.fillStyle = on ? '#2f8cff' : 'rgba(30,60,110,0.9)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 4 * u; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.rotate(ARW[k]); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(r * 0.6, 0); ctx.lineTo(-r * 0.35, -r * 0.45); ctx.lineTo(-r * 0.35, r * 0.45); ctx.closePath(); ctx.fill(); ctx.restore();
+    if (on) label('START', x, y + r + 14 * u, '#8cc4ff'); }
+  // step 2: gold rings on the gates this side can reach
+  for (const m of pickGates(P)) { const [x, y] = pickEnd({ m }), on = m === pl.m, r = (on ? 30 * pulse : 22) * u;
+    ctx.fillStyle = on ? '#ffd24a' : 'rgba(20,26,34,0.8)'; ctx.strokeStyle = on ? '#7a4a00' : '#ffd24a'; ctx.lineWidth = 5 * u; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.font = Math.round(r * 1.0) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🔗', x, y + 1);
+    if (on) label('JOIN HERE', x, y - r - 14 * u, '#ffd24a'); }
+  ctx.textBaseline = 'alphabetic';
   ctx.restore();
 }
 function drawPickHUD() {
@@ -557,8 +579,8 @@ function drawPickHUD() {
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(10,14,20,0.78)'; rr(ctx, 12, H - 300, W - 24, 196, 20); ctx.fill();
   ctx.fillStyle = '#ffd24a'; ctx.font = '900 22px system-ui'; ctx.fillText('🔗 CONNECT ' + (P.o.home ? P.o.n + ' BASE' : 'FORWARD BASE ' + P.o.n), W / 2 - 20, H - 272);
-  ctx.fillStyle = '#fff'; ctx.font = '800 18px system-ui'; ctx.fillText('Route ' + (P.i + 1) + '/' + P.opts.length + ' → ' + gateName(pl.m) + ' · from its ' + SIDE_NAME[pl.k] + ' side', W / 2, H - 236);
-  ctx.fillStyle = '#bbb'; ctx.font = '700 14px system-ui'; ctx.fillText('Tap a number on the map, or use ◀ ▶', W / 2, H - 210);
+  ctx.fillStyle = '#fff'; ctx.font = '800 18px system-ui'; ctx.fillText(SIDE_NAME[pl.k] + ' side  →  ' + gateName(pl.m) + '  ·  ' + Math.round(pl.len / 10) + ' m', W / 2, H - 236);
+  ctx.fillStyle = '#bbb'; ctx.font = '700 14px system-ui'; ctx.fillText('① tap a 🔵 arrow (start)   ② tap a 🔗 ring (join) · tap again = other way', W / 2, H - 210);
   const btn = (r, col, txt, f) => { ctx.fillStyle = col; rr(ctx, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 16); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = f; ctx.fillText(txt, r.x, r.y + 1); };
   btn(B.prev, 'rgba(60,70,90,0.95)', '◀', '900 26px system-ui'); btn(B.next, 'rgba(60,70,90,0.95)', '▶', '900 26px system-ui');
   btn(B.build, ok ? 'rgba(40,150,60,0.96)' : 'rgba(90,90,90,0.9)', 'BUILD  ● ' + cost, '900 22px system-ui');
@@ -1048,6 +1070,16 @@ function pickType() {
   if (w >= 3 && r < 0.3) return 'runner';
   return 'walker';
 }
+// nothing may appear inside (or right against) the main base, a forward or home base, a corridor or the helipad
+const safeAt = (x, y, m) => (x > C.x0 - m && x < C.x1 + m && y > C.y0 - m && y < C.y1 + m) || nearBases(x, y, m) || (Math.abs(x - 1310) < HELI_PAD_R + m && Math.abs(y - 2330) < HELI_PAD_R + m);
+function pushOut(z, m) {
+  if (!safeAt(z.x, z.y, m)) return;
+  for (let r = 80; r < 1600; r += 60) for (let i = 0; i < 16; i++) {
+    const a = i * 0.3927 + r * 0.01, x = z.x + Math.cos(a) * r, y = z.y + Math.sin(a) * r;
+    if (x < MX0 + 60 || x > MX1 - 60 || y < MY0 + 80 || y > MY1 - 60 || !openAt(x, y) || safeAt(x, y, m)) continue;
+    z.x = x; z.y = y; return;
+  }
+}
 function spawnZombie(type, at) {
   const d = ZT[type], m = type === 'boss' ? 1 + 0.5 * (g.wave / 5 - 1) : hpMul();
   // each zombie comes in at one of this wave's entrances and picks its own way through the forks
@@ -1056,6 +1088,7 @@ function spawnZombie(type, at) {
   const sx = P[si - 1][0] + (P[si][0] - P[si - 1][0]) * k, sy = P[si - 1][1] + (P[si][1] - P[si - 1][1]) * k;
   const z = { type, x: at ? at.x : sx + rand(-30, 30), y: at ? at.y : sy + rand(-20, 20), wp: at ? 99 : si, road: path.gate, path: P, off: rand(-42, 42),
     hp: d.hp * m, max: d.hp * m, sp: d.sp * rand(0.9, 1.1), w: d.w, dmg: d.dmg, r: d.w * 0.32, ang: 1.57, walk: rand(0, 4), hitT: 0, atkT: 0, slow: 0 };
+  if (type !== 'nest') pushOut(z, 140);
   g.zombies.push(z);
   return z;
 }
@@ -1576,7 +1609,21 @@ const HELI_FUEL = 28, HELI_REFUEL = 25, HELI_COST = 150, HELI_ALT = 150;
 const heliBtn = () => ({ x: W - 160, y: H - 170, r: 36 });
 const heliModeBtn = () => ({ x: W - 160, y: H - 252, r: 28 });
 const HELI_GUARD = 260;
-const heliPad = () => ({ x: HQ.x + 150, y: HQ.y + 40 });
+const heliPad = () => ({ x: 1310, y: 2330 });   // its own concrete pad just outside the base's south-east corner
+const HELI_PAD_R = 78;
+function drawHelipad() {
+  if (g.wave < 3 && !g.heli) return;
+  const P = heliPad(), r = HELI_PAD_R;
+  if (!g.padClear) { g.padClear = 1; clearScenery({ x0: P.x - r - 30, x1: P.x + r + 30, y0: P.y - r - 30, y1: P.y + r }); }
+  ctx.save(); ctx.translate(P.x, P.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-r - 4, -r + 6, 2 * r + 8, 2 * r + 4);
+  ctx.fillStyle = '#7d848c'; ctx.fillRect(-r, -r, 2 * r, 2 * r);
+  ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 6; ctx.setLineDash([16, 10]); ctx.strokeRect(-r + 8, -r + 8, 2 * r - 16, 2 * r - 16); ctx.setLineDash([]);
+  ctx.strokeStyle = '#f2f2f2'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, r * 0.66, 0, 6.283); ctx.stroke();
+  ctx.fillStyle = '#f2f2f2'; ctx.font = '900 ' + Math.round(r * 0.9) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('H', 0, 4); ctx.textBaseline = 'alphabetic';
+  for (const [x, y] of [[-r, -r], [r, -r], [-r, r], [r, r]]) { ctx.fillStyle = g.heli && g.heli.st === 'back' && Math.sin(g.time * 10) > 0 ? '#ff3b30' : '#3fd0ff'; ctx.beginPath(); ctx.arc(x, y, 6, 0, 6.283); ctx.fill(); }
+  ctx.restore();
+}
 function heliTap(p) {
   const h = g.heli || (g.heli = Object.assign({ st: 'pad', fuel: HELI_FUEL, cd: 0, ang: -1.57, spin: 0, rk: 0, gun: 0 }, heliPad()));
   // screen -> ground
@@ -1707,7 +1754,7 @@ function drawSpeedBtn() {
   ctx.restore();
 }
 function drawStrikeBtn() {
-  drawSpeedBtn(); drawShelterBtn(); drawCarryHUD(); drawHeliBtn();
+  drawSpeedBtn(); drawShelterBtn(); drawCarryHUD(); if (g.pick) return; drawHeliBtn();
   if (g.wave < 2) return;
   const b = strikeBtn(), cd = g.strikeT || 0, cost = strikeCost(), ready = cd <= 0 && g.coins >= cost;
   ctx.save();
@@ -2554,6 +2601,7 @@ function groundLayer(pads, R) {
   drawInfection();
   drawChevrons();
   drawFwdGround();
+  drawHelipad();
   for (const p of pads) if (p.kind === 'expand') { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 6; ctx.setLineDash([22, 14]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.fillStyle = 'rgba(125,255,106,0.08)'; ctx.fillRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.restore(); }
   for (const p of pads) if (p.kind === 'site') { const B = obBox(p.x, p.y, BASE_W, BASE_H); ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 7; ctx.setLineDash([26, 16]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(B.x0, B.y0, BASE_W, BASE_H); ctx.fillStyle = 'rgba(125,255,106,0.07)'; ctx.fillRect(B.x0, B.y0, BASE_W, BASE_H); ctx.restore(); }
   for (const p of pads) drawPad(p);
@@ -2682,7 +2730,7 @@ function drawHUD(pads) {
     const cx = W / 2, cy = H / 2, a = Math.atan2(sy - cy, sx - cx), k = Math.min((W / 2 - 40) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - 120) / Math.abs(Math.sin(a) || 1e-6));
     const ax = cx + Math.cos(a) * k, ay = cy + Math.sin(a) * k;
     ctx.save(); ctx.translate(ax, ay); ctx.fillStyle = '#8a3aa8'; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 17, 0, 6.283); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#e8c8ff'; ctx.font = '20px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☣', 0, 1); ctx.restore();
+    ctx.fillStyle = '#e8c8ff'; ctx.font = '20px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☣', 0, 1); ctx.rotate(a); ctx.fillStyle = '#c46bff'; ctx.beginPath(); ctx.moveTo(30, 0); ctx.lineTo(19, -8); ctx.lineTo(19, 8); ctx.closePath(); ctx.fill(); ctx.restore();
   }
   // incoming! red markers at the screen edge pointing at this wave's entrances
   if (g.wave && g.time - (g.hotT || -99) < 9 && !g.over) {
@@ -2941,6 +2989,8 @@ canvas.addEventListener('pointermove', e => {
 const endTouch = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; };
 canvas.addEventListener('pointerup', endTouch); canvas.addEventListener('pointercancel', endTouch);
 canvas.addEventListener('wheel', e => { if (state === 'play') { e.preventDefault(); setZoom(ZOOM * (e.deltaY > 0 ? 0.92 : 1.08)); } }, { passive: false });
+canvas.addEventListener('pointermove', e => { if (state === 'play' && g && g.pick && g.pick.drag) pickPoint(toLocal(e), false); });
+canvas.addEventListener('pointerup', () => { if (g && g.pick) g.pick.drag = false; });
 canvas.addEventListener('pointermove', e => { if (g && g.joy && g.joy.on && g.joy.id === e.pointerId) { const p = toLocal(e); g.joy.x = p.x; g.joy.y = p.y; } });
 const endJoy = e => { if (g && g.joy && g.joy.id === e.pointerId) g.joy.on = false; };
 canvas.addEventListener('pointerup', endJoy); canvas.addEventListener('pointercancel', endJoy);
@@ -3000,7 +3050,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns,  heliTap, heliBtn, get heli() { return g.heli; },  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt,  heliTap, heliBtn, get heli() { return g.heli; },  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
