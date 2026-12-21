@@ -909,8 +909,13 @@ function baseFallen(s) {
 function baseRaid(o, n) {
   const st = SITES.find(q => q.area.id === o.area);
   for (let i = 0; i < n; i++) {
-    const d = rand(900, 1200), side = rand(-500, 500);
-    const x = clamp(st.x + st.dir[0] * d + st.dir[1] * side, MX0 + 60, MX1 - 60), y = clamp(st.y + st.dir[1] * d + st.dir[0] * side, MY0 + 80, MY1 - 60);
+    let x = 0, y = 0;
+    for (let t = 0; t < 12; t++) {
+      const d = rand(900, 1200), side = rand(-500, 500);
+      x = clamp(st.x + st.dir[0] * d + st.dir[1] * side, MX0 + 60, MX1 - 60); y = clamp(st.y + st.dir[1] * d + st.dir[0] * side, MY0 + 80, MY1 - 60);
+      if (!nearBases(x, y, 450) && !(x > C.x0 - 600 && x < C.x1 + 600 && y > C.y0 - 600 && y < EXP_Y1 + 600)) break;
+    }
+    if (nearBases(x, y, 300)) continue;
     const z = spawnZombie(pickType(), { x, y }); z.goal = o;
   }
 }
@@ -933,7 +938,7 @@ function spawnNests(a, n) {
   }
   for (const c of cands) {
     const z = spawnZombie('nest', c); z.max = z.hp = ZT.nest.hp * hpMul(); z.spawnT = rand(3, 6);
-    g.infect.push({ x: c.x, y: c.y, r: 90, nest: z });
+    g.infect.push({ x: c.x, y: c.y, r: 90, tr: 90, hurt: 0, kills: 0, nest: z });
   }
   g.nestsFound += cands.length;
 }
@@ -950,7 +955,7 @@ function updateNests(dt) {
       g.fx.push({ k: 'acid', x: n.x, y: n.y + 20, t: 0, life: 0.6 });
     }
   }
-  for (const f of g.infect) if (f.nest.hp > 0) f.r = Math.min(420, f.r + dt * (fighting ? 5 : 2));
+  for (const f of g.infect) if (f.nest.hp > 0) { const d = (f.tr || f.r) - f.r; f.r += Math.sign(d) * Math.min(Math.abs(d), dt * 45); }
   else f.r -= dt * 120;
   g.infect = g.infect.filter(f => f.r > 0);
   // the rot: towers standing on infected ground slowly fall apart
@@ -986,7 +991,18 @@ function drawNest(z) {
   bar(z.x, z.y - 100, 110, 9, z.hp / z.max, '#c46bff');
 }
 // ---------- waves ----------
+// once a wave: infection you fought back shrinks, infection you left alone spreads
+function infectionTurn() {
+  for (const f of g.infect) {
+    if (f.nest.hp <= 0) continue;
+    const fought = f.hurt >= 0.04 || f.kills >= 5;
+    f.tr = fought ? Math.max(70, (f.tr || f.r) - 80) : Math.min(560, (f.tr || f.r) + 55);
+    g.texts.push({ x: f.x, y: f.y - 130, text: fought ? '☣ Pushed back ▼' : '☣ Spreading ▲', t: 0 });
+    f.hurt = 0; f.kills = 0;
+  }
+}
 function startWave() {
+  if (g.wave > 0) infectionTurn();
   g.wave++;
   // the horde grows with the waves and with your base: every 5th wave is a massive one
   const big = g.wave % 5 === 0 && g.wave >= 10;
@@ -1036,7 +1052,7 @@ function spawnZombie(type, at) {
   const d = ZT[type], m = type === 'boss' ? 1 + 0.5 * (g.wave / 5 - 1) : hpMul();
   // each zombie comes in at one of this wave's entrances and picks its own way through the forks
   const ent = at ? 'eN' : g.hot[Math.floor(Math.random() * g.hot.length)], path = randomPath(ent), P = path.pts;
-  const si = type === 'boss' ? 2 : g.wave <= 1 ? Math.max(2, P.length - 3 + Math.floor(Math.random() * 2)) : 2 + Math.floor(Math.random() * Math.min(2, P.length - 3)), k = Math.random();
+  const si = type === 'boss' ? 1 : g.wave <= 1 ? Math.max(2, P.length - 3 + Math.floor(Math.random() * 2)) : 1 + Math.floor(Math.random() * Math.min(2, P.length - 2)), k = si === 1 && type !== 'boss' && g.wave > 1 ? rand(0.72, 1) : si === 1 ? 0.75 : Math.random();
   const sx = P[si - 1][0] + (P[si][0] - P[si - 1][0]) * k, sy = P[si - 1][1] + (P[si][1] - P[si - 1][1]) * k;
   const z = { type, x: at ? at.x : sx + rand(-30, 30), y: at ? at.y : sy + rand(-20, 20), wp: at ? 99 : si, road: path.gate, path: P, off: rand(-42, 42),
     hp: d.hp * m, max: d.hp * m, sp: d.sp * rand(0.9, 1.1), w: d.w, dmg: d.dmg, r: d.w * 0.32, ang: 1.57, walk: rand(0, 4), hitT: 0, atkT: 0, slow: 0 };
@@ -1067,12 +1083,14 @@ function updateWaves(dt) {
 // ---------- zombies ----------
 function hurtZombie(z, dmg, from) {
   if (z.hp <= 0) return;
+  if (z.type === 'nest') { const f = g.infect.find(q => q.nest === z); if (f) f.hurt += dmg / z.max; }
   z.hp -= dmg; z.hitT = 0.08;
   if (from) { const a = Math.atan2(z.y - from.y, z.x - from.x), k = z.type === 'nest' ? 0 : z.type === 'boss' ? 0.3 : z.type === 'brute' ? 1 : 3; z.x += Math.cos(a) * k; z.y += Math.sin(a) * k; }
   if (z.hp <= 0) killZombie(z);
 }
 function killZombie(z) {
   z.hp = 0; g.waveKills++;
+  if (z.type !== 'nest') for (const f of g.infect) if (f.nest.hp > 0 && Math.hypot(z.x - f.x, (z.y - f.y) * 1.4) < f.r + 60) f.kills++;
   if (z.type === 'exploder') {
     boom(z.x, z.y, z.blown ? 190 : 140); sfx('boom'); g.shake = Math.max(g.shake, 0.2);
     // shot before it got there: the blast chews through the horde around it instead
@@ -2885,7 +2903,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
