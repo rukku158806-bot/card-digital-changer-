@@ -1720,11 +1720,13 @@ function carTap(p) {
   c.st = 'go'; c.tx = wx; c.ty = wy; c.path = carRoute(c, wx, wy); c.pi = 0;
   g.fx.push({ k: 'pillar', x: wx, y: wy, t: 0, life: 0.8 }); sfx('pay');
 }
+// the main base's patrol car arrives free once every part of the main base is built
+const mainBuilt = () => STEPS.filter(q => g.done.has(q.id)).length;
+const mainDone = () => mainBuilt() >= STEPS.length;
 function carBuy() {
-  if (g.coins < CAR_COST) { sfx('deny'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: 'Need ● ' + CAR_COST, t: 0 }); return; }
-  g.coins -= CAR_COST; const H = carHome();
+  const H = carHome();
   g.car = newCar(H, [{ skin: 'hero', hero: true }, { skin: 'soldier2' }, { skin: 'soldier3' }]);
-  g.banner = { text: '🚙 PATROL CAR READY', t: 0, col: '#7dff6a', sub: 'TAP 🚙 THEN THE MAP TO SEND IT OUT' }; sfx('build');
+  g.banner = { text: '⭐ MAIN BASE FINISHED ⭐', t: 0, col: '#ffd24a', sub: '🚙 PATROL CAR AND ITS HERO ARRIVE · TAP 🚙 THEN THE MAP' }; sfx('build');
 }
 function newCar(H, crew, o) { return { o, x: H.x, y: H.y, ang: -1.57, gang: -1.57, st: 'park', hp: carMax(), cd: 0, gun: 0, path: [], crew: crew.map((q, i) => Object.assign(q, { i, x: H.x, y: H.y, out: false, hp: 1, cd: rand(0, 0.4), ang: -1.57, walk: 0 })) }; }
 function addBaseCar(o) { (g.bcars = g.bcars || []).push(newCar({ x: o.x1 - 75, y: o.y1 - 60 }, [{ skin: 'soldier1' }, { skin: 'soldier4' }], o)); }
@@ -1739,6 +1741,7 @@ function baseCarBrain(c, dt) {
   else if (c.st === 'patrol' && (c.idle = (c.idle || 0) + 1) > 4) { const H = homeOf(c); c.st = 'home'; c.path = carRoute(c, H.x, H.y); }
 }
 function updateCar(dt) {
+  if (!g.car && mainDone()) carBuy();
   if (g.car) updateOneCar(g.car, dt);
   for (const o of g.obs) if (o.home && o.heroOn && !(g.bcars || []).some(c => c.o === o)) addBaseCar(o);
   for (const c of g.bcars || []) { if (!g.obs.includes(c.o)) continue; baseCarBrain(c, dt); updateOneCar(c, dt); }
@@ -1827,10 +1830,10 @@ function drawCarBtn() {
   if (g.wave < 2 && !g.car) return;
   const b = carBtn(), c = g.car, out = c && c.st !== 'park' && c.st !== 'wreck';
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 3, 0, 6.283); ctx.fill();
-  ctx.fillStyle = g.carAim ? '#ffb02e' : !c ? (g.coins >= CAR_COST ? '#4b6a2a' : '#5a5f68') : c.st === 'wreck' ? '#5a5f68' : '#8a7638'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
+  ctx.fillStyle = g.carAim ? '#ffb02e' : !c ? '#5a5f68' : c.st === 'wreck' ? '#5a5f68' : '#8a7638'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
   if (c && c.st !== 'wreck') { ctx.strokeStyle = c.hp > carMax() * 0.4 ? '#5cff6a' : '#ff5a4a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 1, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, c.hp) / carMax()); ctx.stroke(); }
   ctx.font = '26px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('🚙', b.x, b.y);
-  const lab = g.carAim ? 'TAP MAP' : !c ? '● ' + CAR_COST : c.st === 'wreck' ? Math.ceil(c.cd) + 's' : c.st === 'home' ? 'HOME' : out ? 'MOVE' : 'SEND';
+  const lab = g.carAim ? 'TAP MAP' : !c ? '🔒 ' + mainBuilt() + '/' + STEPS.length : c.st === 'wreck' ? Math.ceil(c.cd) + 's' : c.st === 'home' ? 'HOME' : out ? 'MOVE' : 'SEND';
   ctx.font = '900 13px system-ui'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(lab, b.x - b.r - 26, b.y); ctx.fillStyle = '#ffe680'; ctx.fillText(lab, b.x - b.r - 26, b.y);
   if (g.carAim) { ctx.font = '900 22px system-ui'; ctx.lineWidth = 6; const t = '🚙 Tap where to patrol (tap the base = come home)'; const f = Math.min(1, (W - 20) / ctx.measureText(t).width); ctx.save(); ctx.translate(W / 2, 120); ctx.scale(f, f); ctx.strokeText(t, 0, 0); ctx.fillStyle = '#ffd24a'; ctx.fillText(t, 0, 0); ctx.restore(); }
   ctx.restore(); ctx.textBaseline = 'alphabetic';
@@ -3106,7 +3109,7 @@ canvas.addEventListener('pointerdown', e => {
   const p = toLocal(e), sb = strikeBtn();
   { const m = heliModeBtn(), h = g.heli; if ((g.heliAim || (h && h.st === 'fly')) && Math.hypot(p.x - m.x, p.y - m.y) < m.r + 8) { g.heliMode = g.heliMode === 'atk' ? 'def' : 'atk'; if (h) h.mode = g.heliMode; sfx('pay'); return; } }
   { const hb = heliBtn(); if (g.wave >= 3 && Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 8) { const h = g.heli; if (h && h.st === 'back') { sfx('deny'); return; } if (h && h.st === 'pad' && h.cd > 0) { sfx('deny'); return; } g.heliAim = !g.heliAim; g.carAim = false; sfx('pay'); return; } }
-  { const cb = carBtn(); if ((g.wave >= 2 || g.car) && Math.hypot(p.x - cb.x, p.y - cb.y) < cb.r + 8) { if (!g.car) { carBuy(); return; } if (g.car.st === 'wreck') { sfx('deny'); return; } g.carAim = !g.carAim; g.heliAim = false; sfx('pay'); return; } }
+  { const cb = carBtn(); if ((g.wave >= 2 || g.car) && Math.hypot(p.x - cb.x, p.y - cb.y) < cb.r + 8) { if (!g.car) { sfx('deny'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: '🚙 Finish the main base: ' + mainBuilt() + '/' + STEPS.length, t: 0 }); return; } if (g.car.st === 'wreck') { sfx('deny'); return; } g.carAim = !g.carAim; g.heliAim = false; sfx('pay'); return; } }
   if (g.carAim) { carTap(p); return; }
   if (g.heliAim) { heliTap(p); return; }
   const CB = carryBtns(), inR = r => Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.y - r.y) < r.h / 2;
