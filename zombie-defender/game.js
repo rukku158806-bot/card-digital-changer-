@@ -1571,6 +1571,98 @@ function bolt(x0, y0, x1, y1) {
 const STRIKE_CD = 25;
 const strikeCost = () => 150 + 50 * (g.strikes || 0);
 const strikeBtn = () => ({ x: W - 62, y: H - 170, r: 40 });
+// ---------- helicopter: tap 🚁, tap the map; it flies there, fights until its fuel runs out, then flies home to refuel ----------
+const HELI_FUEL = 28, HELI_REFUEL = 25, HELI_COST = 150, HELI_ALT = 150;
+const heliBtn = () => ({ x: W - 160, y: H - 170, r: 36 });
+const heliModeBtn = () => ({ x: W - 160, y: H - 252, r: 28 });
+const HELI_GUARD = 260;
+const heliPad = () => ({ x: HQ.x + 150, y: HQ.y + 40 });
+function heliTap(p) {
+  const h = g.heli || (g.heli = Object.assign({ st: 'pad', fuel: HELI_FUEL, cd: 0, ang: -1.57, spin: 0, rk: 0, gun: 0 }, heliPad()));
+  // screen -> ground
+  const cs = window.R3D && R3D.ok ? R3D.cos : 1, wx = p.x / ZOOM + g.cam.x, wy = p.y / (ZOOM * cs) + g.cam.y;
+  g.heliAim = false;
+  if (h.st === 'pad') {
+    if (h.cd > 0) { sfx('deny'); return; }
+    if (g.coins < HELI_COST) { sfx('deny'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: 'Need ● ' + HELI_COST, t: 0 }); return; }
+    g.coins -= HELI_COST; h.fuel = HELI_FUEL; g.banner = { text: '🚁 GUNSHIP UP! 🚁', t: 0, col: '#ffd24a', sub: 'TAP 🚁 AGAIN TO SEND IT SOMEWHERE ELSE' };
+  } else if (h.st === 'back') return;
+  h.mode = g.heliMode || 'def'; h.st = 'fly'; h.tx = clamp(wx, MX0 + 40, MX1 - 40); h.ty = clamp(wy, MY0 + 40, MY1 - 40); h.orb = 0;
+  g.fx.push({ k: 'pillar', x: h.tx, y: h.ty, t: 0, life: 0.8 }); sfx('pay');
+}
+function updateHeli(dt) {
+  const h = g.heli; if (!h) return;
+  h.spin += dt * (h.st === 'pad' ? (h.cd > 0 ? 4 : 10) : 32);
+  g.heliRk = (g.heliRk || []).filter(r => { r.t += dt; if (r.t >= 0.22) { boom(r.x, r.y, 90); sfx('boom'); for (const z of g.zombies) if (Math.hypot(z.x - r.x, z.y - r.y) < 75) hurtZombie(z, 30 + g.wave * 5, { x: r.x, y: r.y }); return false; } return true; });
+  if (h.st === 'pad') { h.cd = Math.max(0, h.cd - dt); const P = heliPad(); h.x = P.x; h.y = P.y; h.alt = Math.max(0, (h.alt || 0) - dt * 120); return; }
+  let tx = h.tx, ty = h.ty;
+  if (h.st === 'back') { const P = heliPad(); tx = P.x; ty = P.y; }
+  else { h.fuel -= dt; if (h.fuel <= 0) { h.st = 'back'; g.banner = { text: '🚁 GUNSHIP LOW ON FUEL', t: 0, col: '#ffb02e', sub: 'FLYING HOME TO REFUEL' }; } }
+  h.alt = Math.min(HELI_ALT, (h.alt || 0) + dt * 120);
+  const d = Math.hypot(tx - h.x, ty - h.y);
+  if (h.st === 'fly' && d < 140) { h.orb += dt * 0.9; tx = h.tx + Math.cos(h.orb) * 110; ty = h.ty + Math.sin(h.orb) * 70; }
+  const dx = tx - h.x, dy = ty - h.y, dd = Math.hypot(dx, dy), sp = h.st === 'back' ? 420 : 360;
+  if (dd > 4) { const k = Math.min(1, sp * dt / dd); h.x += dx * k; h.y += dy * k; }
+  if (h.st === 'back' && dd < 10) { h.st = 'pad'; h.cd = HELI_REFUEL; h.fuel = HELI_FUEL; return; }
+  // weapons: a fast machine gun on the nearest zombie, rockets into the thickest group
+  const atk = (g.heliMode || 'def') === 'atk', near = (q, r) => Math.hypot(q.x - h.tx, q.y - h.ty) < r;
+  const z = h.st === 'fly' ? nearestZombie(h, 380, q => near(q, atk ? 200 : HELI_GUARD)) : null;
+  const want = z ? Math.atan2(z.y - h.y, z.x - h.x) : Math.atan2(dy, dx);
+  let da = want - h.ang; while (da > Math.PI) da -= 6.283; while (da < -Math.PI) da += 6.283; h.ang += da * Math.min(1, dt * 5);
+  if (h.st === 'back') return;
+  h.gun -= dt; h.rk -= dt;
+  if (atk && h.rk <= 0 && Math.hypot(h.tx - h.x, h.ty - h.y) < 260) { h.rk = 0.8; for (const sgn of [-1, 1]) { const rx = h.tx + rand(-30, 30), ry = h.ty + rand(-20, 20); g.tracers.push({ x0: h.x + sgn * 16, y0: h.y - HELI_ALT, x1: rx, y1: ry, t: 0, col: '#ff9a3a' }); g.heliRk.push({ x: rx, y: ry, t: sgn < 0 ? 0 : -0.1 }); } sfx('missile'); }
+  if (!z) return;
+  if (h.gun <= 0) { h.gun = 0.09; shoot(null, h.x + Math.cos(h.ang) * 30, h.y - HELI_ALT + 10, z, 3 + g.wave * 0.45, '#ffe08a'); }
+  if (!atk && h.rk <= 0) {
+    h.rk = 1.1; let best = z, bn = 0;
+    for (const o of g.zombies) { if (o.hp <= 0 || Math.hypot(o.x - h.x, o.y - h.y) > 380 || !near(o, HELI_GUARD)) continue; let n = 0; for (const q of g.zombies) if (Math.abs(q.x - o.x) < 70 && Math.abs(q.y - o.y) < 70) n++; if (n > bn) { bn = n; best = o; } }
+    for (const sgn of [-1, 1]) { const rx = best.x + rand(-20, 20), ry = best.y + rand(-14, 14); g.tracers.push({ x0: h.x + sgn * 16, y0: h.y - HELI_ALT, x1: rx, y1: ry, t: 0, col: '#ff9a3a' }); g.heliRk.push({ x: rx, y: ry, t: sgn < 0 ? 0 : -0.1 }); }
+    sfx('missile');
+  }
+}
+function drawHeli(cs) {
+  const h = g.heli; if (!h) return;
+  const alt = h.alt || 0;
+  // shadow on the ground
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,' + (0.18 + 0.1 * (1 - alt / HELI_ALT)) + ')'; ctx.beginPath(); ctx.ellipse(h.x + alt * 0.25, h.y + alt * 0.12, 40, 18, 0, 0, 6.283); ctx.fill(); ctx.restore();
+  upright(h.y, cs, () => {
+    ctx.save(); ctx.translate(h.x, h.y - alt); ctx.rotate(h.ang);
+    ctx.fillStyle = '#3f4d26'; ctx.fillRect(-82, -4, 52, 8);                                            // tail boom
+    ctx.fillStyle = '#2b3418'; ctx.fillRect(-88, -14, 8, 28);                                           // tail fin
+    ctx.strokeStyle = 'rgba(30,30,30,0.7)'; ctx.lineWidth = 3; ctx.beginPath(); const ta = h.spin * 1.7; ctx.moveTo(-84 + Math.cos(ta) * 12, Math.sin(ta) * 12); ctx.lineTo(-84 - Math.cos(ta) * 12, -Math.sin(ta) * 12); ctx.stroke();
+    ctx.strokeStyle = '#1e2414'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-22, -22); ctx.lineTo(26, -22); ctx.moveTo(-22, 22); ctx.lineTo(26, 22); ctx.stroke();   // skids
+    const body = ctx.createLinearGradient(0, -20, 0, 20); body.addColorStop(0, '#6f8240'); body.addColorStop(1, '#3a4722');
+    ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, 0, 40, 18, 0, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#1e2414'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = '#9fd8ff'; ctx.beginPath(); ctx.ellipse(22, 0, 14, 11, 0, 0, 6.283); ctx.fill();   // cockpit
+    ctx.fillStyle = '#2b3418'; ctx.fillRect(-10, -26, 20, 6); ctx.fillRect(-10, 20, 20, 6);              // rocket pods
+    ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(-6, 0, 5, 0, 6.283); ctx.fill();
+    // main rotor: blur disc and two blades
+    ctx.fillStyle = 'rgba(40,40,40,0.16)'; ctx.beginPath(); ctx.arc(0, 0, 64, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = 'rgba(25,25,25,0.75)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    for (const o of [0, Math.PI / 2]) { const a = h.spin + o; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 64, Math.sin(a) * 64); ctx.lineTo(-Math.cos(a) * 64, -Math.sin(a) * 64); ctx.stroke(); }
+    ctx.restore();
+    if (h.st !== 'pad') bar(h.x, h.y - alt - 78, 64, 7, Math.max(0, h.fuel) / HELI_FUEL, h.fuel < 6 ? '#ff4a3a' : '#ffb02e');
+  });
+  if (h.st === 'fly' && h.tx != null) { const atk = g.heliMode === 'atk', R = atk ? 200 : HELI_GUARD; ctx.save(); ctx.strokeStyle = atk ? 'rgba(255,80,60,0.85)' : 'rgba(90,170,255,0.85)'; ctx.lineWidth = 4; ctx.setLineDash([12, 10]); ctx.lineDashOffset = -g.time * 30; ctx.beginPath(); ctx.ellipse(h.tx, h.ty, R, R * 0.62, 0, 0, 6.283); ctx.stroke(); if (atk) { ctx.setLineDash([]); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(h.tx - 34, h.ty); ctx.lineTo(h.tx + 34, h.ty); ctx.moveTo(h.tx, h.ty - 22); ctx.lineTo(h.tx, h.ty + 22); ctx.stroke(); ctx.beginPath(); ctx.ellipse(h.tx, h.ty, 26, 16, 0, 0, 6.283); ctx.stroke(); } ctx.restore(); }
+}
+function drawHeliBtn() {
+  if (g.wave < 3) return;
+  const b = heliBtn(), h = g.heli, cd = h && h.st === 'pad' ? h.cd : 0, out = h && h.st !== 'pad', ready = !out && cd <= 0 && g.coins >= HELI_COST;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, 0, 6.283); ctx.fill();
+  ctx.fillStyle = g.heliAim ? '#ffb02e' : out ? '#3f7a32' : ready ? '#4b6a2a' : '#5a5f68'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
+  if (ready || g.heliAim) { ctx.strokeStyle = 'rgba(255,220,80,' + (0.5 + 0.5 * Math.sin(g.time * 6)) + ')'; ctx.lineWidth = 4; ctx.stroke(); }
+  if (out) { ctx.strokeStyle = '#ffb02e'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 1, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, h.fuel) / HELI_FUEL); ctx.stroke(); }
+  if (cd > 0) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.arc(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + 6.283 * cd / HELI_REFUEL); ctx.closePath(); ctx.fill(); }
+  ctx.font = '28px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('🚁', b.x, b.y - 2);
+  ctx.font = '900 15px system-ui'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+  const lab = g.heliAim ? 'TAP MAP' : out ? (h.st === 'back' ? 'RETURNING' : 'MOVE') : cd > 0 ? 'FUEL ' + Math.ceil(cd) + 's' : '● ' + HELI_COST;
+  ctx.strokeText(lab, b.x, b.y + b.r + 14); ctx.fillStyle = !out && cd <= 0 && g.coins < HELI_COST ? '#ff8a80' : '#ffe680'; ctx.fillText(lab, b.x, b.y + b.r + 14);
+  if (g.heliAim) { ctx.font = '900 22px system-ui'; ctx.lineWidth = 6; const ht = g.heliMode === 'atk' ? '💥 Tap the spot to blast' : '🛡 Tap the spot to guard'; ctx.strokeText(ht, W / 2, 120); ctx.fillStyle = '#ffd24a'; ctx.fillText(ht, W / 2, 120); }
+  if (g.heliAim || out) { const m = heliModeBtn(), atk = g.heliMode === 'atk'; ctx.fillStyle = atk ? '#a8322a' : '#2a5ea8'; ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '22px system-ui'; ctx.fillStyle = '#fff'; ctx.fillText(atk ? '💥' : '🛡', m.x, m.y - 4); ctx.font = '900 11px system-ui'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(atk ? 'ATTACK' : 'GUARD', m.x, m.y + m.r + 8); ctx.fillText(atk ? 'ATTACK' : 'GUARD', m.x, m.y + m.r + 8); }
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
+}
 function airstrike() {
   if (g.wave < 2 || (g.strikeT || 0) > 0 || g.coins < strikeCost()) { sfx('hit'); return false; }
   // aim at the thickest part of the horde
@@ -1585,6 +1677,7 @@ function airstrike() {
   return true;
 }
 function updateStrike(dt) {
+  updateHeli(dt);
   g.strikeT = Math.max(0, (g.strikeT || 0) - dt);
   if (g.plane) { g.plane.t += dt; if (g.plane.t > 3.5) g.plane = null; }
   for (const b of g.bombs) {
@@ -1614,7 +1707,7 @@ function drawSpeedBtn() {
   ctx.restore();
 }
 function drawStrikeBtn() {
-  drawSpeedBtn(); drawShelterBtn(); drawCarryHUD();
+  drawSpeedBtn(); drawShelterBtn(); drawCarryHUD(); drawHeliBtn();
   if (g.wave < 2) return;
   const b = strikeBtn(), cd = g.strikeT || 0, cost = strikeCost(), ready = cd <= 0 && g.coins >= cost;
   ctx.save();
@@ -2517,6 +2610,7 @@ function drawWorld() {
   drawFx();
   drawGlobs();
   drawPlane();
+  drawHeli(cs);
   drawFog(vx, vy, vw, vh);
   drawPick();
   // bars and labels on top
@@ -2818,6 +2912,9 @@ canvas.addEventListener('pointerdown', e => {
   if (state !== 'play') return;
   if (g.pick) { pickTap(toLocal(e)); return; }
   const p = toLocal(e), sb = strikeBtn();
+  { const m = heliModeBtn(), h = g.heli; if ((g.heliAim || (h && h.st === 'fly')) && Math.hypot(p.x - m.x, p.y - m.y) < m.r + 8) { g.heliMode = g.heliMode === 'atk' ? 'def' : 'atk'; if (h) h.mode = g.heliMode; sfx('pay'); return; } }
+  { const hb = heliBtn(); if (g.wave >= 3 && Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 8) { const h = g.heli; if (h && h.st === 'back') { sfx('deny'); return; } if (h && h.st === 'pad' && h.cd > 0) { sfx('deny'); return; } g.heliAim = !g.heliAim; sfx('pay'); return; } }
+  if (g.heliAim) { heliTap(p); return; }
   const CB = carryBtns(), inR = r => Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.y - r.y) < r.h / 2;
   if (g.carry && inR(CB.place)) { carryPlace(); return; }
   if (g.carry && inR(CB.cancel)) { carryCancel(); return; }
@@ -2903,7 +3000,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns,  heliTap, heliBtn, get heli() { return g.heli; },  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
