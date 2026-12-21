@@ -1188,9 +1188,10 @@ function updateHero(dt) {
 function updateSoldiers(dt) {
   // the first barracks fills the first eight posts, the second barracks the rest
   const want = (g.squadLvl ? Math.min(8, 1 + 2 * g.squadLvl) : 0) + (g.b2 ? 6 : 0) + g.obs.filter(o => o.squad).length * 4 + g.obs.filter(o => o.squad && o.lvl >= 3).length * 2;
-  for (let i = 0; i < 32 && g.soldiers.length < want; i++) {
-    const ob = i >= 26 ? g.obs.find(o => o.n === Math.floor((i - 26) / 2) + 1) : i >= 14 ? g.obs.find(o => o.n === Math.floor((i - 14) / 4) + 1) : null;
-    if (g.soldiers.some(s => s.i === i) || (i < 8 && i >= (g.squadLvl ? 1 + 2 * g.squadLvl : 0)) || (i >= 8 && i < 14 && !g.b2) || (i >= 14 && !(ob && ob.squad && (i < 26 || ob.lvl >= 3)))) continue;
+  for (let i = 0; i < 50 && g.soldiers.length < want; i++) {
+    const ob = i >= 32 ? baseOf(SITES[Math.floor((i - 32) / 6)].area) : i >= 26 ? g.obs.find(o => !o.home && o.n === Math.floor((i - 26) / 2) + 1) : i >= 14 ? g.obs.find(o => !o.home && o.n === Math.floor((i - 14) / 4) + 1) : null;
+    const extra = i >= 32 ? (i - 32) % 6 >= 4 : i >= 26;
+    if (g.soldiers.some(s => s.i === i) || (i < 8 && i >= (g.squadLvl ? 1 + 2 * g.squadLvl : 0)) || (i >= 8 && i < 14 && !g.b2) || (i >= 14 && !(ob && ob.squad && (!extra || ob.lvl >= 3)))) continue;
     const home = ob ? { x: (ob.x0 + ob.x1) / 2, y: (ob.y0 + ob.y1) / 2, ob } : i < 8 ? { x: 770, y: 2060 } : BARRACKS2;
     g.soldiers.push({ i, home, x: home.x, y: home.y, hp: soldierMax(), max: soldierMax(), cd: rand(0, 0.5), ang: -1.57, walk: 0, respawnT: 0, skin: 'soldier' + (1 + i % 4) });
   }
@@ -1199,7 +1200,8 @@ function updateSoldiers(dt) {
   for (const s of g.soldiers) {
     if (s.hp <= 0) { s.respawnT -= dt; if (s.respawnT <= 0) { s.hp = s.max; s.x = s.home.x; s.y = s.home.y; } continue; }
     // defend: run to the stretch of wall under attack (or at whatever got inside), then fall back to the post
-    let px, py; const th = s.home.ob ? fwdThreat(s) : threatFor(s), B = s.home.ob;
+    let px, py, help = null; const th = s.home.ob ? fwdThreat(s) : threatFor(s), B = s.home.ob;
+    if (th) s.job = null;
     if (th) {
       const k = s.i * 2.399, ox = Math.cos(k) * 46, oy = Math.sin(k) * 30;
       if (B && th.x > B.x0 - 140 && th.x < B.x1 + 140 && th.y > B.y0 - 140 && th.y < B.y1 + 140) {
@@ -1213,9 +1215,18 @@ function updateSoldiers(dt) {
         [px, py] = netPoint(th) || [th.x, th.y]; px += ox * 0.6; py += oy * 0.6;
         if (dist(s, th) < 150) { px = s.x; py = s.y; }
       }
-    } else if (B) { const o = s.i >= 26 ? [s.i % 2 ? 110 : -110, 6] : OSLOT[(s.i - 14) % 4]; px = s.home.x + o[0]; py = s.home.y + o[1]; }
+    } else if (B && s.i % 2 === 0 && (help = mainTrouble(s)) && !nearBases(help.x, help.y, 0) && !g.zombies.some(z => z.hp > 0 && z.type !== 'nest' && z.x > B.x0 - 500 && z.x < B.x1 + 500 && z.y > B.y0 - 500 && z.y < B.y1 + 500)) {
+      // its own base is quiet: half the squad runs to help the main base
+      const k = s.i * 2.399; px = clamp(help.x + Math.cos(k) * 46, C.x0 + 45, C.x1 - 45); py = clamp(help.y + Math.sin(k) * 30, C.y0 + 60, C.y1 - 40);
+      if (dist(s, help) < 170) { px = s.x; py = s.y; }
+      s.job = null;
+    } else if ((s.job = repairJob(s, B))) {
+      // nothing to shoot: patch up its base (soldiers keep things standing, up to 70%)
+      px = s.job.x; py = s.job.y;
+      if (Math.hypot(px - s.x, py - s.y) < 40) { const o = s.job.o; o.hp = Math.min(o.max * FIX_TO, o.hp + o.max * 0.05 * dt); if (Math.random() < dt * 5) g.fx.push({ k: 'spark', x: s.job.fx + rand(-14, 14), y: s.job.fy - rand(10, 40), t: 0, life: 0.35 }); }
+    } else if (B) { const o = B.home && s.i >= 32 ? [[-140, 80], [140, 80], [-140, -70], [140, -70], [-220, 10], [220, 10]][(s.i - 32) % 6] : s.i >= 26 ? [s.i % 2 ? 110 : -110, 6] : OSLOT[(s.i - 14) % 4]; px = s.home.x + o[0]; py = s.home.y + o[1]; }
     else [px, py] = POSTS[s.i];
-    if (net) [px, py] = navTo(s, px, py);
+    if (net && !help) [px, py] = navTo(s, px, py);
     const dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy), run = th ? 190 : 150;
     if (d > 6) { const k = Math.min(1, run * dt / d); s.x += dx * k; s.y += dy * k; s.walk += run * dt / 16; s.ang = Math.atan2(dy, dx); }
     s.hp = Math.min(s.max, s.hp + 3 * dt);
@@ -1226,6 +1237,39 @@ function updateSoldiers(dt) {
       if (s.cd <= 0) { s.cd = 1 / 2.6; shoot(s, s.x + Math.cos(s.ang) * 20, s.y - 32, z, Math.min(6, 1.6 + 0.3 * g.wave), '#fff3b0'); }
     }
   }
+}
+// ---------- upkeep: soldiers patch their own base up to 70%, the hero fixes anything near him all the way ----------
+const FIX_TO = 0.7;
+function repairJob(s, B) {
+  const box = B ? { x0: B.x0 - 40, x1: B.x1 + 40, y0: B.y0 - 40, y1: B.y1 + 40 } : { x0: C.x0 - 40, x1: C.x1 + 40, y0: C.y0 - 40, y1: EXP_Y1 + 40 };
+  const inB = (x, y) => x > box.x0 && x < box.x1 && y > box.y0 && y < box.y1;
+  if (g.zombies.some(z => z.hp > 0 && z.type !== 'nest' && Math.hypot(z.x - s.x, z.y - s.y) < 420)) return null;
+  if (s.job && s.job.o.hp > 0 && s.job.o.hp < s.job.o.max * FIX_TO - 0.5) return s.job;
+  let best = null, bf = FIX_TO - 0.02;
+  const take = (o, x, y, fx, fy) => { if (!o || o.hp <= 0 || !inB(fx, fy)) return; const f = o.hp / o.max; if (f >= bf) return; if (g.soldiers.some(q => q !== s && q.job && q.job.o === o)) return; bf = f; best = { o, x, y, fx, fy }; };
+  // stand on the inside of a wall or gate
+  const cx = B ? (B.x0 + B.x1) / 2 : (C.x0 + C.x1) / 2, cy = B ? (B.y0 + B.y1) / 2 : (C.y0 + C.y1) / 2;
+  const stand = (x, y) => { const d = Math.hypot(cx - x, cy - y) || 1; return [x + (cx - x) / d * 45, y + (cy - y) / d * 45]; };
+  for (const id in g.wallHp) { const q = SEC[id]; if (!q || !secLive(q) || (B ? q.ob !== B.id : q.fwd)) continue; const mx = q.x + q.w / 2, my = q.y + q.h / 2; take(g.wallHp[id], ...stand(mx, my), mx, my); }
+  for (const gid in g.gates) { const G = GATES[gid]; if (!G || (B ? G.ob !== B.id : G.fwd) || linkOpen(gid)) continue; const mx = G.x + G.w / 2, my = G.y + G.h / 2; take(g.gates[gid], ...stand(mx, my), mx, my); }
+  for (const st of g.structs) if (!st.broken && !st.carried && st.max && (st.kind === 'tower' || st.kind === 'bhq' || st.kind === 'post')) take(st, st.x, st.y + 40, st.x, st.y);
+  return best;
+}
+// zombies at or inside the main base: forward and home-base squads come to help when they can
+function mainTrouble(s) {
+  let best = null, bd = 1e9;
+  for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && nearMain(z)) { const d = dist(s, z) - (inside(z) ? 300 : 0); if (d < bd) { bd = d; best = z; } }
+  return best;
+}
+function heroRepair(dt) {
+  const h = g.hero; if (h.dead || g.zombies.some(z => z.hp > 0 && z.type !== 'nest' && Math.hypot(z.x - h.x, z.y - h.y) < 350)) return;
+  let o = null, fx = 0, fy = 0;
+  for (const id in g.wallHp) { const q = SEC[id], w = g.wallHp[id]; if (q && secLive(q) && w.hp > 0 && w.hp < w.max && rectDist(h.x, h.y, q) < 70) { o = w; fx = q.x + q.w / 2; fy = q.y + q.h / 2; break; } }
+  if (!o) for (const gid in g.gates) { const G = GATES[gid], gt = g.gates[gid]; if (G && gt.hp > 0 && gt.hp < gt.max && rectDist(h.x, h.y, G) < 70) { o = gt; fx = G.x + G.w / 2; fy = G.y + G.h / 2; break; } }
+  if (!o) for (const st of g.structs) if (!st.broken && st.max && st.hp < st.max && Math.hypot(st.x - h.x, st.y - h.y) < 90) { o = st; fx = st.x; fy = st.y; break; }
+  if (!o) return;
+  o.hp = Math.min(o.max, o.hp + o.max * 0.12 * dt);
+  if (Math.random() < dt * 8) g.fx.push({ k: 'spark', x: fx + rand(-16, 16), y: fy - rand(10, 50), t: 0, life: 0.35 });
 }
 // forward squad: whatever is inside or at the forward base
 function fwdThreat(s) {
@@ -1626,7 +1670,7 @@ function update(dt) {
   g.time += dt;
   updateWaves(dt);
   updateHero(dt);
-  updateSoldiers(dt);
+  updateSoldiers(dt); heroRepair(dt);
   updateStructs(dt);
   updateZombies(dt);
   updateMissiles(dt);
