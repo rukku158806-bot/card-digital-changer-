@@ -1264,7 +1264,8 @@ function updateSoldiers(dt) {
   // every forward and home base with a squad: 4 soldiers, 6 at ★★★, more when bases have merged into it
   for (const o of g.obs) {
     // every home base has its own hero: tough, hits hard, repairs fully and fast
-    if (o.home && !g.soldiers.some(s => s.home.ob === o && s.chief)) { const home = { x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2, ob: o }, m = soldierMax() * 6; g.soldiers.push({ i: g.sid = (g.sid || 100) + 1, k: -1, chief: true, home, x: home.x, y: home.y + 60, hp: m, max: m, cd: 0, ang: -1.57, walk: 0, respawnT: 0, skin: 'hero' }); }
+    if (o.home && !o.heroOn && o.squad && o.pads.every(q => g.done.has(q.id))) { o.heroOn = true; g.banner = { text: '⭐ ' + o.n.split(' ')[0] + ' HERO ARRIVES ⭐', t: 0, col: '#ffd24a', sub: 'THE BASE IS FINISHED · ITS HERO NOW LEADS THE DEFENCE' }; sfx('build'); }
+    if (o.home && o.heroOn && !g.soldiers.some(s => s.home.ob === o && s.chief)) { const home = { x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2, ob: o }, m = soldierMax() * 6; g.soldiers.push({ i: g.sid = (g.sid || 100) + 1, k: -1, chief: true, home, x: home.x, y: home.y + 60, hp: m, max: m, cd: 0, ang: -1.57, walk: 0, respawnT: 0, skin: 'hero' }); }
     const n = squadSize(o);
     for (let k = 0; k < n; k++) {
       if (g.soldiers.some(s => s.home.ob === o && s.k === k)) continue;
