@@ -1633,6 +1633,7 @@ const strikeCost = () => 150 + 50 * (g.strikes || 0);
 const strikeBtn = () => ({ x: W - 62, y: H - 170, r: 40 });
 // ---------- helicopter: tap 🚁, tap the map; it flies there, fights until its fuel runs out, then flies home to refuel ----------
 const HELI_FUEL = 28, HELI_REFUEL = 25, HELI_COST = 150, HELI_ALT = 150;
+const heliFuel = () => HELI_FUEL * (1 + 0.25 * Math.max(0, roomLvl('hangar') - 1));
 const heliBtn = () => ({ x: W - 160, y: H - 170, r: 36 });
 const heliModeBtn = () => ({ x: W - 160, y: H - 252, r: 28 });
 const HELI_GUARD = 260;
@@ -1640,7 +1641,7 @@ const HELI_GUARD = 260;
 const heliPad = () => g.expanded ? { x: 1075, y: 2425 } : { x: 900, y: 1893 };
 const HELI_PAD_R = 52;
 function drawHelipad() {
-  if (g.wave < 3 && !g.heli) return;
+  if (!roomOn('hangar') && !g.heli) return;
   const P = heliPad(), r = HELI_PAD_R;
   ctx.save(); ctx.translate(P.x, P.y);
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-r - 4, -r + 6, 2 * r + 8, 2 * r + 4);
@@ -1652,14 +1653,14 @@ function drawHelipad() {
   ctx.restore();
 }
 function heliTap(p) {
-  const h = g.heli || (g.heli = Object.assign({ st: 'pad', fuel: HELI_FUEL, cd: 0, ang: -1.57, spin: 0, rk: 0, gun: 0 }, heliPad()));
+  const h = g.heli || (g.heli = Object.assign({ st: 'pad', fuel: heliFuel(), cd: 0, ang: -1.57, spin: 0, rk: 0, gun: 0 }, heliPad()));
   // screen -> ground
   const cs = window.R3D && R3D.ok ? R3D.cos : 1, wx = p.x / ZOOM + g.cam.x, wy = p.y / (ZOOM * cs) + g.cam.y;
   g.heliAim = false;
   if (h.st === 'pad') {
     if (h.cd > 0) { sfx('deny'); return; }
     if (g.coins < HELI_COST) { sfx('deny'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: 'Need ● ' + HELI_COST, t: 0 }); return; }
-    g.coins -= HELI_COST; h.fuel = HELI_FUEL; g.banner = { text: '🚁 GUNSHIP UP! 🚁', t: 0, col: '#ffd24a', sub: 'TAP 🚁 AGAIN TO SEND IT SOMEWHERE ELSE' };
+    g.coins -= HELI_COST; h.fuel = heliFuel(); g.banner = { text: '🚁 GUNSHIP UP! 🚁', t: 0, col: '#ffd24a', sub: 'TAP 🚁 AGAIN TO SEND IT SOMEWHERE ELSE' };
   } else if (h.st === 'back') return;
   h.mode = g.heliMode || 'def'; h.st = 'fly'; h.tx = clamp(wx, MX0 + 40, MX1 - 40); h.ty = clamp(wy, MY0 + 40, MY1 - 40); h.orb = 0;
   g.fx.push({ k: 'pillar', x: h.tx, y: h.ty, t: 0, life: 0.8 }); sfx('pay');
@@ -1677,7 +1678,7 @@ function updateHeli(dt) {
   if (h.st === 'fly' && d < 140) { h.orb += dt * 0.9; tx = h.tx + Math.cos(h.orb) * 110; ty = h.ty + Math.sin(h.orb) * 70; }
   const dx = tx - h.x, dy = ty - h.y, dd = Math.hypot(dx, dy), sp = h.st === 'back' ? 420 : 360;
   if (dd > 4) { const k = Math.min(1, sp * dt / dd); h.x += dx * k; h.y += dy * k; }
-  if (h.st === 'back' && dd < 10) { h.st = 'pad'; h.cd = HELI_REFUEL; h.fuel = HELI_FUEL; return; }
+  if (h.st === 'back' && dd < 10) { h.st = 'pad'; h.cd = HELI_REFUEL; h.fuel = heliFuel(); return; }
   // weapons: a fast machine gun on the nearest zombie, rockets into the thickest group
   const atk = (g.heliMode || 'def') === 'atk', near = (q, r) => Math.hypot(q.x - h.tx, q.y - h.ty) < r;
   const z = h.st === 'fly' ? nearestZombie(h, 380, q => near(q, atk ? 200 : HELI_GUARD)) : null;
@@ -1716,7 +1717,7 @@ function drawHeli(cs) {
     ctx.strokeStyle = 'rgba(25,25,25,0.75)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
     for (const o of [0, Math.PI / 2]) { const a = h.spin + o; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 64, Math.sin(a) * 64); ctx.lineTo(-Math.cos(a) * 64, -Math.sin(a) * 64); ctx.stroke(); }
     ctx.restore();
-    if (h.st !== 'pad') bar(h.x, h.y - alt - 78, 64, 7, Math.max(0, h.fuel) / HELI_FUEL, h.fuel < 6 ? '#ff4a3a' : '#ffb02e');
+    if (h.st !== 'pad') bar(h.x, h.y - alt - 78, 64, 7, Math.max(0, h.fuel) / heliFuel(), h.fuel < 6 ? '#ff4a3a' : '#ffb02e');
   });
   if (h.st === 'fly' && h.tx != null) { const atk = g.heliMode === 'atk', R = atk ? 200 : HELI_GUARD; ctx.save(); ctx.strokeStyle = atk ? 'rgba(255,80,60,0.85)' : 'rgba(90,170,255,0.85)'; ctx.lineWidth = 4; ctx.setLineDash([12, 10]); ctx.lineDashOffset = -g.time * 30; ctx.beginPath(); ctx.ellipse(h.tx, h.ty, R, R * 0.62, 0, 0, 6.283); ctx.stroke(); if (atk) { ctx.setLineDash([]); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(h.tx - 34, h.ty); ctx.lineTo(h.tx + 34, h.ty); ctx.moveTo(h.tx, h.ty - 22); ctx.lineTo(h.tx, h.ty + 22); ctx.stroke(); ctx.beginPath(); ctx.ellipse(h.tx, h.ty, 26, 16, 0, 0, 6.283); ctx.stroke(); } ctx.restore(); }
 }
@@ -1724,7 +1725,7 @@ function drawHeli(cs) {
 const CAR_COST = 120, CAR_REBUILD = 30;
 const carBtn = () => ({ x: W - 62, y: H - 432, r: 30 });
 const carHome = () => g.expanded ? { x: 725, y: 2425 } : { x: 1100, y: 2150 };
-const carMax = () => 260 + 25 * g.wave;
+const carMax = () => (260 + 25 * g.wave) * (1 + 0.4 * Math.max(0, roomLvl('garage') - 1));
 const inMain = (x, y) => x > C.x0 && x < C.x1 && y > C.y0 && y < C.y1;
 // each finished home base also gets its own patrol car (it arrives with the base's hero) that drives out to deal with zombies near that base
 const homeOf = c => c.o ? { x: c.o.x1 - 75, y: c.o.y1 - 60 } : carHome();
@@ -1751,7 +1752,7 @@ const mainDone = () => mainBuilt() >= STEPS.length;
 function carBuy() {
   const H = carHome();
   g.car = newCar(H, [{ skin: 'hero', hero: true }, { skin: 'soldier2' }, { skin: 'soldier3' }]);
-  g.banner = { text: '⭐ MAIN BASE FINISHED ⭐', t: 0, col: '#ffd24a', sub: '🚙 PATROL CAR AND ITS HERO ARRIVE · TAP 🚙 THEN THE MAP' }; sfx('build');
+  g.banner = { text: '🚙 PATROL CAR READY', t: 0, col: '#ffd24a', sub: 'FROM THE MOTOR POOL · IT AND ITS HERO PARK ON THE P SPOT' }; sfx('build');
 }
 function newCar(H, crew, o) { return { o, x: H.x, y: H.y, ang: -1.57, gang: -1.57, st: 'park', hp: carMax(), cd: 0, gun: 0, path: [], crew: crew.map((q, i) => Object.assign(q, { i, x: H.x, y: H.y, out: false, hp: 1, cd: rand(0, 0.4), ang: -1.57, walk: 0 })) }; }
 function addBaseCar(o) { (g.bcars = g.bcars || []).push(newCar({ x: o.x1 - 75, y: o.y1 - 60 }, [{ skin: 'soldier1' }, { skin: 'soldier4' }], o)); }
@@ -1766,7 +1767,7 @@ function baseCarBrain(c, dt) {
   else if (c.st === 'patrol' && (c.idle = (c.idle || 0) + 1) > 4) { const H = homeOf(c); c.st = 'home'; c.path = carRoute(c, H.x, H.y); }
 }
 function updateCar(dt) {
-  if (!g.car && mainDone()) carBuy();
+  if (!g.car && roomOn('garage')) carBuy();
   if (g.car) updateOneCar(g.car, dt);
   for (const o of g.obs) if (o.home && o.heroOn && !(g.bcars || []).some(c => c.o === o)) addBaseCar(o);
   for (const c of g.bcars || []) { if (!g.obs.includes(c.o)) continue; baseCarBrain(c, dt); updateOneCar(c, dt); }
@@ -1858,19 +1859,19 @@ function drawCarBtn() {
   ctx.fillStyle = g.carAim ? '#ffb02e' : !c ? '#5a5f68' : c.st === 'wreck' ? '#5a5f68' : '#8a7638'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
   if (c && c.st !== 'wreck') { ctx.strokeStyle = c.hp > carMax() * 0.4 ? '#5cff6a' : '#ff5a4a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 1, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, c.hp) / carMax()); ctx.stroke(); }
   ctx.font = '26px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('🚙', b.x, b.y);
-  const lab = g.carAim ? 'TAP MAP' : !c ? '🔒 ' + mainBuilt() + '/' + STEPS.length : c.st === 'wreck' ? Math.ceil(c.cd) + 's' : c.st === 'home' ? 'HOME' : out ? 'MOVE' : 'SEND';
+  const lab = g.carAim ? 'TAP MAP' : !c ? '🔒 🏠' : c.st === 'wreck' ? Math.ceil(c.cd) + 's' : c.st === 'home' ? 'HOME' : out ? 'MOVE' : 'SEND';
   ctx.font = '900 13px system-ui'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(lab, b.x - b.r - 26, b.y); ctx.fillStyle = '#ffe680'; ctx.fillText(lab, b.x - b.r - 26, b.y);
   if (g.carAim) { ctx.font = '900 22px system-ui'; ctx.lineWidth = 6; const t = '🚙 Tap where to patrol (tap the base = come home)'; const f = Math.min(1, (W - 20) / ctx.measureText(t).width); ctx.save(); ctx.translate(W / 2, 120); ctx.scale(f, f); ctx.strokeText(t, 0, 0); ctx.fillStyle = '#ffd24a'; ctx.fillText(t, 0, 0); ctx.restore(); }
   ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
 function drawHeliBtn() {
-  if (g.wave < 3) return;
+  if (!roomOn('hangar')) return;
   const b = heliBtn(), h = g.heli, cd = h && h.st === 'pad' ? h.cd : 0, out = h && h.st !== 'pad', ready = !out && cd <= 0 && g.coins >= HELI_COST;
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, 0, 6.283); ctx.fill();
   ctx.fillStyle = g.heliAim ? '#ffb02e' : out ? '#3f7a32' : ready ? '#4b6a2a' : '#5a5f68'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
   if (ready || g.heliAim) { ctx.strokeStyle = 'rgba(255,220,80,' + (0.5 + 0.5 * Math.sin(g.time * 6)) + ')'; ctx.lineWidth = 4; ctx.stroke(); }
-  if (out) { ctx.strokeStyle = '#ffb02e'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 1, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, h.fuel) / HELI_FUEL); ctx.stroke(); }
+  if (out) { ctx.strokeStyle = '#ffb02e'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 1, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, h.fuel) / heliFuel()); ctx.stroke(); }
   if (cd > 0) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.arc(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + 6.283 * cd / HELI_REFUEL); ctx.closePath(); ctx.fill(); }
   ctx.font = '28px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('🚁', b.x, b.y - 2);
   ctx.font = '900 15px system-ui'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
@@ -2065,7 +2066,7 @@ function currentPads() {
   for (const id of g.wallLost) if (secLive(SEC[id]) && !SEC[id].fwd) out.push({ id: 'rewall' + id + g.wave, kind: 'rewall', wid: id, x: SEC[id].pad[0], y: SEC[id].pad[1], cost: 10 + 3 * g.wave, name: 'Rebuild Wall' });
   for (const s of g.structs) if (s.broken) out.push({ id: 'fix' + s.id + g.wave, kind: 'fixtower', s, x: s.x, y: s.y + 58, cost: Math.round(s.base * 0.35 / 5) * 5 + 10, name: s.kind === 'post' ? 'Repair Post' : s.kind === 'bhq' ? 'Rebuild HQ' : 'Repair Tower' });
   // the forward base opens up once the main base has its first big guns
-  if (g.expanded && g.areas.size > 1 && fwdOf('main') < OB_MAX && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + fwdOf('main'), kind: 'obkit', parent: 'main', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (fwdOf('main') + 1) + '/' + OB_MAX });
+  if (g.expanded && g.areas.size > 1 && fwdOf('main') < Math.min(OB_MAX, roomLvl('command')) && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + fwdOf('main'), kind: 'obkit', parent: 'main', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (fwdOf('main') + 1) + '/' + OB_MAX });
   if (!(g.carry && g.carry.kind === 'ob')) for (const H of liveBases()) if (fwdOf(H.id) < HOME_FWD) out.push({ id: 'obkit' + H.id + fwdOf(H.id), kind: 'obkit', parent: H.id, x: Math.round((H.x0 + H.x1) / 2 - 170), y: Math.round((H.y0 + H.y1) / 2 + 10), cost: obCost(), name: 'Forward Base ' + (fwdOf(H.id) + 1) + '/' + HOME_FWD });
   for (const st of SITES) if (g.areas.has(st.area.id) && !baseOf(st.area)) out.push({ id: 'site' + st.area.id, kind: 'site', area: st.area, x: st.x, y: st.y, cost: st.cost, name: 'Found ' + st.area.name + ' Base' });
   for (const o of g.obs) { if (!o.link) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
@@ -3036,10 +3037,13 @@ function render() {
 
 // ---------- the shelter: a cutaway of the HQ, restore its ruined floors for bonuses ----------
 const ROOMS = [   // top floor first
+  { id: 'hangar', name: 'Hangar', cost: 450, perk: 'Unlocks gunship 🚁 · +25% fuel per ★', wall: ['#5a6470', '#343a42'], light: '#ffd24a' },
+  { id: 'command', name: 'Command Room', cost: 400, perk: 'Unlocks forward bases · 1 per ★', wall: ['#3c5446', '#22332a'], light: '#7dff6a' },
   { id: 'work', name: 'Workshop', cost: 500, perk: 'Towers +20% damage per ★', wall: ['#4a4f5c', '#2c3038'], light: '#9fd8ff' },
   { id: 'bunk', name: 'Bunk Room', cost: 200, perk: 'Soldiers +50% health per ★', wall: ['#a2766a', '#6e4a42'], light: '#ff9ec0' },
   { id: 'farm', name: 'Hydro Farm', cost: 300, perk: 'Coins every wave, ×★', wall: ['#3c4a58', '#222a33'], light: '#7fe8ff' },
   { id: 'kitchen', name: 'Kitchen', cost: 250, perk: 'HQ +150 max health per ★', wall: ['#b07a42', '#704a24'], light: '#ffc46a' },
+  { id: 'garage', name: 'Motor Pool', cost: 350, perk: 'Unlocks patrol car 🚙 · +40% armour per ★', wall: ['#6a5a48', '#3e342a'], light: '#ffb02e' },
 ];
 const shelterBtn = () => ({ x: W - 62, y: H - 350, r: 30 });
 const roomOn = id => !!(g.shelter && g.shelter[id]);
@@ -3179,6 +3183,20 @@ function furniture(id, x, fy, w) {
     box(x + 110, fy - 86, 50, 18, '#9aa0a8'); box(x + 126, fy - 104, 18, 20, '#9aa0a8');
     box(x + 220, fy - 34, 90, 8, '#8a5a32'); box(x + 230, fy - 26, 6, 26, '#6a4222'); box(x + 294, fy - 26, 6, 26, '#6a4222');
     ctx.fillStyle = '#ff9a3a'; ctx.beginPath(); ctx.arc(x + 265, fy - 40, 7, 0, 6.283); ctx.fill();
+  } else if (id === 'hangar') {
+    box(x + 20, fy - 10, 260, 10, '#3a3f46'); ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.strokeRect(x + 30, fy - 8, 240, 6); ctx.setLineDash([]);
+    ctx.fillStyle = '#4b5a2a'; ctx.beginPath(); ctx.ellipse(x + 150, fy - 34, 48, 18, 0, 0, 6.283); ctx.fill(); box(x + 60, fy - 38, 60, 8, '#3a4722'); box(x + 54, fy - 50, 8, 26, '#2b3418');
+    ctx.fillStyle = '#9fd8ff'; ctx.beginPath(); ctx.ellipse(x + 182, fy - 36, 14, 10, 0, 0, 6.283); ctx.fill(); box(x + 120, fy - 16, 70, 4, '#1e2414');
+    box(x + 70, fy - 58, 160, 4, '#222'); box(x + 146, fy - 58, 6, 10, '#222');
+  } else if (id === 'command') {
+    box(x + 20, fy - 92, 150, 60, '#1c2a22'); ctx.strokeStyle = '#7dff6a'; ctx.lineWidth = 2; ctx.strokeRect(x + 26, fy - 86, 138, 48);
+    ctx.fillStyle = 'rgba(125,255,106,0.6)'; for (const [mx, my] of [[60, -70], [100, -58], [130, -76]]) { ctx.beginPath(); ctx.arc(x + mx, fy + my, 4, 0, 6.283); ctx.fill(); }
+    box(x + 190, fy - 36, 120, 10, '#5a4a32'); box(x + 196, fy - 26, 8, 26, '#3a2a1a'); box(x + 298, fy - 26, 8, 26, '#3a2a1a'); box(x + 210, fy - 46, 80, 10, '#c9b47a');
+  } else if (id === 'garage') {
+    box(x + 20, fy - 6, 300, 6, '#2a2a2a');
+    box(x + 60, fy - 40, 120, 28, '#8a7638'); box(x + 140, fy - 36, 14, 20, '#9fd8ff'); box(x + 84, fy - 52, 30, 12, '#2b2b2b'); box(x + 96, fy - 56, 40, 4, '#2b2b2b');
+    ctx.fillStyle = '#1b1b1b'; for (const wx of [x + 80, x + 160]) { ctx.beginPath(); ctx.arc(wx, fy - 10, 11, 0, 6.283); ctx.fill(); }
+    box(x + 210, fy - 60, 70, 60, '#4a4f56'); for (let k = 0; k < 3; k++) box(x + 216, fy - 54 + k * 18, 58, 4, '#8a8f96');
   } else if (id === 'work') {
     box(x + 18, fy - 86, 130, 70, '#3a4048');
     ctx.strokeStyle = '#1a1c20'; ctx.lineWidth = 5; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(x + 32 + k * 30, fy - 78); ctx.lineTo(x + 32 + k * 30, fy - 26); ctx.stroke(); }
@@ -3207,8 +3225,8 @@ canvas.addEventListener('pointerdown', e => {
   { const p = toLocal(e), M = miniBox(); if (p.x > M.x && p.x < M.x + M.w && p.y > M.y && p.y < M.y + M.h) { g.bigMap = true; g.joy = null; sfx('pay'); return; } }
   const p = toLocal(e), sb = strikeBtn();
   { const m = heliModeBtn(), h = g.heli; if ((g.heliAim || (h && h.st === 'fly')) && Math.hypot(p.x - m.x, p.y - m.y) < m.r + 8) { g.heliMode = g.heliMode === 'atk' ? 'def' : 'atk'; if (h) h.mode = g.heliMode; sfx('pay'); return; } }
-  { const hb = heliBtn(); if (g.wave >= 3 && Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 8) { const h = g.heli; if (h && h.st === 'back') { sfx('deny'); return; } if (h && h.st === 'pad' && h.cd > 0) { sfx('deny'); return; } g.heliAim = !g.heliAim; g.carAim = false; sfx('pay'); return; } }
-  { const cb = carBtn(); if ((g.wave >= 2 || g.car) && Math.hypot(p.x - cb.x, p.y - cb.y) < cb.r + 8) { if (!g.car) { sfx('deny'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: '🚙 Finish the main base: ' + mainBuilt() + '/' + STEPS.length, t: 0 }); return; } if (g.car.st === 'wreck') { sfx('deny'); return; } g.carAim = !g.carAim; g.heliAim = false; sfx('pay'); return; } }
+  { const hb = heliBtn(); if (roomOn('hangar') && Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 8) { const h = g.heli; if (h && h.st === 'back') { sfx('deny'); return; } if (h && h.st === 'pad' && h.cd > 0) { sfx('deny'); return; } g.heliAim = !g.heliAim; g.carAim = false; sfx('pay'); return; } }
+  { const cb = carBtn(); if ((g.wave >= 2 || g.car) && Math.hypot(p.x - cb.x, p.y - cb.y) < cb.r + 8) { if (!g.car) { sfx('deny'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: '🚙 Restore the Motor Pool in the 🏠 shelter', t: 0 }); return; } if (g.car.st === 'wreck') { sfx('deny'); return; } g.carAim = !g.carAim; g.heliAim = false; sfx('pay'); return; } }
   if (g.carAim) { carTap(p); return; }
   if (g.heliAim) { heliTap(p); return; }
   const CB = carryBtns(), inR = r => Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.y - r.y) < r.h / 2;
