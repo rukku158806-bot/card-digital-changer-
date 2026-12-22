@@ -618,7 +618,7 @@ function carryPlace() {
   const [x, y] = carrySpot();
   if (c.kind === 'trench') digTrench(x, y);
   else if (c.kind === 'wire') layWire(x, y);
-  else if (c.kind === 'pill' || c.kind === 'watch') { const o = obAt(x, y); addStruct({ kind: 'tower', type: c.kind, x, y, base: c.cost, hp: c.kind === 'pill' ? 700 : 260, max: c.kind === 'pill' ? 700 : 260, ob: o ? o.id : null }); g.fx.push({ k: 'pillar', x, y, t: 0, life: 1.1 }); sfx('build'); buzz(25); g.banner = { text: c.kind === 'pill' ? '🛡 PILLBOX BUILT' : '🗼 WATCHTOWER BUILT', t: 0, col: '#7dff6a', sub: c.kind === 'pill' ? 'CONCRETE: VERY HARD TO KNOCK DOWN' : 'TOWERS AND TRENCHES NEARBY SHOOT 20% FURTHER · LIGHTS THE NIGHT' }; }
+  else if (c.kind === 'pill' || c.kind === 'watch') { placeFort(c.kind, x, y, c.cost); g.banner = { text: c.kind === 'pill' ? '🛡 PILLBOX BUILT' : '🗼 WATCHTOWER BUILT', t: 0, col: '#7dff6a', sub: c.kind === 'pill' ? 'CONCRETE: VERY HARD TO KNOCK DOWN' : 'TOWERS AND TRENCHES NEARBY SHOOT 20% FURTHER · LIGHTS THE NIGHT' }; }
   else if (c.kind === 'ob') { const o = placeOutpost(x, y, c.parent); tryMerge(o); }
   else { const s = c.s, o = obAt(x, y); s.carried = false; s.x = x; s.y = y; s.ob = o ? o.id : null; s.pop = 0; g.fx.push({ k: 'pillar', x, y, t: 0, life: 1.1 }); sfx('build'); buzz(25); }
   g.carry = null; return true;
@@ -2038,7 +2038,7 @@ function drawSpeedBtn() {
   ctx.restore();
 }
 function drawStrikeBtn() {
-  drawSpeedBtn(); drawShelterBtn(); drawCarryHUD(); if (g.pick) return; drawHeliBtn(); drawCarBtn(); drawFortBtn(); drawFortMenu();
+  drawSpeedBtn(); drawShelterBtn(); drawCarryHUD(); if (g.pick) return; drawHeliBtn(); drawCarBtn(); drawFortBtn(); drawFortMenu(); drawOrdHUD();
   if (g.wave < 2) return;
   const b = strikeBtn(), cd = g.strikeT || 0, cost = strikeCost(), ready = cd <= 0 && g.coins >= cost;
   ctx.save();
@@ -2314,9 +2314,11 @@ const FORTS = {
 const fortCost = k => FORTS[k].base + FORTS[k].step * FORTS[k].n();
 const fortBtn = () => ({ x: W - 62, y: H - 514, r: 30 });
 const fortOpen = () => g.done.has('squad');
-const fortRows = () => Object.keys(FORTS).map((k, i) => ({ k, x: 30, y: 210 + i * 132, w: W - 60, h: 116 }));
+const fortRows = () => Object.keys(FORTS).map((k, i) => ({ k, x: 30, y: 210 + i * 122, w: W - 60, h: 108 }));
+const ordBtnOf = r => ({ x: r.x + r.w - 76, y: r.y + r.h - 30, w: 130, h: 40 });
+const areaRow = () => ({ x: 30, y: 210 + 4 * 122, w: W - 60, h: 64 });
 function drawFortBtn() {
-  if (!fortOpen() || g.carry) return; const b = fortBtn();
+  if (!fortOpen() || g.carry || g.ordAim) return; const b = fortBtn();
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 3, 0, 6.283); ctx.fill();
   ctx.fillStyle = g.fortMenu ? '#ffb02e' : '#6a5a3a'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
   ctx.font = '26px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('🏗', b.x, b.y);
@@ -2334,8 +2336,12 @@ function drawFortMenu() {
     ctx.textAlign = 'left'; ctx.fillStyle = '#ffd24a'; ctx.font = '900 21px system-ui'; ctx.fillText(F.name + '  ' + n + '/' + F.max, r.x + 90, r.y + 30);
     ctx.fillStyle = '#ddd'; ctx.font = '700 14px system-ui'; wrapText(F.txt, r.x + 90, r.y + 60, r.w - 200, 19);
     ctx.textAlign = 'right'; ctx.fillStyle = full ? '#7dff6a' : can ? '#ffe680' : '#ff7a6a'; ctx.font = '900 18px system-ui'; ctx.fillText(full ? 'MAX' : '● ' + c, r.x + r.w - 16, r.y + 30);
+    if (ltOn() && !fortFull(r.k)) { const b = ordBtnOf(r); ctx.fillStyle = '#2a6ab0'; rr(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 10); ctx.fill(); ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 15px system-ui'; ctx.fillText('🎖 ORDER', b.x, b.y + 1); }
+    if (pending(r.k)) { ctx.textAlign = 'left'; ctx.fillStyle = '#7fe8ff'; ctx.font = '800 13px system-ui'; ctx.fillText(pending(r.k) + ' ordered', r.x + 90, r.y + r.h - 12); }
   }
-  const cl = { x: W / 2, y: 210 + 4 * 132 + 40 }; ctx.textAlign = 'center'; ctx.fillStyle = '#6a6f78'; rr(ctx, cl.x - 90, cl.y - 26, 180, 52, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 20px system-ui'; ctx.fillText('CLOSE', cl.x, cl.y + 1);
+  if (ltOn()) { const a = areaRow(); ctx.fillStyle = '#1f4a7a'; rr(ctx, a.x, a.y, a.w, a.h, 14); ctx.fill(); ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 18px system-ui'; ctx.fillText('🎖 FORTIFY AN AREA: tap it, he plans it all', a.x + a.w / 2, a.y + a.h / 2);
+    if ((g.orders || []).length) { ctx.fillStyle = '#ff9a7a'; ctx.font = '800 14px system-ui'; ctx.fillText(g.orders.length + ' jobs waiting · tap here to cancel them all (coins back)', W / 2, a.y + a.h + 22); } }
+  const cl = { x: W / 2, y: 210 + 4 * 122 + (ltOn() ? 140 : 40) }; ctx.textAlign = 'center'; ctx.fillStyle = '#6a6f78'; rr(ctx, cl.x - 90, cl.y - 26, 180, 52, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 20px system-ui'; ctx.fillText('CLOSE', cl.x, cl.y + 1);
   ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
 function fortTap(p) {
@@ -2343,10 +2349,131 @@ function fortTap(p) {
   if (fortOpen() && !g.carry && Math.hypot(p.x - b.x, p.y - b.y) < b.r + 8) { g.fortMenu = !g.fortMenu; g.carAim = g.heliAim = false; sfx('pay'); return true; }
   if (!g.fortMenu) return false;
   const r = fortRows().find(q => p.x > q.x && p.x < q.x + q.w && p.y > q.y && p.y < q.y + q.h);
+  if (r && ltOn() && !fortFull(r.k)) { const b = ordBtnOf(r); if (Math.abs(p.x - b.x) < b.w / 2 + 6 && Math.abs(p.y - b.y) < b.h / 2 + 6) { g.ordAim = r.k; g.fortMenu = false; sfx('pay'); return true; } }
+  if (ltOn()) { const a = areaRow(); if (p.x > a.x && p.x < a.x + a.w && p.y > a.y && p.y < a.y + a.h) { g.ordAim = 'area'; g.fortMenu = false; sfx('pay'); return true; }
+    if ((g.orders || []).length && p.y > a.y + a.h && p.y < a.y + a.h + 40) { cancelOrders(); return true; } }
   if (r) { const F = FORTS[r.k], c = fortCost(r.k); if (F.n() >= F.max || g.coins < c) { sfx('deny'); return true; }
     g.coins -= c; g.carry = { kind: r.k, cost: c }; g.fortMenu = false; sfx('pay');
     g.banner = { text: F.ic + ' PLACE THE ' + F.name.toUpperCase(), t: 0, col: '#7dff6a', sub: r.k === 'trench' || r.k === 'wire' ? 'WALK OUT TO A ROAD, THEN TAP PLACE HERE' : 'WALK TO THE SPOT, THEN TAP PLACE HERE' }; return true; }
   g.fortMenu = false; return true;
+}
+function placeFort(k, x, y, cost) {
+  if (k === 'trench') return digTrench(x, y);
+  if (k === 'wire') return layWire(x, y);
+  const o = obAt(x, y); addStruct({ kind: 'tower', type: k, x, y, base: cost, hp: k === 'pill' ? 700 : 260, max: k === 'pill' ? 700 : 260, ob: o ? o.id : null });
+  g.fx.push({ k: 'pillar', x, y, t: 0, life: 1.1 }); sfx('build'); buzz(25);
+}
+const fortSpotOk = (k, x, y) => k === 'trench' ? trenchOk(x, y) : k === 'wire' ? wireOk(x, y) : towerSpotOk(x, y);
+// ---------- second in command: give him spots or a whole area; he walks out, builds, and keeps the line repaired ----------
+const pending = k => (g.orders || []).filter(o => o.k === k).length;
+const fortFull = k => FORTS[k].n() + pending(k) >= FORTS[k].max;
+const ltOn = () => !!g.lt;
+const ltMax = () => 120 + 15 * g.wave;
+function ltArrive() { const h = HQ; g.lt = { x: h.x - 60, y: h.y + 60, hp: ltMax(), st: 'idle', cd: 0, walk: 0, ang: 1.57, rt: 0, bt: 0, noLight: false }; g.orders = g.orders || []; g.wireSpots = g.wireSpots || [];
+  g.banner = { text: '🎖 SECOND IN COMMAND REPORTING', t: 0, col: '#ffd24a', sub: 'TAP 🏗 FORTIFY → 🎖 ORDER: HE BUILDS AND REPAIRS THE DEFENCE LINE' }; }
+function addOrder(k, x, y, silent) {
+  const F = FORTS[k], c = fortCost(k) + F.step * pending(k);
+  if (fortFull(k)) { if (!silent) { sfx('deny'); g.texts.push({ x, y: y - 50, text: F.name + ': max reached', t: 0 }); } return false; }
+  if (!fortSpotOk(k, x, y) || (g.orders || []).some(o => Math.hypot(o.x - x, o.y - y) < (o.k === 'pill' || o.k === 'watch' || k === 'pill' || k === 'watch' ? 100 : 150))) { if (!silent) { sfx('deny'); g.texts.push({ x, y: y - 50, text: "Can't build there", t: 0 }); } return false; }
+  if (g.coins < c) { if (!silent) { sfx('deny'); g.texts.push({ x, y: y - 50, text: 'Not enough coins', t: 0 }); } return false; }
+  g.coins -= c; g.orders.push({ k, x: Math.round(x), y: Math.round(y), cost: c }); if (!silent) { sfx('pay'); g.fx.push({ k: 'pillar', x, y, t: 0, life: 0.5 }); } return true;
+}
+// "fortify this area": wire further out on each road, a trench behind it, a watchtower and a pillbox beside the road
+function planArea(cx, cy) {
+  const R = 460, picks = [];
+  for (let r = 0; r < chevrons.length; r++) { if (!edgeOn(EDGES[r])) continue; for (const c of chevrons[r]) { if (Math.hypot(c.x - cx, c.y - cy) > R || safeAt(c.x, c.y, 140)) continue; if (picks.every(p => Math.hypot(p.x - c.x, p.y - c.y) > 300)) picks.push(c); } }
+  picks.sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
+  let n = 0;
+  for (const c of picks.slice(0, 3)) {
+    const out = Math.hypot(c.x + Math.cos(c.a) * 10 - HQ.x, c.y + Math.sin(c.a) * 10 - HQ.y) > Math.hypot(c.x - HQ.x, c.y - HQ.y) ? 1 : -1;   // which way leads away from home
+    if (addOrder('wire', c.x + Math.cos(c.a) * 160 * out, c.y + Math.sin(c.a) * 160 * out, true)) n++;
+    if (addOrder('trench', c.x, c.y, true)) n++;
+  }
+  const c0 = picks[0] || { x: cx, y: cy, a: 0 };
+  for (const [k, side] of [['watch', 1], ['pill', -1]]) for (const d of [150, 200, 250, 110]) { const px = c0.x - Math.sin(c0.a) * d * side, py = c0.y + Math.cos(c0.a) * d * side; if (addOrder(k, px, py, true)) { n++; break; } }
+  g.texts.push({ x: cx, y: cy - 60, text: n ? '🎖 ' + n + ' jobs planned' : '🎖 Nothing to build here', t: 0 }); sfx(n ? 'build' : 'deny');
+  g.fx.push({ k: 'pillar', x: cx, y: cy, t: 0, life: 0.8 });
+}
+function cancelOrders() { for (const o of g.orders || []) g.coins += o.cost; g.orders = []; if (g.lt && g.lt.job && g.lt.job.o) g.lt.job = null; sfx('pay'); }
+// what he does next: orders first, then repairs, then back to the HQ
+function ltNextJob(L) {
+  if (g.orders.length) { let b = null, bd = 1e9; for (const o of g.orders) { const d = Math.hypot(o.x - L.x, o.y - L.y); if (d < bd) { bd = d; b = o; } } return { o: b, x: b.x, y: b.y, t: 3 }; }
+  const w = (g.wires || []).find(w => w.hp < w.max * 0.6); if (w) return { fix: w, x: w.x, y: w.y + 30, t: 2 };
+  const s = g.structs.find(s => s.kind === 'tower' && (s.type === 'pill' || s.type === 'watch' || s.type === 'sniper') && !s.carried && (s.broken || s.hp < s.max * 0.6)); if (s) return { tower: s, x: s.x, y: s.y + 50, t: s.broken ? 5 : 2 };
+  // torn wire: lay it again where it was
+  for (const p of g.wireSpots) if (!fortFull('wire') && g.coins >= fortCost('wire') + 20 && wireOk(p.x, p.y)) { g.wireSpots = g.wireSpots.filter(q => q !== p); if (addOrder('wire', p.x, p.y, true)) return ltNextJob(L); }
+  return null;
+}
+function updateLt(dt) {
+  if (!g.lt && g.done.has('squad')) ltArrive();
+  const L = g.lt; if (!L) return;
+  if (L.hp <= 0) { if ((L.rt -= dt) <= 0) Object.assign(L, { hp: ltMax(), x: HQ.x - 60, y: HQ.y + 60, st: 'idle', job: null }); return; }
+  for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && Math.abs(z.x - L.x) < 26 + z.r && Math.abs(z.y - L.y) < 26 + z.r) L.hp -= (z.dmg || 8) * dt;
+  if (L.hp <= 0) { L.rt = 25; L.job = null; L.st = 'idle'; g.texts.push({ x: L.x, y: L.y - 60, text: '🎖 Lieutenant down! Back in 25s', t: 0 }); sfx('lose'); return; }
+  // fight back
+  L.cd -= dt; const z = nearestZombie(L, 260);
+  if (z && L.cd <= 0) { L.cd = 0.35; L.ang = Math.atan2(z.y - L.y, z.x - L.x); shoot(null, L.x + Math.cos(L.ang) * 16, L.y - 30, z, 3 + g.wave * 0.6, '#ffd24a'); }
+  if (L.hp < ltMax() * 0.3 && L.st !== 'heal') { L.st = 'heal'; L.job = null; g.texts.push({ x: L.x, y: L.y - 60, text: '🎖 Falling back to patch up', t: 0 }); }
+  let tx, ty;
+  if (L.st === 'heal') { tx = HQ.x - 60; ty = HQ.y + 60; if (Math.hypot(tx - L.x, ty - L.y) < 20) { L.hp = Math.min(ltMax(), L.hp + ltMax() * 0.15 * dt); if (L.hp >= ltMax() * 0.95) L.st = 'idle'; } }
+  else {
+    if (L.job && L.job.o && !g.orders.includes(L.job.o)) L.job = null;
+    if (!L.job && (L.think = (L.think || 0) - dt) <= 0) { L.think = 0.5; L.job = ltNextJob(L); L.bt = 0; }
+    if (L.job) { tx = L.job.x; ty = L.job.y; } else { tx = HQ.x - 60; ty = HQ.y + 60; }
+    if (L.job && Math.hypot(tx - L.x, ty - L.y) < 26) {          // on site: build or repair
+      L.st = 'build'; L.bt += dt; L.ang = -1.57;
+      if (Math.random() < dt * 8) g.fx.push({ k: 'spark', x: L.x + rand(-20, 20), y: L.y - 20, vx: rand(-80, 80), vy: rand(-160, -60), t: 0, life: 0.4 });
+      if (L.bt >= L.job.t) {
+        const j = L.job; L.job = null; L.st = 'idle';
+        if (j.o) { g.orders = g.orders.filter(o => o !== j.o); if (fortSpotOk(j.o.k, j.o.x, j.o.y)) { placeFort(j.o.k, j.o.x, j.o.y, j.o.cost); g.texts.push({ x: j.o.x, y: j.o.y - 70, text: '🎖 ' + FORTS[j.o.k].name + ' done', t: 0 }); } else { g.coins += j.o.cost; g.texts.push({ x: j.o.x, y: j.o.y - 70, text: 'Spot blocked: coins back', t: 0 }); } }
+        else if (j.fix) { j.fix.hp = j.fix.max; g.texts.push({ x: j.fix.x, y: j.fix.y - 50, text: '🔧 Wire fixed', t: 0 }); }
+        else if (j.tower) { Object.assign(j.tower, { broken: false, hp: j.tower.max, pop: j.tower.broken ? 0 : j.tower.pop }); g.texts.push({ x: j.tower.x, y: j.tower.y - 140, text: '🔧 Repaired', t: 0 }); }
+        sfx('build');
+      }
+      return;
+    }
+  }
+  if (tx != null) { const dx = tx - L.x, dy = ty - L.y, d = Math.hypot(dx, dy); if (d > 6) { const k = Math.min(1, 190 * dt / d); L.x += dx * k; L.y += dy * k; L.walk += dt * 8; if (!z) L.ang = Math.atan2(dy, dx); if (L.st !== 'heal') L.st = 'walk'; } else if (L.st === 'walk') L.st = 'idle'; }
+}
+function drawLt(cs) {
+  const L = g.lt; if (!L || L.hp <= 0) return;
+  upright(L.y, cs, () => {
+    drawChar('soldier4', L.x, L.y, 48, L.st === 'walk' || L.st === 'heal' ? Math.floor(L.walk) : 0, L.ang, false);
+    ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText('🎖 LT', L.x, L.y - 70); ctx.fillStyle = '#ffd24a'; ctx.fillText('🎖 LT', L.x, L.y - 70);
+    bar(L.x, L.y - 62, 40, 5, L.hp / ltMax(), '#ffd24a');
+    if (L.st === 'build' && L.job) bar(L.x, L.y - 84, 50, 6, Math.min(1, L.bt / L.job.t), '#7fe8ff');
+  });
+}
+function drawOrders() {
+  const t = g.time;
+  ctx.save();
+  for (const o of g.orders || []) {
+    ctx.strokeStyle = 'rgba(127,232,255,' + (0.55 + 0.3 * Math.sin(t * 4)) + ')'; ctx.fillStyle = 'rgba(127,232,255,0.12)'; ctx.lineWidth = 4; ctx.setLineDash([12, 8]); ctx.lineDashOffset = -t * 30;
+    if (o.k === 'trench' || o.k === 'wire') { const a = trenchAng(o.x, o.y), L = o.k === 'trench' ? TR_LEN : WIRE_LEN; ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(a); ctx.fillRect(-L / 2, -20, L, 40); ctx.strokeRect(-L / 2, -20, L, 40); ctx.restore(); }
+    else { ctx.beginPath(); ctx.ellipse(o.x, o.y, 50, 24, 0, 0, 6.283); ctx.fill(); ctx.stroke(); }
+    ctx.setLineDash([]); ctx.font = '26px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(FORTS[o.k].ic, o.x, o.y + 9);
+  }
+  ctx.restore();
+}
+// order mode: tap spots (or one spot for a whole area)
+const ordBtns = () => ({ done: { x: W / 2 + 80, y: H - 118, w: 170, h: 52 }, undo: { x: W / 2 - 100, y: H - 118, w: 130, h: 52 } });
+function ordTap(p) {
+  if (!g.ordAim) return false;
+  const B = ordBtns(), inB = b => Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.y - b.y) < b.h / 2;
+  if (inB(B.done)) { g.ordAim = null; sfx('pay'); return true; }
+  if (inB(B.undo)) { const o = g.orders.pop(); if (o) g.coins += o.cost; sfx('pay'); return true; }
+  const [x, y] = carWorld(p);
+  if (g.ordAim === 'area') { planArea(x, y); g.ordAim = null; } else addOrder(g.ordAim, x, y);
+  return true;
+}
+function drawOrdHUD() {
+  if (!g.ordAim) return;
+  const B = ordBtns(); ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const btn = (b, col, txt) => { ctx.fillStyle = col; rr(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 18px system-ui'; ctx.fillText(txt, b.x, b.y + 1); };
+  btn(B.undo, '#6a6f78', '↶ UNDO'); btn(B.done, '#2fbf4a', '✔ DONE');
+  const t = g.ordAim === 'area' ? '🎖 Tap the area he should fortify' : '🎖 Tap spots for: ' + FORTS[g.ordAim].ic + ' ' + FORTS[g.ordAim].name;
+  ctx.font = '900 21px system-ui'; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; const f = Math.min(1, (W - 20) / ctx.measureText(t).width); ctx.save(); ctx.translate(W / 2, 200); ctx.scale(f, f); ctx.strokeText(t, 0, 0); ctx.fillStyle = '#7fe8ff'; ctx.fillText(t, 0, 0); ctx.restore();
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
 // watchtowers: spot for towers and trenches near them
 function watchBoost(p) { for (const s of g.structs) if (s.type === 'watch' && !s.broken && !s.carried && s !== p && Math.hypot(s.x - p.x, s.y - p.y) < 340) return 1.2; return 1; }
@@ -2361,7 +2488,7 @@ function updateWires(dt) {
     if (Math.abs(u) > WIRE_LEN / 2 + 10 || Math.abs(v) > 26) continue;
     z.slow = Math.max(z.slow || 0, 0.3); hurtZombie(z, (2 + g.wave * 0.4) * dt); w.hp -= (z.dmg || 8) * (z.type === 'brute' || z.giant ? 1.2 : 0.25) * dt;
   }
-  if (g.wires && g.wires.some(w => w.hp <= 0)) { for (const w of g.wires) if (w.hp <= 0) g.texts.push({ x: w.x, y: w.y - 40, text: 'Wire torn down', t: 0 }); g.wires = g.wires.filter(w => w.hp > 0); }
+  if (g.wires && g.wires.some(w => w.hp <= 0)) { for (const w of g.wires) if (w.hp <= 0) { g.texts.push({ x: w.x, y: w.y - 40, text: 'Wire torn down', t: 0 }); (g.wireSpots = g.wireSpots || []).push({ x: w.x, y: w.y }); } g.wires = g.wires.filter(w => w.hp > 0); }
 }
 function drawWires() {
   for (const w of g.wires || []) {
@@ -2462,6 +2589,7 @@ const lightLen = s => 600 + 80 * ((s.lvl || 1) - 1);
 function lights() {
   const L = [], h = g.hero;
   if (!h.dead) L.push({ x: h.x, y: h.y, r: 290 });
+  if (g.lt && g.lt.hp > 0) L.push({ x: g.lt.x, y: g.lt.y, r: 220 });
   L.push({ x: HQ.x, y: HQ.y, r: 340 });
   for (const s of g.structs) {
     if (s.broken || s.carried) continue;
@@ -2555,7 +2683,7 @@ function drawKingBar() {
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x - 4, y - 4, w + 8, 26, 8); ctx.fill(); ctx.fillStyle = '#b02a4a'; rr(ctx, x, y, w * z.hp / z.max, 18, 6); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☠ MUTANT KING', W / 2, y + 9); ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
-function updateWar(dt) { updateTrenches(dt); updateWires(dt); updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
+function updateWar(dt) { updateLt(dt); updateTrenches(dt); updateWires(dt); updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
 // ---------- main update ----------
 function update(dt) {
   g.time += dt;
@@ -3261,6 +3389,7 @@ function groundLayer(pads, R) {
   drawCarGround();
   drawTrenchGround();
   drawWires();
+  drawOrders();
   for (const p of pads) if (p.kind === 'expand') { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 6; ctx.setLineDash([22, 14]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.fillStyle = 'rgba(125,255,106,0.08)'; ctx.fillRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.restore(); }
   for (const p of pads) if (p.kind === 'site') { const B = obBox(p.x, p.y, BASE_W, BASE_H); ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 7; ctx.setLineDash([26, 16]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(B.x0, B.y0, BASE_W, BASE_H); ctx.fillStyle = 'rgba(125,255,106,0.07)'; ctx.fillRect(B.x0, B.y0, BASE_W, BASE_H); ctx.restore(); }
   for (const p of pads) drawPad(p);
@@ -3318,6 +3447,7 @@ function drawWorld() {
   drawGlobs();
   drawPlane();
   drawTrenchMen(cs);
+  drawLt(cs);
   drawDogs(cs);
   if (R) for (const s of g.structs) if (s.kind === 'kennel') upright(s.y, cs, () => drawKennel(s.x, s.y, false));
   drawCar(cs);
@@ -3701,6 +3831,7 @@ canvas.addEventListener('pointerdown', e => {
   { const m = heliModeBtn(), h = g.heli; if ((g.heliAim || (h && h.st === 'fly')) && Math.hypot(p.x - m.x, p.y - m.y) < m.r + 8) { g.heliMode = g.heliMode === 'atk' ? 'def' : 'atk'; if (h) h.mode = g.heliMode; sfx('pay'); return; } }
   { const hb = heliBtn(); if (roomOn('hangar') && Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 8) { const h = g.heli; if (h && h.st === 'back') { sfx('deny'); return; } if (h && h.st === 'pad' && h.cd > 0) { sfx('deny'); return; } g.heliAim = !g.heliAim; g.carAim = false; sfx('pay'); return; } }
   { const cb = carBtn(); if ((g.wave >= 2 || g.car) && Math.hypot(p.x - cb.x, p.y - cb.y) < cb.r + 8) { if (!g.car) { sfx('deny'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: '🚙 Restore the Motor Pool in the 🏠 shelter', t: 0 }); return; } if (g.car.st === 'wreck') { sfx('deny'); return; } if (g.carAim) { if ((g.carPlan || []).length) carGo(); else g.carAim = false; } else carAimStart(); return; } }
+  if (ordTap(p)) return;
   if (fortTap(p)) return;
   if (g.carAim) { carTap(p); return; }
   if (g.heliAim) { heliTap(p); return; }
@@ -3740,7 +3871,7 @@ window.addEventListener('keyup', e => { if (g) g.keys[e.key.length === 1 ? e.key
 
 // ---------- save / load: the whole run is kept on the device and picked up again from the menu ----------
 const RUN_KEY = 'lg_run_v1';
-const RUN_SKIP = new Set(['fx', 'tracers', 'bolts', 'missiles', 'globs', 'texts', 'arcs', 'bombs', 'plane', 'joy', 'keys', 'pick', 'banner', 'carry', 'heliRk', 'heliAim', 'carAim', 'carPlan', 'bigMap', 'perkOffer', 'nightC', 'fortMenu']);
+const RUN_SKIP = new Set(['fx', 'tracers', 'bolts', 'missiles', 'globs', 'texts', 'arcs', 'bombs', 'plane', 'joy', 'keys', 'pick', 'banner', 'carry', 'heliRk', 'heliAim', 'carAim', 'carPlan', 'bigMap', 'perkOffer', 'nightC', 'fortMenu', 'ordAim']);
 function runStatics() {
   const m = new Map(), r = {}, add = (k, o) => { if (o && typeof o === 'object') { m.set(o, k); r[k] = o; } };
   STEPS.forEach((o, i) => add('STEPS' + i, o)); AREAS.forEach((o, i) => add('AREAS' + i, o)); SITES.forEach((o, i) => add('SITES' + i, o)); SPOTS.forEach((o, i) => add('SPOTS' + i, o));
@@ -3836,7 +3967,7 @@ function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
   if (g) {
     if (state === 'play' && g.pick) { g.time += dt; pickCam(dt); }
-    else if (state === 'play' && (g.heliAim || g.carAim || g.fortMenu)) update(dt * 0.25);   // slow motion while you pick where the gunship or car goes
+    else if (state === 'play' && (g.heliAim || g.carAim || g.fortMenu || g.ordAim)) update(dt * 0.25);   // slow motion while you pick where the gunship or car goes
     else if (state === 'play') { update(dt); if (g.fast) update(dt); }
     else if (state === 'shelter' || state === 'perk') g.time += dt;
     else if (state === 'menu') { g.time += dt; g.cam.x = HQ.x - viewW() / 2 + Math.sin(g.time * 0.15) * 160; g.cam.y = clamp(C.y0 - viewHh() * 0.55, MY0, MY1 - viewHh()); }
@@ -3860,7 +3991,7 @@ window.GAME = {
 };
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
-  get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
+  get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, addOrder, planArea, cancelOrders, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
   openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
