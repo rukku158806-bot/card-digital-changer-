@@ -114,7 +114,7 @@ const POSTS = [[860, 1820], [940, 1820], [700, 1915], [1100, 1915], [900, 1860],
 const BARRACKS2 = { x: 900, y: 2400 };
 const OSLOT = [[-38, 50], [38, 50], [-38, -42], [38, -42]];   // forward squad posts, around an outpost's centre
 const HSLOT = [[-140, 80], [140, 80], [-140, -70], [140, -70], [-220, 10], [220, 10], [-60, 120], [60, 120], [-260, 120], [260, 120], [-260, -110], [260, -110]];   // home base squad posts
-const squadSize = o => Math.min(HSLOT.length, (o.squad ? 4 + (o.lvl >= 3 ? 2 : 0) : 0) + (o.extraSq || 0));
+const squadSize = o => Math.min(HSLOT.length, (o.squad ? 4 + (o.lvl >= 3 ? 2 : 0) + (inNet(o) ? 2 : 0) : 0) + (o.extraSq || 0));   // a linked base gets 2 more soldiers
 const WALL_HP = [0, 320, 600, 900], WALL_NAME = ['', 'Wall', 'Steel Walls', 'Spiked Walls'];
 const TEST = /[?&]test\b/.test(location.search);
 const wallStep = (id, cost) => ({ id, kind: 'wall', get x() { return SEC[id].pad[0]; }, get y() { return SEC[id].pad[1]; }, cost, name: 'Wall' });
@@ -525,7 +525,7 @@ function pickTap(p) {
     if (g.coins < cost) { sfx('hit'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: 'Need ● ' + cost, t: 0 }); return; }
     g.coins -= cost; const o = P.o; buildLink(o, pl);
     for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id);
-    refreshNet(); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'WALLS AND GATES NOW +' + Math.round((netMul() - 1) * 100) + '% · SOLDIERS MOVE BETWEEN BASES' };
+    refreshNet(); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'WALLS +' + Math.round((netMul() - 1) * 100) + '% · LINKED BASE: +2 SOLDIERS, SOLDIERS +30%, TOWERS +25%' };
     for (const q of g.obs) q._lp = null; closePick(); sfx('build'); buzz(50); return;
   }
   pickPoint(p, true);
@@ -1455,7 +1455,7 @@ function updateSoldiers(dt) {
     const z = nearestZombie(s, 300);
     if (z) {
       s.ang = Math.atan2(z.y - s.y, z.x - s.x);
-      if (s.cd <= 0) { s.cd = s.chief ? 1 / 4.5 : 1 / 2.6; shoot(s, s.x + Math.cos(s.ang) * 20, s.y - 32, z, Math.min(6, 1.6 + 0.3 * g.wave) * (s.chief ? 3 : 1), s.chief ? '#ffd24a' : '#fff3b0'); }
+      if (s.cd <= 0) { s.cd = s.chief ? 1 / 4.5 : 1 / 2.6; shoot(s, s.x + Math.cos(s.ang) * 20, s.y - 32, z, Math.min(6, 1.6 + 0.3 * g.wave) * (s.chief ? 3 : 1) * (s.home && s.home.ob && inNet(s.home.ob) ? 1.3 : 1), s.chief ? '#ffd24a' : '#fff3b0'); }
     }
   }
 }
@@ -1545,7 +1545,7 @@ function updateStructs(dt) {
     if (s.broken) { if (Math.random() < dt * 4) g.fx.push({ k: 'smoke', x: s.x + rand(-20, 20), y: s.y - 30, t: 0, life: 1.2, sz: rand(16, 26) }); continue; }
     if (g.zombies.length === 0) s.hp = Math.min(s.max, s.hp + s.max * 0.2 * dt);
     if (s.carried || (s.ob && !(obOf(s.ob) || {}).on)) continue;
-    const T = TOWER[s.type], range = T.range + 15 * (s.lvl - 1);
+    const bz = towerBoost(s), T = bz > 1 ? boostedT(s.type) : TOWER[s.type], range = (T.range + 15 * (s.lvl - 1)) * (bz > 1 ? 1.15 : 1);
     const z = nearestZombie(s, range);
     s.cd -= dt; s.beam = null;
     s.kick = Math.max(0, (s.kick || 0) - dt * 9);
@@ -1615,6 +1615,10 @@ function updateStructs(dt) {
   }
   for (const id in g.wallHp) { const w = g.wallHp[id]; w.hitT -= dt; if (g.zombies.length === 0) w.hp = Math.min(w.max, w.hp + w.max * 0.15 * dt); }
 }
+// towers in a linked base hit 25% harder and reach 15% further
+const towerBoost = s => s.ob && obOf(s.ob) && inNet(obOf(s.ob)) ? 1.25 : 1;
+const _bt = {};
+function boostedT(type) { const T = TOWER[type]; return _bt[type] || (_bt[type] = Object.assign({}, T, T.dmg ? { dmg: l => T.dmg(l) * 1.25 } : {}, T.dps ? { dps: l => T.dps(l) * 1.25 } : {})); }
 function bolt(x0, y0, x1, y1) {
   const pts = [[x0, y0]], n = 6;
   for (let i = 1; i < n; i++) pts.push([x0 + (x1 - x0) * i / n + rand(-10, 10), y0 + (y1 - y0) * i / n + rand(-10, 10)]);
@@ -2108,7 +2112,7 @@ function complete(p) {
   let px = p.x, py = p.y;
   if (p.kind === 'tower') addStruct({ kind: 'tower', type: p.type, x: p.x, y: p.y, base: p.cost, hp: 160, max: 160, ob: p.ob || null });
   else if (p.kind === 'post') addStruct({ kind: 'post', sid: p.id, ob: p.ob, x: p.x, y: p.y, base: p.cost, hp: 140, max: 140 });
-  else if (p.kind === 'oblink') { const o = obOf(p.ob), pl = planLink(o, p.k); if (pl) { buildLink(o, pl); for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id); refreshNet(); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'WALLS AND GATES NOW +' + Math.round((netMul() - 1) * 100) + '% · SOLDIERS MOVE BETWEEN BASES' }; for (const q of g.obs) q._lp = null; } else g.coins += p.cost; }
+  else if (p.kind === 'oblink') { const o = obOf(p.ob), pl = planLink(o, p.k); if (pl) { buildLink(o, pl); for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id); refreshNet(); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'WALLS +' + Math.round((netMul() - 1) * 100) + '% · LINKED BASE: +2 SOLDIERS, SOLDIERS +30%, TOWERS +25%' }; for (const q of g.obs) q._lp = null; } else g.coins += p.cost; }
   else if (p.kind === 'obup') { upgradeOutpost(obOf(p.ob)); px = p.x; py = p.y; }
   else if (p.kind === 'site') foundBase(p.area);
   else if (p.kind === 'obkit') { g.carry = { kind: 'ob', cost: p.cost, parent: p.parent || 'main' }; g.banner = { text: 'PLACE YOUR FORWARD BASE', t: 0, col: '#7dff6a', sub: 'WALK ANYWHERE, THEN TAP PLACE HERE' }; px = g.hero.x; py = g.hero.y; }
