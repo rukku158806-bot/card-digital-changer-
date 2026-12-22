@@ -1000,7 +1000,7 @@ function mapCleared() {
   g.won = true; clearRun(); g.banner = { text: 'MAP CLEARED!', t: 0, col: '#7dff6a' }; sfx('build');
   for (let i = 0; i < 20; i++) g.fx.push({ k: 'spark', x: HQ.x + rand(-200, 200), y: HQ.y - 100, vx: rand(-200, 200), vy: rand(-300, -80), t: 0, life: 1 });
   const best = Math.max(save.best || 0, g.wave); save.best = best; save.wins = (save.wins || 0) + 1; persist();
-  setTimeout(() => { if (state !== 'play') return; state = 'won'; $('winText').textContent = 'Region ' + g.region + ' cleared on wave ' + g.wave + '! Travel on to Region ' + (g.region + 1) + ': a new map with tougher zombies. Your shelter upgrades come with you.'; show('win'); }, TEST ? 0 : 1600);
+  setTimeout(() => { if (state !== 'play') return; state = 'won'; $('winText').textContent = 'Region ' + g.region + ' cleared on wave ' + g.wave + '! Travel on to Region ' + (g.region + 1) + ', the ' + THEMES[g.region % THEMES.length].name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) + ': a new place with tougher zombies. Your shelter upgrades come with you.'; show('win'); }, TEST ? 0 : 1600);
 }
 function drawInfection() {
   for (const f of g.infect) {
