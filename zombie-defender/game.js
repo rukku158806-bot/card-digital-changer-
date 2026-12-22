@@ -156,7 +156,7 @@ const OB_LVL = [null, { hp: 1, dmg: 1 }, { hp: 1.7, dmg: 1.25 }, { hp: 2.5, dmg:
 const obUpCost = o => [0, 450, 900][o.lvl];
 // every link makes the whole connected network harder to break into: +25% walls and gates per link, up to double
 const netMul = () => 1 + 0.25 * Math.min(4, g.obs.filter(o => o.link).length);
-const wallMax = id => { const q = SEC[id], o = q && q.ob && obOf(q.ob); return Math.round(WALL_HP[g.wallLvl] * (o ? OB_LVL[o.lvl].hp * (o.home ? 1.6 : 1) : 1) * (!o || inNet(o) ? netMul() : 1)); };
+const wallMax = id => { const q = SEC[id], o = q && q.ob && obOf(q.ob); return Math.round((1 + 0.25 * perk('walls')) * WALL_HP[g.wallLvl] * (o ? OB_LVL[o.lvl].hp * (o.home ? 1.6 : 1) : 1) * (!o || inNet(o) ? netMul() : 1)); };
 function refreshNet() {
   for (const id of g.walls) { const w = g.wallHp[id]; if (!w) continue; const m = wallMax(id); w.hp = w.hp * m / w.max; w.max = m; }
   const k = netMul();
@@ -877,9 +877,10 @@ function newGame() {
     zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], globs: [], obs: [], carry: null, infect: [], nestsFound: 0, won: false, bombs: [], plane: null, strikes: 0, strikeT: 0, fx: [], decals: [], corpses: [], texts: [],
     step: 0, paid: {}, payT: 0, banner: null, shake: 0, cam: { x: 0, y: 0 }, joy: null, keys: {}, built: 0, over: false,
   };
-  if (g.region > 1) { g.shelter = Object.assign({}, save.shelter || {}); g.coins = 60 * (g.region - 1); }
+  g.perks = g.region > 1 ? Object.assign({}, save.perks || {}) : {};
+  if (g.region > 1) { g.shelter = Object.assign({}, save.shelter || {}); g.coins = 150 + 100 * (g.region - 1); g.hero.max = g.hero.hp = Math.round(100 * (1 + 0.5 * perk('hero'))); g.hq.max = g.hq.hp = g.hq.max + 300 * perk('hq'); }
   applyRegion(); resetBase(); randomRoads(); resetScenery(); buildBackground();
-  if (g.region > 1) g.banner = { text: 'REGION ' + g.region + ': ' + theme().name, t: 0, col: '#ffd24a', sub: 'A NEW PLACE · TOUGHER ZOMBIES' };
+  if (g.region > 1) g.banner = { text: 'REGION ' + g.region + ': ' + theme().name, t: 0, col: '#ffd24a', sub: theme().mutText };
   g.hotEdges = liveEdges(g.hot); g.openEdges = liveEdges(g.ents);
   snapCam();
 }
@@ -1030,7 +1031,7 @@ function infectionTurn() {
   for (const f of g.infect) {
     if (f.nest.hp <= 0) continue;
     const fought = f.hurt >= 0.04 || f.kills >= 5;
-    f.tr = fought ? Math.max(70, (f.tr || f.r) - 90) : Math.min(720, (f.tr || f.r) + 70 + g.wave * 3);
+    f.tr = fought ? Math.max(70, (f.tr || f.r) - 90) : Math.min(720, (f.tr || f.r) + (70 + g.wave * 3) * (mut() === 'toxic' ? 1.3 : 1));
     g.texts.push({ x: f.x, y: f.y - 130, text: fought ? '☣ Pushed back ▼' : '☣ Spreading ▲', t: 0 });
     f.hurt = 0; f.kills = 0;
   }
@@ -1044,6 +1045,7 @@ function startWave() {
   const big = g.wave % 5 === 0 && g.wave >= 10;
   let n = g.wave === 1 ? 12 : 12 + g.wave * 6 + Math.floor(g.done.size * 1.5) + (g.expanded ? g.wave * 5 : 0);
   if (big) n = Math.round(n * (g.wave <= 10 ? 1.35 : 1.6));
+  n = Math.round(n * (1 + 0.2 * rk()) * (mut() === 'swarm' ? 1.15 : 1));   // later regions send bigger hordes
   const farmV = roomOn('farm') && g.wave > 1 ? (20 + g.wave * 6) * roomLvl('farm') : 0; g.coins += farmV;
   g.toSpawn = n; g.waveTotal = n + (g.wave % 5 === 0 ? 1 : 0); g.waveKills = 0; g.spawnT = 1.2;
   g.raids = liveBases().map(o => ({ o, n: 4 + g.wave * 2, t: rand(4, 10) })); g.waveTotal += g.raids.reduce((a, r) => a + r.n, 0);
@@ -1074,9 +1076,11 @@ function startWave() {
   if (!g.banner.sub) g.banner.sub = 'FROM ' + g.hot.map(e => ENT_NAME[e]).join(' + ');
   sfx('wave');
 }
-const hpMul = () => (1 + 0.2 * (g.wave - 1) + 0.012 * (g.wave - 1) * (g.wave - 1)) * (1 + 0.3 * ((g.region || 1) - 1));
+const hpMul = () => (1 + 0.2 * (g.wave - 1) + 0.012 * (g.wave - 1) * (g.wave - 1)) * (1 + 0.3 * ((g.region || 1) - 1)) * (mut() === 'frost' ? 1.2 : 1);
 function pickType() {
-  const w = g.wave, r = Math.random();
+  const w = g.wave + 2 * rk(), r = Math.random(), m = mut();   // tough zombies turn up sooner in later regions
+  if (m === 'sand' && g.wave >= 2 && Math.random() < 0.22) return 'runner';
+  if (m === 'toxic' && g.wave >= 3 && Math.random() < 0.12) return Math.random() < 0.5 ? 'exploder' : 'spitter';
   if (w >= 4 && r < Math.min(0.14, 0.03 * (w - 3))) return 'brute';
   if (w >= 6 && r < 0.07) return 'exploder';
   if (w >= 5 && r < 0.17) return 'spitter';
@@ -1101,7 +1105,7 @@ function spawnZombie(type, at) {
   const si = type === 'boss' ? 1 : g.wave <= 1 ? Math.max(2, P.length - 3 + Math.floor(Math.random() * 2)) : 1 + Math.floor(Math.random() * Math.min(2, P.length - 2)), k = si === 1 && type !== 'boss' && g.wave > 1 ? rand(0.72, 1) : si === 1 ? 0.75 : Math.random();
   const sx = P[si - 1][0] + (P[si][0] - P[si - 1][0]) * k, sy = P[si - 1][1] + (P[si][1] - P[si - 1][1]) * k;
   const z = { type, x: at ? at.x : sx + rand(-30, 30), y: at ? at.y : sy + rand(-20, 20), wp: at ? 99 : si, road: path.gate, path: P, off: rand(-42, 42),
-    hp: d.hp * m, max: d.hp * m, sp: d.sp * rand(0.9, 1.1), w: d.w, dmg: d.dmg, r: d.w * 0.32, ang: 1.57, walk: rand(0, 4), hitT: 0, atkT: 0, slow: 0 };
+    hp: d.hp * m, max: d.hp * m, sp: d.sp * rand(0.9, 1.1) * (1 + 0.05 * rk()), w: d.w, dmg: d.dmg, r: d.w * 0.32, ang: 1.57, walk: rand(0, 4), hitT: 0, atkT: 0, slow: 0 };
   if (type !== 'nest') spawnClear(z, 140);
   g.zombies.push(z);
   return z;
@@ -1132,6 +1136,7 @@ function hurtZombie(z, dmg, from) {
   if (z.hp <= 0) return;
   if (z.type === 'nest') { const f = g.infect.find(q => q.nest === z); if (f) f.hurt += dmg / z.max; }
   if (z.type !== 'nest' && g.infect.length && infected(z)) dmg *= 0.7;   // the purple ground protects them
+  dmg *= (1 + 0.15 * perk('fire')) * (from && from === g.hero ? 1 + 0.4 * perk('hero') : 1);
   z.hp -= dmg; z.hitT = 0.08;
   if (from) { const a = Math.atan2(z.y - from.y, z.x - from.x), k = z.type === 'nest' ? 0 : z.type === 'boss' ? 0.3 : z.type === 'brute' ? 1 : 3; z.x += Math.cos(a) * k; z.y += Math.sin(a) * k; }
   if (z.hp <= 0) killZombie(z);
@@ -1152,7 +1157,7 @@ function killZombie(z) {
     if (!z.blown) for (const o of g.zombies) if (o !== z && o.hp > 0 && Math.hypot(o.x - z.x, o.y - z.y) < 100) hurtZombie(o, 12 + g.wave * 2);
   }
   const d = ZT[z.type], val = 1 + Math.floor(g.wave / 4);
-  dropCoins(z.x, z.y, d.coins, val);
+  dropCoins(z.x, z.y, Math.round(d.coins * (1 + 0.3 * perk('bounty')) + (Math.random() < (d.coins * 0.3 * perk('bounty')) % 1 ? 1 : 0)), val);
   g.fx.push({ k: 'blood', x: z.x, y: z.y - z.w * 0.3, t: 0, life: 0.35, sz: z.w * 1.5, flip: Math.random() < 0.5 });
   g.corpses.push({ type: z.type, x: z.x, y: z.y, w: z.w, ang: z.ang, t: 0 });
   if (g.corpses.length > 40) g.corpses.shift();
@@ -1633,7 +1638,7 @@ const strikeCost = () => 150 + 50 * (g.strikes || 0);
 const strikeBtn = () => ({ x: W - 62, y: H - 170, r: 40 });
 // ---------- helicopter: tap 🚁, tap the map; it flies there, fights until its fuel runs out, then flies home to refuel ----------
 const HELI_FUEL = 28, HELI_REFUEL = 25, HELI_COST = 150, HELI_ALT = 150;
-const heliFuel = () => HELI_FUEL * (1 + 0.25 * Math.max(0, roomLvl('hangar') - 1));
+const heliFuel = () => HELI_FUEL * (1 + 0.25 * Math.max(0, roomLvl('hangar') - 1) + 0.4 * perk('motor'));
 const heliBtn = () => ({ x: W - 160, y: H - 170, r: 36 });
 const heliModeBtn = () => ({ x: W - 160, y: H - 252, r: 28 });
 const HELI_GUARD = 260;
@@ -1725,7 +1730,7 @@ function drawHeli(cs) {
 const CAR_COST = 120, CAR_REBUILD = 30;
 const carBtn = () => ({ x: W - 62, y: H - 432, r: 30 });
 const carHome = () => g.expanded ? { x: 725, y: 2425 } : { x: 1100, y: 2150 };
-const carMax = () => (260 + 25 * g.wave) * (1 + 0.4 * Math.max(0, roomLvl('garage') - 1));
+const carMax = () => (260 + 25 * g.wave) * (1 + 0.4 * Math.max(0, roomLvl('garage') - 1) + 0.4 * perk('motor'));
 const inMain = (x, y) => x > C.x0 && x < C.x1 && y > C.y0 && y < C.y1;
 // each finished home base also gets its own patrol car (it arrives with the base's hero) that drives out to deal with zombies near that base
 const homeOf = c => c.o ? { x: c.o.x1 - 75, y: c.o.y1 - 60 } : carHome();
@@ -2282,12 +2287,58 @@ function distToPath(x, y, all) {
 }
 // each region is a new place: its own ground, roads, plants, and home base sites
 const THEMES = [
-  { name: 'GREEN VALLEY', grass: '#5b8a3c', edge: '#4a7432', patch: ['rgba(40,80,30,0.10)', 'rgba(150,190,90,0.08)'], blade: ['rgba(35,70,25,0.45)', 'rgba(170,210,110,0.35)'], road: ['rgba(70,50,30,0.35)', '#9b7a52', '#a8875c'], grit: ['rgba(80,58,35,0.35)', 'rgba(200,170,120,0.3)'], kinds: ['tr_tree', 'tr_tree', 'tr_trees', 'tr_bushes', 'tr_rocks'], tint: null, tint3d: null },
-  { name: 'DUST DESERT', grass: '#c9a96e', edge: '#b39258', patch: ['rgba(150,110,60,0.12)', 'rgba(240,215,160,0.12)'], blade: ['rgba(140,110,60,0.25)', 'rgba(230,205,150,0.25)'], road: ['rgba(90,60,30,0.35)', '#8f6a44', '#9c7650'], grit: ['rgba(110,80,45,0.35)', 'rgba(240,220,170,0.35)'], kinds: ['tr_rocks', 'tr_rocks', 'tr_bushes', 'tr_tree'], tint: ['rgba(200,160,70,0.42)'], tint3d: ['#c9a560', 0.5] },
-  { name: 'FROZEN NORTH', grass: '#cdd8e0', edge: '#bcc8d1', patch: ['rgba(170,195,215,0.18)', 'rgba(255,255,255,0.22)'], blade: ['rgba(150,170,190,0.25)', 'rgba(255,255,255,0.35)'], road: ['rgba(70,70,80,0.30)', '#8c8580', '#9a938d'], grit: ['rgba(90,90,100,0.30)', 'rgba(255,255,255,0.45)'], kinds: ['tr_tree', 'tr_trees', 'tr_trees', 'tr_rocks'], tint: ['rgba(235,245,255,0.5)'], tint3d: ['#eef6ff', 0.55] },
-  { name: 'DEAD WASTELAND', grass: '#6e6050', edge: '#5e5244', patch: ['rgba(60,40,70,0.14)', 'rgba(150,130,100,0.10)'], blade: ['rgba(50,40,35,0.35)', 'rgba(140,120,90,0.25)'], road: ['rgba(40,30,25,0.40)', '#4f4238', '#5c4e42'], grit: ['rgba(30,25,20,0.40)', 'rgba(130,110,90,0.30)'], kinds: ['tr_rocks', 'tr_tree', 'tr_rocks', 'tr_bushes'], tint: ['rgba(60,45,35,0.55)'], tint3d: ['#5a4a3a', 0.6] },
+  { name: 'GREEN VALLEY', grass: '#5b8a3c', edge: '#4a7432', patch: ['rgba(40,80,30,0.10)', 'rgba(150,190,90,0.08)'], blade: ['rgba(35,70,25,0.45)', 'rgba(170,210,110,0.35)'], road: ['rgba(70,50,30,0.35)', '#9b7a52', '#a8875c'], grit: ['rgba(80,58,35,0.35)', 'rgba(200,170,120,0.3)'], kinds: ['tr_tree', 'tr_tree', 'tr_trees', 'tr_bushes', 'tr_rocks'], tint: null, tint3d: null, mut: 'swarm', mutText: 'SWARM: 15% MORE ZOMBIES' },
+  { name: 'DUST DESERT', grass: '#c9a96e', edge: '#b39258', patch: ['rgba(150,110,60,0.12)', 'rgba(240,215,160,0.12)'], blade: ['rgba(140,110,60,0.25)', 'rgba(230,205,150,0.25)'], road: ['rgba(90,60,30,0.35)', '#8f6a44', '#9c7650'], grit: ['rgba(110,80,45,0.35)', 'rgba(240,220,170,0.35)'], kinds: ['tr_rocks', 'tr_rocks', 'tr_bushes', 'tr_tree'], tint: ['rgba(200,160,70,0.42)'], tint3d: ['#c9a560', 0.5], mut: 'sand', mutText: 'SAND RUNNERS: MANY MORE FAST ZOMBIES' },
+  { name: 'FROZEN NORTH', grass: '#cdd8e0', edge: '#bcc8d1', patch: ['rgba(170,195,215,0.18)', 'rgba(255,255,255,0.22)'], blade: ['rgba(150,170,190,0.25)', 'rgba(255,255,255,0.35)'], road: ['rgba(70,70,80,0.30)', '#8c8580', '#9a938d'], grit: ['rgba(90,90,100,0.30)', 'rgba(255,255,255,0.45)'], kinds: ['tr_tree', 'tr_trees', 'tr_trees', 'tr_rocks'], tint: ['rgba(235,245,255,0.5)'], tint3d: ['#eef6ff', 0.55], mut: 'frost', mutText: 'FROST-HARDENED: ZOMBIES +20% HEALTH' },
+  { name: 'DEAD WASTELAND', grass: '#6e6050', edge: '#5e5244', patch: ['rgba(60,40,70,0.14)', 'rgba(150,130,100,0.10)'], blade: ['rgba(50,40,35,0.35)', 'rgba(140,120,90,0.25)'], road: ['rgba(40,30,25,0.40)', '#4f4238', '#5c4e42'], grit: ['rgba(30,25,20,0.40)', 'rgba(130,110,90,0.30)'], kinds: ['tr_rocks', 'tr_tree', 'tr_rocks', 'tr_bushes'], tint: ['rgba(60,45,35,0.55)'], tint3d: ['#5a4a3a', 0.6], mut: 'toxic', mutText: 'TOXIC: MORE EXPLODERS & SPITTERS, PURPLE SPREADS FASTER' },
 ];
 const theme = () => THEMES[((g ? g.region : 1) - 1) % THEMES.length];
+const rk = () => Math.max(0, ((g && g.region) || 1) - 1);                 // how many regions you have cleared
+const mut = () => rk() ? theme().mut : null;                              // this region's zombie twist (none in region 1)
+// ---------- veteran perks: on reaching a new region you pick 1 of 3, and they stack for the rest of the run ----------
+const PERKS = [
+  { id: 'cash', ic: '💰', name: 'Supply Drop', txt: 'Start with lots more coins' },
+  { id: 'fire', ic: '🔥', name: 'Firepower', txt: 'All your guns, towers and soldiers +15% damage' },
+  { id: 'walls', ic: '🧱', name: 'Thick Walls', txt: 'All walls and gates +25% health' },
+  { id: 'hero', ic: '🦸', name: 'Hero Training', txt: 'Your hero +40% damage, +50% health' },
+  { id: 'bounty', ic: '🪙', name: 'Bounty', txt: 'Zombies drop +30% coins' },
+  { id: 'hq', ic: '🏰', name: 'Fortified HQ', txt: 'HQ +300 max health' },
+  { id: 'motor', ic: '🚙', name: 'Heavy Vehicles', txt: 'Patrol car +40% armour, gunship +40% fuel' },
+];
+const perk = id => (g && g.perks && g.perks[id]) || 0;
+function perkBoxes() { return [0, 1, 2].map(i => ({ x: 40, y: 250 + i * 190, w: W - 80, h: 160 })); }
+function offerPerks() { const p = shuffle(PERKS.slice()); g.perkOffer = p.slice(0, 3).map(q => q.id); state = 'perk'; $('pauseBtn').style.display = 'none'; }
+function applyPerk(id) {
+  g.perks[id] = (g.perks[id] || 0) + 1;   // saved into save.perks when you travel on
+  if (id === 'cash') g.coins += 250 + 150 * g.region;
+  if (id === 'hq') { g.hq.max += 300; g.hq.hp = g.hq.max; }
+  if (id === 'hero') { g.hero.max = Math.round(100 * (1 + 0.5 * perk('hero'))); g.hero.hp = g.hero.max; }
+  if (id === 'walls') refreshNet();
+  const P = PERKS.find(q => q.id === id); g.banner = { text: P.ic + ' ' + P.name.toUpperCase(), t: 0, col: '#7dff6a', sub: theme().mutText };
+  g.perkOffer = null; state = 'play'; $('pauseBtn').style.display = 'block'; sfx('build');
+}
+function perkTap(p) { const i = perkBoxes().findIndex(b => p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h); if (i >= 0 && g.perkOffer) applyPerk(g.perkOffer[i]); }
+function drawPerks() {
+  ctx.save(); ctx.fillStyle = theme().edge; ctx.fillRect(0, 0, W, H); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffd24a'; ctx.font = '900 30px system-ui'; ctx.fillText('REGION ' + g.region + ': ' + theme().name, W / 2, 90);
+  ctx.fillStyle = '#ff8a6a'; ctx.font = '800 15px system-ui'; ctx.fillText('⚠ ' + theme().mutText, W / 2, 132);
+  ctx.fillStyle = '#fff'; ctx.font = '800 20px system-ui'; ctx.fillText('Pick a veteran perk (they stack)', W / 2, 200);
+  perkBoxes().forEach((b, i) => {
+    const P = PERKS.find(q => q.id === g.perkOffer[i]), n = perk(P.id), pulse = 0.5 + 0.5 * Math.sin(g.time * 4 + i);
+    ctx.fillStyle = '#2a2f38'; rr(ctx, b.x, b.y, b.w, b.h, 18); ctx.fill(); ctx.strokeStyle = 'rgba(255,210,74,' + (0.5 + 0.4 * pulse) + ')'; ctx.lineWidth = 4; ctx.stroke();
+    ctx.font = '54px system-ui'; ctx.fillText(P.ic, b.x + 60, b.y + b.h / 2);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ffd24a'; ctx.font = '900 24px system-ui'; ctx.fillText(P.name + (n ? '  ×' + (n + 1) : ''), b.x + 112, b.y + 52);
+    ctx.fillStyle = '#ddd'; ctx.font = '700 16px system-ui'; wrapText(P.txt, b.x + 112, b.y + 92, b.w - 130, 22); ctx.textAlign = 'center';
+  });
+  const k = rk(), y0 = 250 + 3 * 190 + 10;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(ctx, 40, y0, W - 80, 150, 16); ctx.fill();
+  ctx.fillStyle = '#ff8a6a'; ctx.font = '900 18px system-ui'; ctx.fillText('ZOMBIES HERE', W / 2, y0 + 26);
+  ctx.fillStyle = '#eee'; ctx.font = '700 15px system-ui';
+  ['+' + Math.round(30 * k) + '% health · +' + Math.round(20 * k) + '% more per wave · +' + 5 * k + '% speed', 'Brutes, wreckers and spitters turn up ' + 2 * k + ' waves sooner', 'You keep: shelter floors' + (Object.keys(g.perks).length ? ', your perks' : '') + ' · start with ' + Math.floor(g.coins) + ' coins'].forEach((t, i) => ctx.fillText(t, W / 2, y0 + 60 + i * 28));
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
+}
+function wrapText(t, x, y, mw, lh) { let line = ''; for (const w of t.split(' ')) { const tt = line ? line + ' ' + w : w; if (ctx.measureText(tt).width > mw && line) { ctx.fillText(line, x, y); y += lh; line = w; } else line = tt; } ctx.fillText(line, x, y); }
 const GRASS = THEMES.map(t => t.grass);
 // home base sites move to a new spot each region
 const SITE_SPOTS = { west: [[-750, 1900], [-120, 2910], [-520, 1560], [-170, 2060]], east: [[2550, 1900], [1890, 2960], [2340, 1560], [1990, 2060]], north: [[250, 50], [1400, -140], [-350, 10], [2000, -240]] };
@@ -3097,6 +3148,7 @@ function render() {
   ctx.clearRect(0, 0, W, H);
   if (!g || !bg) return;
   if (state === 'shelter') { drawShelter(1 / 60); return; }
+  if (state === 'perk') { drawPerks(); return; }
   const pads = drawWorld();
   if (state !== 'menu') drawHUD(pads);
 }
@@ -3285,6 +3337,7 @@ function toLocal(e) { const r = canvas.getBoundingClientRect(); return { x: (e.c
 canvas.addEventListener('pointerdown', e => {
   audioInit();
   if (state === 'shelter') { shelterTap(toLocal(e)); return; }
+  if (state === 'perk') { perkTap(toLocal(e)); return; }
   if (state !== 'play') return;
   if (g.pick) { pickTap(toLocal(e)); return; }
   if (g.bigMap) { mapTap(toLocal(e)); return; }
@@ -3331,7 +3384,7 @@ window.addEventListener('keyup', e => { if (g) g.keys[e.key.length === 1 ? e.key
 
 // ---------- save / load: the whole run is kept on the device and picked up again from the menu ----------
 const RUN_KEY = 'lg_run_v1';
-const RUN_SKIP = new Set(['fx', 'tracers', 'bolts', 'missiles', 'globs', 'texts', 'arcs', 'bombs', 'plane', 'joy', 'keys', 'pick', 'banner', 'carry', 'heliRk', 'heliAim', 'carAim', 'carPlan', 'bigMap']);
+const RUN_SKIP = new Set(['fx', 'tracers', 'bolts', 'missiles', 'globs', 'texts', 'arcs', 'bombs', 'plane', 'joy', 'keys', 'pick', 'banner', 'carry', 'heliRk', 'heliAim', 'carAim', 'carPlan', 'bigMap', 'perkOffer']);
 function runStatics() {
   const m = new Map(), r = {}, add = (k, o) => { if (o && typeof o === 'object') { m.set(o, k); r[k] = o; } };
   STEPS.forEach((o, i) => add('STEPS' + i, o)); AREAS.forEach((o, i) => add('AREAS' + i, o)); SITES.forEach((o, i) => add('SITES' + i, o)); SPOTS.forEach((o, i) => add('SPOTS' + i, o));
@@ -3397,7 +3450,7 @@ setInterval(() => { if (state === 'play') saveRun(); }, 20000);
 // ---------- screens ----------
 const $ = id => document.getElementById(id);
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); $('pauseBtn').style.display = id ? 'none' : (state === 'play' ? 'block' : 'none'); }
-function play() { audioInit(); clearRun(); newGame(); state = 'play'; show(null); $('pauseBtn').style.display = 'block'; }
+function play() { audioInit(); clearRun(); newGame(); state = 'play'; show(null); $('pauseBtn').style.display = 'block'; if (g.region > 1) offerPerks(); }
 function pause() { if (state !== 'play') return; state = 'pause'; show('pause'); saveRun(); }
 function resume() { state = 'play'; show(null); $('pauseBtn').style.display = 'block'; }
 function soundLabel() { $('soundBtn').textContent = 'Sound: ' + (save.sound ? 'On' : 'Off'); }
@@ -3414,7 +3467,7 @@ $('resumeBtn').onclick = resume;
 $('restartBtn').onclick = play;
 $('quitBtn').onclick = () => { saveRun(); state = 'menu'; newGame(); show('menu'); menuBest(); };
 $('retryBtn').onclick = play;
-$('travelBtn').onclick = () => { save.region = g.region + 1; save.shelter = Object.assign({}, g.shelter); persist(); play(); };
+$('travelBtn').onclick = () => { save.region = g.region + 1; save.shelter = Object.assign({}, g.shelter); save.perks = Object.assign({}, g.perks || {}); persist(); play(); };
 $('keepBtn').onclick = () => { state = 'play'; show(null); };
 $('winMenuBtn').onclick = () => { state = 'menu'; newGame(); show('menu'); menuBest(); };
 $('loseMenuBtn').onclick = () => { state = 'menu'; newGame(); show('menu'); menuBest(); };
@@ -3429,7 +3482,7 @@ function frame(t) {
     if (state === 'play' && g.pick) { g.time += dt; pickCam(dt); }
     else if (state === 'play' && (g.heliAim || g.carAim)) update(dt * 0.25);   // slow motion while you pick where the gunship or car goes
     else if (state === 'play') { update(dt); if (g.fast) update(dt); }
-    else if (state === 'shelter') g.time += dt;
+    else if (state === 'shelter' || state === 'perk') g.time += dt;
     else if (state === 'menu') { g.time += dt; g.cam.x = HQ.x - viewW() / 2 + Math.sin(g.time * 0.15) * 160; g.cam.y = clamp(C.y0 - viewHh() * 0.55, MY0, MY1 - viewHh()); }
   }
   render();
@@ -3451,7 +3504,7 @@ window.GAME = {
 };
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
-  get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
+  get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
   openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
