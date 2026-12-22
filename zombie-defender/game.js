@@ -134,13 +134,19 @@ const STEPS = [
   { id: 'table', kind: 'table', x: 1030, y: 2055, cost: 70, name: 'Weapon Table' },
   { id: 't3', kind: 'tower', type: 'laser', x: 520, y: 1600, cost: 110, name: 'Laser Tower' },
   { id: 't4', kind: 'tower', type: 'missile', x: 1280, y: 1600, cost: 140, name: 'Missile Tower' },
+  { id: 'kennel', kind: 'kennel', x: 680, y: 2150, cost: 120, name: 'Dog Kennel' },
   { id: 'egate', kind: 'egate', x: 900, y: 1790, cost: 140, name: 'Electric Gates' },
+  { id: 'sn1', kind: 'tower', type: 'sniper', x: 680, y: 1780, cost: 170, name: 'Sniper Nest' },
   { id: 't5', kind: 'tower', type: 'tesla', x: 720, y: 1530, cost: 180, name: 'Tesla Tower' },
+  { id: 'sl1', kind: 'tower', type: 'light', x: 700, y: 1960, cost: 90, name: 'Searchlight' },
+  { id: 'sl2', kind: 'tower', type: 'light', x: 1100, y: 1940, cost: 90, name: 'Searchlight' },
   { id: 't6', kind: 'tower', type: 'gun', x: 1080, y: 1530, cost: 200, name: 'Machine Gun' },
+  { id: 'sn2', kind: 'tower', type: 'sniper', x: 1100, y: 1780, cost: 220, name: 'Sniper Nest' },
   { id: 'wallL2', kind: 'wallup', lvl: 2, x: 820, y: 2160, cost: 160, name: 'Steel Walls' },
   { id: 'expand', kind: 'expand', x: 900, y: 2165, cost: 240, name: 'Expand Base' },
   wallStep('wL3', 30), wallStep('wR3', 30),
   { id: 'barracks2', kind: 'squad2', x: BARRACKS2.x, y: BARRACKS2.y, cost: 180, name: 'Barracks' },
+  { id: 'mortar', kind: 'tower', type: 'mortar', x: 900, y: 2300, cost: 260, name: 'Mortar Team' },
   { id: 't7', kind: 'tower', type: 'gun', x: 720, y: 2320, cost: 160, name: 'Machine Gun' },
   { id: 't8', kind: 'tower', type: 'gun', x: 1080, y: 2320, cost: 160, name: 'Machine Gun' },
   { id: 'wallL3', kind: 'wallup', lvl: 3, x: 980, y: 2160, cost: 300, name: 'Spiked Walls' },
@@ -663,6 +669,9 @@ const TOWER = {
   laser:   { art: 'tower_laser', face: 1, range: 330, dps: l => 8 * l },
   missile: { art: 'tower_missile', face: 1, range: 430, dmg: l => 9 * l, rate: () => 0.8, splash: 75 },
   tesla:   { art: 'tower_tesla', face: 1, range: 250, dmg: l => 4 * l, rate: () => 1.1, chain: 4 },
+  sniper:  { range: 760, dmg: l => 26 * l, rate: l => 0.5 + 0.12 * l },               // picks off the toughest zombie in sight
+  mortar:  { range: 1000, dmg: l => 12 * l, rate: l => 0.3 + 0.07 * l, splash: 120 },   // lobs shells into the thickest crowd
+  light:   { range: 600, dmg: () => 0, rate: () => 1 },                                // searchlight: lights up the night
 };
 const GUNS = [
   { name: 'Pistol', dmg: 2, rate: 3.2, range: 250, n: 1, col: '#ffe08a' },
@@ -995,7 +1004,7 @@ function updateNests(dt) {
   g.infect = g.infect.filter(f => f.r > 0);
   // the rot: towers standing on infected ground slowly fall apart
   for (const s of g.structs) if (s.kind === 'tower' && !s.broken && infected(s)) { s.hp -= 4 * dt; if (s.hp <= 0) towerBroken(s); }
-  if (g.nestsFound && !g.won && !nests().length && (g.nestKills || 0) >= NEST_GOAL) mapCleared();
+  if (g.nestsFound && !g.won && !nests().length && (g.nestKills || 0) >= NEST_GOAL && g.kingSpawned && !g.zombies.some(q => q.giant && q.hp > 0)) mapCleared();
 }
 function mapCleared() {
   g.won = true; clearRun(); g.banner = { text: 'MAP CLEARED!', t: 0, col: '#7dff6a' }; sfx('build');
@@ -1050,7 +1059,11 @@ function startWave() {
   g.toSpawn = n; g.waveTotal = n + (g.wave % 5 === 0 ? 1 : 0); g.waveKills = 0; g.spawnT = 1.2;
   g.raids = liveBases().map(o => ({ o, n: 4 + g.wave * 2, t: rand(4, 10) })); g.waveTotal += g.raids.reduce((a, r) => a + r.n, 0);
   g.bossLeft = g.wave % 5 === 0 ? 1 : 0;
-  g.banner = { text: big ? 'MASSIVE HORDE!' : 'WAVE ' + g.wave, t: 0, col: big ? '#ff5050' : '#ffffff', sub: farmV ? 'HYDRO FARM +' + farmV + ' COINS' : undefined };
+  // night attacks: every third wave from wave 6, the horde comes in the dark
+  g.nightWave = g.wave >= 6 && g.wave % 3 === 0 ? g.wave : 0;
+  // weather: from wave 3, sometimes a storm rolls in for the whole wave (which kind depends on the region)
+  g.wx = g.wave >= 3 && Math.random() < 0.35 ? { k: ['storm', 'sand', 'snow', 'toxic'][((g.region || 1) - 1) % 4], t: 0, bolt: 3 } : null;
+  g.banner = { text: (g.nightWave ? '🌙 NIGHT ATTACK · ' : '') + (big ? 'MASSIVE HORDE!' : 'WAVE ' + g.wave), t: 0, col: big ? '#ff5050' : g.nightWave ? '#9fc4ff' : '#ffffff', sub: g.wx ? WX_NAME[g.wx.k] : farmV ? 'HYDRO FARM +' + farmV + ' COINS' : g.nightWave ? 'ONLY WHAT YOUR LIGHTS SHOW CAN BE SHOT' : undefined };
   // a new side of the base comes under attack at waves 3 and 5 (which side is random each game)
   const side = g.wave === 3 ? g.sideOrder[1] : g.wave === 5 ? g.sideOrder[2] : null;
   let fresh = null;
@@ -1111,6 +1124,8 @@ function spawnZombie(type, at) {
   return z;
 }
 function updateWaves(dt) {
+  g.inWave = !(g.wave === 0 || (g.toSpawn === 0 && g.bossLeft === 0 && !(g.raids || []).some(r => r.n > 0) && !g.zombies.some(z => z.type !== 'nest' && !z.fromNest)));
+  g.night = !!(g.nightWave && g.nightWave === g.wave && g.inWave);
   if (g.wave === 0 || (g.toSpawn === 0 && g.bossLeft === 0 && !(g.raids || []).some(r => r.n > 0) && !g.zombies.some(z => z.type !== 'nest' && !z.fromNest))) {
     g.breakT -= dt;
     if (g.breakT <= 0) { startWave(); g.breakT = 5; }
@@ -1144,6 +1159,7 @@ function hurtZombie(z, dmg, from) {
 // a destroyed nest grows back in a new spot (an open area, away from your bases) until 20 are down in this region
 function nestDown(z) {
   g.nestKills = (g.nestKills || 0) + 1; g.lastNest = { x: z.x, y: z.y };
+  if (g.nestKills >= NEST_GOAL && !g.kingSpawned) spawnKing(z.x, z.y);
   if (g.nestKills + nests().length >= NEST_GOAL) return;
   const open = AREAS.filter(a => g.areas.has(a.id)), before = nests().length;
   for (let t = 0; t < 6 && nests().length === before; t++) spawnNests(open[Math.floor(Math.random() * open.length)], 1, true);
@@ -1258,7 +1274,7 @@ function updateZombies(dt) {
         z.walk += 1;
       }
     } else {
-      const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1, sp = z.sp * (z.slow > 0 ? 0.5 : 1) * (g.infect.length && infected(z) ? 1.4 : 1);
+      const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1, sp = z.sp * (z.slow > 0 ? 0.5 : 1) * (g.infect.length && infected(z) ? 1.4 : 1) * (wx('snow') ? 0.8 : 1);
       z.x += dx / d * sp * dt; z.y += dy / d * sp * dt;
       z.ang = Math.atan2(dy, dx); z.walk += sp * dt / 14;
     }
@@ -1355,9 +1371,18 @@ function heroDown() {
 }
 
 // ---------- shooting ----------
+// sniper: the biggest threat in range; mortar: the zombie with the most others around it (not too close to home)
+function toughest(p, range) { let best = null, bv = 0; for (const z of g.zombies) { if (z.hp <= 0 || z.type === 'nest' || (g.night && !z.lit)) continue; if (Math.hypot(z.x - p.x, z.y - p.y) > range) continue; const v = z.hp * (z.giant ? 3 : 1) + (z.type === 'exploder' ? 400 : 0); if (v > bv) { bv = v; best = z; } } return best; }
+function crowd(p, range) {
+  if ((p.scanT = (p.scanT || 0) - 1) > 0 && p.lastC && p.lastC.hp > 0) return p.lastC; p.scanT = 10;
+  const zs = g.zombies.filter(z => z.hp > 0 && z.type !== 'nest' && (!g.night || z.lit) && Math.hypot(z.x - p.x, z.y - p.y) < range && Math.hypot(z.x - p.x, z.y - p.y) > 200);
+  let best = null, bn = 0; for (let i = 0; i < zs.length; i += Math.max(1, Math.floor(zs.length / 30))) { const z = zs[i]; let n = 0; for (const o of zs) if (Math.abs(o.x - z.x) < 110 && Math.abs(o.y - z.y) < 110) n++; if (n > bn) { bn = n; best = z; } }
+  return p.lastC = best;
+}
 function nearestZombie(p, range, filter) {
   let best = null, bd = range;
-  for (const z of g.zombies) { if (z.hp <= 0 || (filter && !filter(z))) continue; const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < bd) { bd = d; best = z; } }
+  const dark = g.night && !p.noLight;
+  for (const z of g.zombies) { if (z.hp <= 0 || (dark && !z.lit) || (filter && !filter(z))) continue; const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < bd) { bd = d; best = z; } }
   return best;
 }
 function shoot(from, mx, my, z, dmg, col) {
@@ -1380,7 +1405,7 @@ function updateHero(dt) {
   const K = g.keys;
   if (K.ArrowLeft || K.a) mx -= 1; if (K.ArrowRight || K.d) mx += 1; if (K.ArrowUp || K.w) my -= 1; if (K.ArrowDown || K.s) my += 1;
   const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
-  const sp = 200;
+  const sp = wx('snow') ? 170 : 200;
   const hx0 = h.x, hy0 = h.y; h.x += mx * sp * dt; h.y += my * sp * dt;
   if (!openAt(h.x, h.y)) { if (openAt(h.x, hy0)) h.y = hy0; else if (openAt(hx0, h.y)) h.x = hx0; else { h.x = hx0; h.y = hy0; } }
   collideWalls(h, 14, false);
@@ -1552,8 +1577,9 @@ function updateStructs(dt) {
     if (s.broken) { if (Math.random() < dt * 4) g.fx.push({ k: 'smoke', x: s.x + rand(-20, 20), y: s.y - 30, t: 0, life: 1.2, sz: rand(16, 26) }); continue; }
     if (g.zombies.length === 0) s.hp = Math.min(s.max, s.hp + s.max * 0.2 * dt);
     if (s.carried || (s.ob && !(obOf(s.ob) || {}).on)) continue;
-    const bz = towerBoost(s), T = bz > 1 ? boostedT(s.type) : TOWER[s.type], range = (T.range + 15 * (s.lvl - 1)) * (bz > 1 ? 1.15 : 1);
-    const z = nearestZombie(s, range);
+    if (s.type === 'light') { lightAim(s, dt); continue; }
+    const bz = towerBoost(s), T = bz > 1 ? boostedT(s.type) : TOWER[s.type], range = (T.range + 15 * (s.lvl - 1)) * (bz > 1 ? 1.15 : 1) * (wx('sand') ? 0.75 : 1);
+    const z = s.type === 'sniper' ? toughest(s, range) : s.type === 'mortar' ? crowd(s, range) : nearestZombie(s, range);
     s.cd -= dt; s.beam = null;
     s.kick = Math.max(0, (s.kick || 0) - dt * 9);
     s.spinV = Math.max(0, (s.spinV || 0) - dt * 14); s.spin = (s.spin || 0) + s.spinV * dt;
@@ -1580,6 +1606,15 @@ function updateStructs(dt) {
       const side = (s.barrel ? 1 : -1) * 5, m = { x: s.x + Math.cos(s.aim) * 36 - Math.sin(s.aim) * side, y: s.y - 86 + Math.sin(s.aim) * 14 };
       shoot(s, m.x, m.y, z, T.dmg(s.lvl), '#ffe08a');
       g.fx.push({ k: 'shell', x: s.x, y: s.y, z: 80, vx: rand(-90, 90), vy: rand(-20, 40), vz: rand(120, 200), rot: rand(0, 6), t: 0, life: 0.9 });
+    } else if (s.type === 'sniper') {
+      const m = { x: s.x + Math.cos(s.aim) * 46, y: s.y - 108 + Math.sin(s.aim) * 10 };
+      g.fx.push({ k: 'mflash', x: m.x, y: m.y, a: s.aim, f: 3, sz: 60, t: 0, life: 0.07 });
+      shoot(s, m.x, m.y, z, T.dmg(s.lvl), '#ffffff'); sfx('boom');
+    } else if (s.type === 'mortar') {
+      const m = { x: s.x, y: s.y - 40 }, d = Math.hypot(z.x - m.x, z.y - m.y);
+      for (let i = 0; i < 4; i++) g.fx.push({ k: 'smoke', x: m.x + rand(-10, 10), y: m.y + rand(-8, 4), t: -i * 0.04, life: 0.9, sz: rand(16, 26) });
+      g.missiles.push({ lob: true, x0: m.x, y0: m.y, x: m.x, y: m.y, tx: z.x + rand(-25, 25), ty: z.y + rand(-15, 15), t: 0, dur: 0.9 + d / 900, dmg: T.dmg(s.lvl), splash: T.splash, hgt: 160 + d * 0.35 });
+      sfx('boom'); g.shake = Math.max(g.shake, 0.04);
     } else if (s.type === 'cannon') {
       const m = { x: s.x + Math.cos(s.aim) * 40, y: s.y - 92 + Math.sin(s.aim) * 16 };
       g.fx.push({ k: 'mflash', x: m.x, y: m.y, a: s.aim, f: 3, sz: 90, t: 0, life: 0.09 });
@@ -2193,6 +2228,7 @@ function complete(p) {
   else if (p.kind === 'rewall') { g.wallLost.delete(p.wid); raiseWall(p.wid); const q = SEC[p.wid]; px = q.x + q.w / 2; py = q.y + q.h; }
   else if (p.kind === 'wallup') { g.wallLvl = p.lvl; for (const id of g.walls) { g.wallHp[id] = { hp: wallMax(id), max: wallMax(id), hitT: 0 }; g.wallPop[id] = 0; } g.banner = { text: p.name.toUpperCase() + '!', t: 0, col: '#9fd8ff' }; }
   else if (p.kind === 'expand') expandBase();
+  else if (p.kind === 'kennel') { addStruct({ kind: 'kennel', x: p.x, y: p.y }); addDogs(p.x, p.y); g.banner = { text: '🐕 DOG SQUAD!', t: 0, col: '#7dff6a', sub: 'THEY HUNT RUNNERS AND EXPLODERS, EVEN IN THE DARK' }; }
   else if (p.kind === 'squad2') { g.b2 = true; addStruct({ kind: 'barracks', x: p.x, y: p.y }); }
   else if (p.kind === 'gate' || p.kind === 'repair') { const G = GATES[p.gid]; g.gates[p.gid] = newGate(); px = G.x + G.w / 2; py = G.y + G.h; }
   else if (p.kind === 'egate') { g.electric = true; for (const gid in g.gates) if (g.gates[gid].hp > 0) g.gates[gid] = newGate(); }
@@ -2210,6 +2246,177 @@ function complete(p) {
   sfx('build'); buzz(30); g.shake = Math.max(g.shake, 0.15);
 }
 
+// ---------- war: dogs, searchlights and night, weather, the region's mutant king ----------
+const WX_NAME = { storm: '⛈ THUNDERSTORM: LIGHTNING STRIKES THE HORDE', sand: '🌪 SANDSTORM: TOWERS SEE 25% LESS FAR', snow: '❄ BLIZZARD: EVERYONE MOVES SLOWER', toxic: '☣ TOXIC RAIN: IT EATS AT YOUR WALLS' };
+const wx = k => !!(g.wx && g.wx.k === k && g.inWave);
+const dogMax = () => 70 + 12 * g.wave;
+function addDogs(x, y) { g.dogs = g.dogs || []; for (let i = 0; i < 3; i++) g.dogs.push({ x: x + i * 20 - 20, y: y + 30, hx: x, hy: y, hp: dogMax(), st: 'home', cd: 0, walk: 0, ang: 0, rt: 0, noLight: true, i }); }
+function updateDogs(dt) {
+  for (const d of g.dogs || []) {
+    if (d.hp <= 0) { if ((d.rt -= dt) <= 0) Object.assign(d, { hp: dogMax(), x: d.hx, y: d.hy + 30 }); continue; }
+    // hunt: runners, exploders and spitters first, anything else that comes near the base after
+    if ((d.think = (d.think || 0) - dt) <= 0) { d.think = 0.4;
+      let best = null, bv = 1e9; for (const z of g.zombies) { if (z.hp <= 0 || z.type === 'nest' || z.giant) continue; const dh = Math.hypot(z.x - d.hx, z.y - d.hy); if (dh > 700) continue; const v = Math.hypot(z.x - d.x, z.y - d.y) * (z.type === 'runner' || z.type === 'exploder' || z.type === 'spitter' ? 0.4 : 1) * (z.type === 'brute' || z.type === 'boss' ? 3 : 1); if (v < bv) { bv = v; best = z; } }
+      d.tgt = best; }
+    const z = d.tgt && d.tgt.hp > 0 ? d.tgt : null, tx = z ? z.x : d.hx + (d.i - 1) * 30, ty = z ? z.y : d.hy + 40, dx = tx - d.x, dy = ty - d.y, dd = Math.hypot(dx, dy);
+    if (dd > (z ? 22 + z.r : 8)) { const k = Math.min(1, (z ? 250 : 160) * dt / dd); d.x += dx * k; d.y += dy * k; d.ang = Math.atan2(dy, dx); d.walk += dt * 14; }
+    else if (z && (d.cd -= dt) <= 0) { d.cd = 0.45; hurtZombie(z, 7 + g.wave * 0.9, d); z.slow = 0.5; }
+    for (const q of g.zombies) if (q.hp > 0 && q.type !== 'nest' && Math.abs(q.x - d.x) < 30 + q.r && Math.abs(q.y - d.y) < 30 + q.r) d.hp -= (q.dmg || 8) * 0.6 * dt;
+    if (d.hp <= 0) { d.rt = 15; g.texts.push({ x: d.x, y: d.y - 40, text: '🐕 back in 15s', t: 0 }); }
+  }
+}
+function drawDog(d) {
+  ctx.save(); ctx.translate(d.x, d.y); const f = Math.cos(d.ang) < 0 ? -1 : 1; ctx.scale(f, 1);
+  const st = Math.sin(d.walk) * 5;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0, 0, 20, 6, 0, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#3a2614'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  for (const [lx, o] of [[-11, st], [-6, -st], [8, -st], [13, st]]) { ctx.beginPath(); ctx.moveTo(lx, -14); ctx.lineTo(lx + o * 0.6, 0); ctx.stroke(); }
+  ctx.fillStyle = '#8a5a2a'; ctx.beginPath(); ctx.ellipse(0, -18, 17, 8, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#2a2a2a'; ctx.fillRect(-6, -26, 12, 4);                                       // vest
+  ctx.fillStyle = '#7a4a20'; ctx.beginPath(); ctx.ellipse(17, -26, 8, 6, -0.3, 0, 6.283); ctx.fill(); ctx.fillStyle = '#5a3414'; ctx.beginPath(); ctx.moveTo(14, -31); ctx.lineTo(18, -38); ctx.lineTo(20, -30); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.fillRect(23, -27, 3, 3);
+  ctx.strokeStyle = '#8a5a2a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-16, -20); ctx.lineTo(-24, -28 + st * 0.4); ctx.stroke();
+  ctx.restore();
+  if (d.hp < dogMax()) bar(d.x, d.y - 46, 30, 4, d.hp / dogMax(), '#5bea4a');
+}
+function drawDogs(cs) { for (const d of g.dogs || []) if (d.hp > 0) upright(d.y, cs, () => drawDog(d)); }
+function drawKennel(x, y, ghost) {
+  ctx.save(); if (ghost) ctx.globalAlpha *= 0.45;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x + 4, y - 2, 50, 16, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#7a5230'; ctx.fillRect(x - 40, y - 46, 80, 46); ctx.fillStyle = '#5a3a20'; ctx.beginPath(); ctx.moveTo(x - 50, y - 44); ctx.lineTo(x, y - 80); ctx.lineTo(x + 50, y - 44); ctx.fill();
+  ctx.fillStyle = '#1a1208'; ctx.beginPath(); ctx.arc(x, y - 18, 16, Math.PI, 0); ctx.fillRect(x - 16, y - 18, 32, 18); ctx.fill();
+  ctx.fillStyle = '#ffd24a'; ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('K-9', x, y - 52);
+  ctx.restore();
+}
+// sniper nest, mortar pit and searchlight (2D view)
+function drawWarTower(s, ghost) {
+  ctx.save(); if (ghost) ctx.globalAlpha *= 0.45;
+  else { const p = easeBack(Math.min(1, (s.pop || 1) / 0.45)); ctx.translate(s.x, s.y); ctx.scale(p, p); ctx.translate(-s.x, -s.y); }
+  const x = s.x, y = s.y, a = s.aim == null ? s.ang || -1.57 : s.aim, kick = ghost ? 0 : s.kick || 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x + 4, y - 2, 46, 17, 0, 0, 6.283); ctx.fill();
+  if (s.type === 'sniper') {
+    ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 7; for (const lx of [-30, 30]) { ctx.beginPath(); ctx.moveTo(x + lx, y); ctx.lineTo(x + lx * 0.6, y - 92); ctx.stroke(); }
+    ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x - 28, y - 10); ctx.lineTo(x + 20, y - 80); ctx.moveTo(x + 28, y - 10); ctx.lineTo(x - 20, y - 80); ctx.stroke();
+    ctx.fillStyle = '#7a5230'; ctx.fillRect(x - 36, y - 100, 72, 12);
+    ctx.fillStyle = '#b8a070'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.ellipse(x - 27 + i * 18, y - 104, 10, 6, 0, 0, 6.283); ctx.fill(); }
+    drawChar('soldier2', x, y - 100, 40, 0, a, false);
+    ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * kick * 4, y - 116); ctx.lineTo(x + Math.cos(a) * 46, y - 116 + Math.sin(a) * 10); ctx.stroke();
+  } else if (s.type === 'mortar') {
+    ctx.fillStyle = '#b8a070'; for (let i = 0; i < 10; i++) { const t = i / 10 * 6.283; ctx.beginPath(); ctx.ellipse(x + Math.cos(t) * 40, y - 8 + Math.sin(t) * 16, 13, 8, 0, 0, 6.283); ctx.fill(); }
+    ctx.fillStyle = '#4b5a2a'; ctx.beginPath(); ctx.ellipse(x, y - 8, 26, 10, 0, 0, 6.283); ctx.fill();
+    ctx.save(); ctx.translate(x, y - 14); ctx.rotate(-1.2 + Math.cos(a) * 0.25); ctx.fillStyle = '#2b3418'; ctx.fillRect(-4 - kick * 3, -6, 46, 12); ctx.restore();
+    drawChar('soldier3', x - 34, y - 6, 38, 0, a, false); drawChar('soldier1', x + 30, y - 2, 38, 0, a, false);
+  } else {
+    ctx.fillStyle = '#5a5f68'; ctx.fillRect(x - 5, y - 96, 10, 96); ctx.fillRect(x - 24, y - 6, 48, 6);
+    ctx.save(); ctx.translate(x, y - 104); ctx.rotate(a); ctx.fillStyle = '#2a2d33'; ctx.fillRect(-12, -13, 30, 26); ctx.fillStyle = g.night ? '#fff6c0' : '#d8d8c0'; ctx.fillRect(16, -11, 5, 22); ctx.restore();
+  }
+  if (!ghost && s.lvl > 1) for (let i = 0; i < s.lvl - 1; i++) { ctx.fillStyle = '#ffcc33'; ctx.strokeStyle = '#7a4a00'; ctx.lineWidth = 1.5; star(x - (s.lvl - 2) * 9 + i * 18, y + 14, 7); }
+  ctx.restore();
+}
+// searchlights swing toward the nearest pack and light it
+function lightAim(s, dt) {
+  if ((s.scanT = (s.scanT || 0) - dt) <= 0) { s.scanT = 0.5; s.tgt = null; let bd = lightLen(s); for (const z of g.zombies) { if (z.hp <= 0 || z.type === 'nest') continue; const d = Math.hypot(z.x - s.x, z.y - s.y); if (d < bd) { bd = d; s.tgt = z; } } }
+  if (s.aim == null) s.aim = -1.57;
+  const want = s.tgt && s.tgt.hp > 0 ? Math.atan2(s.tgt.y - s.y, s.tgt.x - s.x) : s.aim + 0.6;
+  s.aim = lerpAngle(s.aim, want, dt * (s.tgt ? 3 : 0.8)); s.ang = s.aim;
+}
+const lightLen = s => 600 + 80 * ((s.lvl || 1) - 1);
+function lights() {
+  const L = [], h = g.hero;
+  if (!h.dead) L.push({ x: h.x, y: h.y, r: 290 });
+  L.push({ x: HQ.x, y: HQ.y, r: 340 });
+  for (const s of g.structs) {
+    if (s.broken || s.carried) continue;
+    if (s.kind === 'tower' && s.type === 'light') L.push({ x: s.x, y: s.y, r: 200, beam: { a: s.aim || -1.57, len: lightLen(s), w: 0.38 } });
+    else if (s.kind === 'tower') L.push({ x: s.x, y: s.y, r: 150 });
+    else if (s.kind === 'bhq') L.push({ x: s.x, y: s.y, r: 300 });
+  }
+  if (g.car && g.car.st !== 'wreck') L.push({ x: g.car.x, y: g.car.y, r: 240, beam: { a: g.car.ang, len: 420, w: 0.35 } });
+  for (const c of g.bcars || []) if (c.st !== 'wreck') L.push({ x: c.x, y: c.y, r: 220 });
+  if (g.heli && g.heli.st !== 'pad') L.push({ x: g.heli.x, y: g.heli.y, r: 330 });
+  for (const f of g.fx) if (f.k === 'boom' && f.t < 0.5) L.push({ x: f.x, y: f.y, r: 200 });
+  return L;
+}
+function updateNightLit() {
+  if (!g.night) return;
+  const L = lights();
+  for (const z of g.zombies) {
+    if (z.hp <= 0) continue; z.lit = z.type === 'nest';
+    for (const l of L) { const dx = z.x - l.x, dy = z.y - l.y, d = Math.hypot(dx, dy); if (d < l.r) { z.lit = true; break; } if (l.beam && d < l.beam.len && Math.abs(angDiff(Math.atan2(dy, dx), l.beam.a)) < l.beam.w) { z.lit = true; break; } }
+  }
+}
+function drawNight(ox, oy, cs) {
+  if (!g.night) return;
+  const c = g.nightC || (g.nightC = document.createElement('canvas'));
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const x = c.getContext('2d'), S = (wx_, wy_) => [(wx_ - ox) * ZOOM, (wy_ - oy) * ZOOM * cs];
+  x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(4,8,26,0.86)'; x.fillRect(0, 0, W, H);
+  x.globalCompositeOperation = 'destination-out';
+  for (const l of lights()) {
+    const [sx, sy] = S(l.x, l.y), r = l.r * ZOOM, gr = x.createRadialGradient(sx, sy, r * 0.3, sx, sy, r);
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.save(); x.translate(sx, sy); x.scale(1, cs); x.translate(-sx, -sy); x.beginPath(); x.arc(sx, sy, r, 0, 6.283); x.fill(); x.restore();
+    if (l.beam) { const b = l.beam, [ex1, ey1] = S(l.x + Math.cos(b.a - b.w) * b.len, l.y + Math.sin(b.a - b.w) * b.len), [ex2, ey2] = S(l.x + Math.cos(b.a + b.w) * b.len, l.y + Math.sin(b.a + b.w) * b.len), [mx, my] = S(l.x + Math.cos(b.a) * b.len, l.y + Math.sin(b.a) * b.len);
+      const lg = x.createLinearGradient(sx, sy, mx, my); lg.addColorStop(0, 'rgba(0,0,0,0.95)'); lg.addColorStop(0.8, 'rgba(0,0,0,0.85)'); lg.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = lg; x.beginPath(); x.moveTo(sx, sy); x.lineTo(ex1, ey1); x.lineTo(ex2, ey2); x.closePath(); x.fill(); }
+  }
+  ctx.drawImage(c, 0, 0, W, H);
+  // a warm haze in the beams
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const l of lights()) if (l.beam) { const b = l.beam, [sx, sy] = S(l.x, l.y), [ex1, ey1] = S(l.x + Math.cos(b.a - b.w) * b.len, l.y + Math.sin(b.a - b.w) * b.len), [ex2, ey2] = S(l.x + Math.cos(b.a + b.w) * b.len, l.y + Math.sin(b.a + b.w) * b.len); ctx.fillStyle = 'rgba(255,240,170,0.08)'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex1, ey1); ctx.lineTo(ex2, ey2); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+}
+// weather
+function updateWeather(dt) {
+  const w = g.wx; if (!w || !g.inWave) return; w.t += dt;
+  if (w.k === 'toxic') for (const id in g.wallHp) { const q = g.wallHp[id]; if (q.hp > 1) q.hp = Math.max(1, q.hp - q.max * 0.004 * dt); }
+  if (w.k === 'storm' && (w.bolt -= dt) <= 0) {           // lightning hits the horde near you
+    w.bolt = rand(2, 4); const h = g.hero, zs = g.zombies.filter(z => z.hp > 0 && z.type !== 'nest' && Math.abs(z.x - h.x) < 700 && Math.abs(z.y - h.y) < 900);
+    if (zs.length) { const z = zs[Math.floor(Math.random() * zs.length)]; g.bolts.push(bolt(z.x + rand(-40, 40), z.y - 900, z.x, z.y - 10)); for (const o of g.zombies) if (o.hp > 0 && o.type !== 'nest' && Math.hypot(o.x - z.x, o.y - z.y) < 90) hurtZombie(o, 30 + g.wave * 4); boom(z.x, z.y, 90); g.flashT = 0.15; sfx('zap'); }
+  }
+  g.flashT = Math.max(0, (g.flashT || 0) - dt);
+}
+function drawWeather() {
+  const w = g.wx; if (!w || !g.inWave) return;
+  const t = g.time, n = w.k === 'snow' ? 110 : w.k === 'sand' ? 90 : 140;
+  ctx.save();
+  if (w.k === 'sand') { ctx.fillStyle = 'rgba(200,150,80,0.22)'; ctx.fillRect(0, 0, W, H); }
+  if (w.k === 'toxic') { ctx.fillStyle = 'rgba(90,160,40,0.10)'; ctx.fillRect(0, 0, W, H); }
+  if (w.k === 'storm') { ctx.fillStyle = 'rgba(20,30,50,0.18)'; ctx.fillRect(0, 0, W, H); if (g.flashT > 0) { ctx.fillStyle = 'rgba(255,255,255,' + g.flashT * 3 + ')'; ctx.fillRect(0, 0, W, H); } }
+  for (let i = 0; i < n; i++) {
+    const r1 = (i * 9301 + 49297) % 233280 / 233280, r2 = (i * 4271 + 1237) % 1000 / 1000;
+    if (w.k === 'snow') { const x = (r1 * W + Math.sin(t + i) * 30 + t * 20) % W, y = (r2 * H + t * (40 + r1 * 40)) % H; ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(x, y, 1.5 + r2 * 2, 0, 6.283); ctx.fill(); }
+    else if (w.k === 'sand') { const x = (r1 * W + t * (300 + r2 * 200)) % (W + 60) - 30, y = r2 * H; ctx.strokeStyle = 'rgba(230,190,120,0.5)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 26, y + 3); ctx.stroke(); }
+    else { const x = (r1 * W + t * 60) % W, y = (r2 * H + t * (700 + r1 * 300)) % H; ctx.strokeStyle = w.k === 'toxic' ? 'rgba(150,255,90,0.55)' : 'rgba(180,200,255,0.45)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 16); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+// the mutant king: when the region's last nest falls, it crawls out of it and must die before the map is clear
+function spawnKing(x, y) {
+  g.kingSpawned = true; const z = spawnZombie('boss', { x, y });
+  if (!z) return; const m = 6 + 2 * rk(); Object.assign(z, { giant: true, hp: z.hp * m, max: z.max * m, w: 175, r: 56, dmg: z.dmg * 2, sp: 30, slamT: 5, callT: 8 });
+  g.banner = { text: '☠ THE MUTANT KING RISES ☠', t: 0, col: '#ff4a6a', sub: 'KILL IT TO CLEAR THE REGION' }; g.shake = 0.6; sfx('boom');
+}
+function updateKing(dt) {
+  for (const z of g.zombies) {
+    if (!z.giant || z.hp <= 0) continue;
+    if ((z.slamT -= dt) <= 0) {                     // ground slam: hurts everything around it
+      z.slamT = 6; boom(z.x, z.y, 220); g.shake = Math.max(g.shake, 0.4); sfx('boom');
+      const hit = (p, d) => Math.hypot(p.x - z.x, p.y - z.y) < d;
+      for (const s of g.soldiers) if (s.hp > 0 && hit(s, 230)) s.hp -= 60 + g.wave * 4;
+      for (const d of g.dogs || []) if (d.hp > 0 && hit(d, 230)) d.hp -= 80;
+      if (!g.hero.dead && hit(g.hero, 230)) g.hero.hp -= 25;
+      for (const s of g.structs) if (s.kind === 'tower' && !s.broken && hit(s, 240)) { s.hp -= 70; s.hitT = 0.2; if (s.hp <= 0) towerBroken(s); }
+      for (const id in g.wallHp) { const q = SEC[id], w = g.wallHp[id]; if (q && Math.hypot(q.x + q.w / 2 - z.x, q.y + q.h / 2 - z.y) < 260) w.hp = Math.max(1, w.hp - w.max * 0.25); }
+    }
+    if ((z.callT -= dt) <= 0) { z.callT = 11; for (let i = 0; i < 5 + rk() * 2; i++) { const a = rand(0, 6.283); spawnZombie('runner', { x: z.x + Math.cos(a) * 120, y: z.y + Math.sin(a) * 80 }); } g.texts.push({ x: z.x, y: z.y - 200, text: 'RAAAWR!', t: 0 }); }
+  }
+}
+function drawKingBar() {
+  const z = g.zombies.find(q => q.giant && q.hp > 0); if (!z) return;
+  ctx.save(); const x = 60, y = 128, w = W - 120;
+  ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x - 4, y - 4, w + 8, 26, 8); ctx.fill(); ctx.fillStyle = '#b02a4a'; rr(ctx, x, y, w * z.hp / z.max, 18, 6); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☠ MUTANT KING', W / 2, y + 9); ctx.restore(); ctx.textBaseline = 'alphabetic';
+}
+function updateWar(dt) { updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
 // ---------- main update ----------
 function update(dt) {
   g.time += dt;
@@ -2218,6 +2425,7 @@ function update(dt) {
   updateSoldiers(dt); heroRepair(dt);
   updateStructs(dt);
   updateZombies(dt);
+  updateWar(dt);
   updateMissiles(dt);
   updateStrike(dt);
   updateGlobs(dt);
@@ -2712,6 +2920,7 @@ function drawTower(s, ghost) {
   if (s.broken) { drawRubble(s.x - 40, s.y - 22, 80, 22); return; }
   if (!ghost && s.hitT > 0) { ctx.save(); ctx.translate(Math.sin(g.time * 60) * 2.5, 0); drawTower(Object.assign({}, s, { hitT: 0 }), false); ctx.restore(); return; }
   if (s.type === 'gun') return drawGunTower(s, ghost);
+  if (s.type === 'sniper' || s.type === 'mortar' || s.type === 'light') return drawWarTower(s, ghost);
   if (TOWER[s.type].kt) return drawKT(s, ghost);
   const T = TOWER[s.type], art = s.type === 'gun' && s.lvl >= 2 ? 'tower_gatling' : T.art;
   const dx = Math.cos(s.ang), flip = T.face !== 0 && Math.abs(dx) > 0.05 && Math.sign(dx) !== T.face;
@@ -2797,6 +3006,7 @@ function drawPadGhost(p) {
   else if (p.kind === 'wall' || p.kind === 'rewall') { const q = SEC[p.wid || p.id]; ctx.save(); ctx.globalAlpha *= 0.45; secBlocks(q, (x, y, w, d) => wallBlock(x, y, w, d, 1, g.wallLvl)); ctx.restore(); }
   else if (p.kind === 'wallup') { ctx.save(); ctx.globalAlpha *= 0.5 + 0.2 * Math.sin(g.time * 4); wallBlock(p.x - 40, p.y - 40, 80, 30, 1, p.lvl); ctx.restore(); }
   else if (p.kind === 'squad2') drawBarracks({ x: p.x, y: p.y }, true);
+  else if (p.kind === 'kennel') drawKennel(p.x, p.y, true);
   else if (p.kind === 'post') { ctx.save(); ctx.globalAlpha *= 0.45; drawPost({ x: p.x, y: p.y, pop: 1 }); ctx.restore(); }
   else if (p.kind === 'gate' || p.kind === 'repair') drawGate(p.gid, g.electric ? 'egate' : 'gate');
   else if (p.kind === 'egate') { for (const gid in g.gates) if (g.gates[gid].hp > 0) drawGate(gid, 'egate'); }
@@ -2954,7 +3164,7 @@ function drawWorld() {
     for (const gid in g.gates) if (!linkOpen(gid)) items.push({ y: GATES[gid].y + GATES[gid].h + 1, d: () => drawGate(gid, false) });
     items.push({ y: HQ.y, d: () => drawHQ() });
     if (g.wallLvl <= 1) for (const [bx, by] of BARRELS) items.push({ y: by, d: () => fireBarrel(bx, by) });
-    for (const s of g.structs) items.push({ y: s.y, d: () => s.carried ? (ctx.save(), ctx.globalAlpha = 0.65, drawTower(s), ctx.restore()) : s.kind === 'bhq' ? (s.broken ? drawRubble(s.x - 70, s.y - 30, 140, 30) : drawHQ(s)) : s.kind === 'post' ? drawPost(s) : s.kind === 'tower' ? drawTower(s) : s.kind === 'barracks' ? drawBarracks(s) : drawTable(s.x, s.y, false, s.pop) });
+    for (const s of g.structs) items.push({ y: s.y, d: () => s.carried ? (ctx.save(), ctx.globalAlpha = 0.65, drawTower(s), ctx.restore()) : s.kind === 'bhq' ? (s.broken ? drawRubble(s.x - 70, s.y - 30, 140, 30) : drawHQ(s)) : s.kind === 'post' ? drawPost(s) : s.kind === 'tower' ? drawTower(s) : s.kind === 'barracks' ? drawBarracks(s) : s.kind === 'kennel' ? drawKennel(s.x, s.y, false) : drawTable(s.x, s.y, false, s.pop) });
     for (const z of g.zombies) items.push({ y: z.y, d: () => drawZombie(z) });
     for (const s of g.soldiers) items.push({ y: s.y, d: () => drawSoldier(s) });
     items.push({ y: g.hero.y, d: drawHero });
@@ -2966,6 +3176,8 @@ function drawWorld() {
   drawFx();
   drawGlobs();
   drawPlane();
+  drawDogs(cs);
+  if (R) for (const s of g.structs) if (s.kind === 'kennel') upright(s.y, cs, () => drawKennel(s.x, s.y, false));
   drawCar(cs);
   drawHeli(cs);
   drawFog(vx, vy, vw, vh);
@@ -2985,6 +3197,7 @@ function drawWorld() {
   for (const p of pads) drawPadLabel(p);
   if (R) uprightText(0);
   ctx.restore();
+  drawNight(ox, oy, cs); drawWeather(); drawKingBar();
   return pads;
 }
 function drawFog(vx, vy, vw, vh) {
@@ -3384,7 +3597,7 @@ window.addEventListener('keyup', e => { if (g) g.keys[e.key.length === 1 ? e.key
 
 // ---------- save / load: the whole run is kept on the device and picked up again from the menu ----------
 const RUN_KEY = 'lg_run_v1';
-const RUN_SKIP = new Set(['fx', 'tracers', 'bolts', 'missiles', 'globs', 'texts', 'arcs', 'bombs', 'plane', 'joy', 'keys', 'pick', 'banner', 'carry', 'heliRk', 'heliAim', 'carAim', 'carPlan', 'bigMap', 'perkOffer']);
+const RUN_SKIP = new Set(['fx', 'tracers', 'bolts', 'missiles', 'globs', 'texts', 'arcs', 'bombs', 'plane', 'joy', 'keys', 'pick', 'banner', 'carry', 'heliRk', 'heliAim', 'carAim', 'carPlan', 'bigMap', 'perkOffer', 'nightC']);
 function runStatics() {
   const m = new Map(), r = {}, add = (k, o) => { if (o && typeof o === 'object') { m.set(o, k); r[k] = o; } };
   STEPS.forEach((o, i) => add('STEPS' + i, o)); AREAS.forEach((o, i) => add('AREAS' + i, o)); SITES.forEach((o, i) => add('SITES' + i, o)); SPOTS.forEach((o, i) => add('SPOTS' + i, o));
@@ -3504,7 +3717,7 @@ window.GAME = {
 };
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
-  get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
+  get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
   openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
