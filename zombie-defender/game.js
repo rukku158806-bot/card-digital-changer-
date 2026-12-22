@@ -1074,7 +1074,7 @@ function pickType() {
 }
 // nothing may appear inside (or right against) the main base, a forward or home base, a corridor or the helipad
 const safeAt = (x, y, m) => (x > C.x0 - m && x < C.x1 + m && y > C.y0 - m && y < C.y1 + m) || nearBases(x, y, m) || false;
-function pushOut(z, m) {
+function spawnClear(z, m) {
   if (!safeAt(z.x, z.y, m)) return;
   for (let r = 80; r < 1600; r += 60) for (let i = 0; i < 16; i++) {
     const a = i * 0.3927 + r * 0.01, x = z.x + Math.cos(a) * r, y = z.y + Math.sin(a) * r;
@@ -1090,7 +1090,7 @@ function spawnZombie(type, at) {
   const sx = P[si - 1][0] + (P[si][0] - P[si - 1][0]) * k, sy = P[si - 1][1] + (P[si][1] - P[si - 1][1]) * k;
   const z = { type, x: at ? at.x : sx + rand(-30, 30), y: at ? at.y : sy + rand(-20, 20), wp: at ? 99 : si, road: path.gate, path: P, off: rand(-42, 42),
     hp: d.hp * m, max: d.hp * m, sp: d.sp * rand(0.9, 1.1), w: d.w, dmg: d.dmg, r: d.w * 0.32, ang: 1.57, walk: rand(0, 4), hitT: 0, atkT: 0, slow: 0 };
-  if (type !== 'nest') pushOut(z, 140);
+  if (type !== 'nest') spawnClear(z, 140);
   g.zombies.push(z);
   return z;
 }
