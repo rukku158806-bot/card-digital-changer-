@@ -860,6 +860,63 @@ const lerpAngle = (a, b, t) => { const d = ((b - a + Math.PI * 3) % (Math.PI * 2
 const angDiff = (a, b) => Math.abs(((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
 const wallUp = id => g.walls.has(id);
 // does the move from (ax,ay) to (bx,by) pass through rect R grown by m?
+// ---------- pathfinding for your own people and vehicles: walls block, gates let them through ----------
+const NAV = { cs: 40, w: 0, h: 0, blk: null, key: '', kt: -1 };
+function navWalls() { const out = []; for (const q of SECTIONS) if (g.walls.has(q.id) && secLive(q)) out.push(q); return out; }
+function navGrid() {
+  if (NAV.kt === g.time && NAV.blk) return NAV;
+  NAV.kt = g.time;
+  const W_ = navWalls(); let key = W_.length + ':'; for (const q of W_) key += (q.x + q.y * 7 + q.w * 13) | 0;
+  if (key === NAV.key && NAV.blk) return NAV;
+  NAV.key = key; NAV.walls = W_;
+  const cs = NAV.cs; NAV.w = Math.ceil((MX1 - MX0) / cs); NAV.h = Math.ceil((MY1 - MY0) / cs); NAV.blk = new Uint8Array(NAV.w * NAV.h);
+  for (const q of W_) {
+    const m = 18, i0 = Math.max(0, Math.floor((q.x - m - MX0) / cs)), i1 = Math.min(NAV.w - 1, Math.floor((q.x + q.w + m - MX0) / cs)), j0 = Math.max(0, Math.floor((q.y - m - MY0) / cs)), j1 = Math.min(NAV.h - 1, Math.floor((q.y + q.h + m - MY0) / cs));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const cx = MX0 + (i + 0.5) * cs, cy = MY0 + (j + 0.5) * cs; if (cx > q.x - m && cx < q.x + q.w + m && cy > q.y - m && cy < q.y + q.h + m) NAV.blk[j * NAV.w + i] = 1; }
+  }
+  return NAV;
+}
+function clearLine(ax, ay, bx, by, r) { for (const q of navGrid().walls) if (segHitsRect(ax, ay, bx, by, q, r)) return false; return true; }
+function navPath(ax, ay, bx, by, r = 14) {
+  const N = navGrid(); if (clearLine(ax, ay, bx, by, r)) return [[bx, by]];
+  const cs = N.cs, W_ = N.w, H_ = N.h, B = N.blk;
+  const cell = (x, y) => [clamp(Math.floor((x - MX0) / cs), 0, W_ - 1), clamp(Math.floor((y - MY0) / cs), 0, H_ - 1)];
+  const free = ([i, j]) => { if (!B[j * W_ + i]) return j * W_ + i; for (let rr_ = 1; rr_ < 4; rr_++) for (let dj = -rr_; dj <= rr_; dj++) for (let di = -rr_; di <= rr_; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < W_ && jj < H_ && !B[jj * W_ + ii]) return jj * W_ + ii; } return -1; };
+  const s0 = free(cell(ax, ay)), s1 = free(cell(bx, by)); if (s0 < 0 || s1 < 0) return [[bx, by]];
+  // A* on the grid (8 directions, no corner cutting)
+  const gx = s1 % W_, gy = (s1 / W_) | 0, G = new Float32Array(W_ * H_).fill(1e9), from = new Int32Array(W_ * H_).fill(-1), shut = new Uint8Array(W_ * H_);
+  const heap = [], push = (n, f) => { heap.push([f, n]); let k = heap.length - 1; while (k) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r_ = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r_ < heap.length && heap[r_][0] < heap[m][0]) m = r_; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top[1]; };
+  const hh = n => { const dx = Math.abs(n % W_ - gx), dy = Math.abs(((n / W_) | 0) - gy); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy); };
+  G[s0] = 0; push(s0, hh(s0)); let it = 0, found = false;
+  while (heap.length && it++ < 14000) {
+    const n = pop(); if (shut[n]) continue; shut[n] = 1; if (n === s1) { found = true; break; }
+    const i = n % W_, j = (n / W_) | 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue; const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= W_ || jj >= H_) continue;
+      const m = jj * W_ + ii; if (B[m] || shut[m]) continue; if (di && dj && (B[j * W_ + ii] || B[jj * W_ + i])) continue;
+      const ng = G[n] + (di && dj ? 1.414 : 1); if (ng < G[m]) { G[m] = ng; from[m] = n; push(m, ng + hh(m)); }
+    }
+  }
+  if (!found) return [[bx, by]];
+  const pts = []; for (let n = s1; n >= 0 && n !== s0; n = from[n]) pts.push([MX0 + (n % W_ + 0.5) * cs, MY0 + (((n / W_) | 0) + 0.5) * cs]);
+  pts.reverse(); pts.push([bx, by]);
+  // pull the string: skip corners we can see past
+  const out = []; let cx = ax, cy = ay, k = 0;
+  while (k < pts.length) { let far = k; for (let q = pts.length - 1; q > k; q--) if (clearLine(cx, cy, pts[q][0], pts[q][1], r)) { far = q; break; } out.push(pts[far]); [cx, cy] = pts[far]; k = far + 1; }
+  return out;
+}
+// move a unit toward a target the way a person would: around walls, through gates
+function walkTo(u, tx, ty, sp, dt, r = 14) {
+  if (!u.np || Math.abs(u.npx - tx) + Math.abs(u.npy - ty) > 60 || (u.npT = (u.npT || 0) - dt) <= 0 || u.npK !== NAV.key) { u.np = navPath(u.x, u.y, tx, ty, r); u.npx = tx; u.npy = ty; u.npT = 1.2 + Math.random() * 0.6; u.npK = NAV.key; }
+  else if (u.np.length) u.np[u.np.length - 1] = [tx, ty];
+  let p = u.np[0]; while (p && u.np.length > 1 && Math.hypot(p[0] - u.x, p[1] - u.y) < 12) { u.np.shift(); p = u.np[0]; }
+  if (!p) return null;
+  const dx = p[0] - u.x, dy = p[1] - u.y, d = Math.hypot(dx, dy); if (d < 6) return null;
+  const k = Math.min(1, sp * dt / d); u.x += dx * k; u.y += dy * k;
+  collideWalls(u, r, false);
+  return Math.atan2(dy, dx);
+}
 function segHitsRect(ax, ay, bx, by, R, m) {
   const x0 = R.x - m, x1 = R.x + R.w + m, y0 = R.y - m, y1 = R.y + R.h + m, dx = bx - ax, dy = by - ay;
   let t0 = 0, t1 = 1;
@@ -983,7 +1040,7 @@ function spawnNests(a, n, relax) {
   const cands = [];
   for (let i = 0; i < 600 && cands.length < n; i++) {
     const x = rand(a.x0 + 160, a.x1 - 160), y = rand(Math.max(MY0, a.y0) + 160, Math.min(a.y1, MY1 - 200) - 160);
-    if (distToPath(x, y) < 130 || Math.hypot(x - HQ.x, y - HQ.y) < (relax ? 900 : 700) || (relax && g.lastNest && Math.hypot(x - g.lastNest.x, y - g.lastNest.y) < 900) || nests().some(c => Math.hypot(c.x - x, c.y - y) < (relax ? 450 : 600)) || cands.some(c => Math.hypot(c.x - x, c.y - y) < 600) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 150) || nearBases(x, y, 260) || (relax ? SITES.some(q => baseOf(q.area) && Math.hypot(q.x - x, q.y - y) < 750) : SITES.some(q => Math.hypot(q.x - x, q.y - y) < 750))) continue;
+    if (distToPath(x, y) < 130 || Math.hypot(x - HQ.x, y - HQ.y) < (relax ? 900 : 700) || (relax && g.lastNest && Math.hypot(x - g.lastNest.x, y - g.lastNest.y) < 900) || nests().some(c => Math.hypot(c.x - x, c.y - y) < (relax ? 450 : 600)) || cands.some(c => Math.hypot(c.x - x, c.y - y) < 600) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 150) || nearBases(x, y, 650) || safeAt(x, y, 650) || (relax ? SITES.some(q => baseOf(q.area) && Math.hypot(q.x - x, q.y - y) < 750) : SITES.some(q => Math.hypot(q.x - x, q.y - y) < 750))) continue;
     cands.push({ x, y });
   }
   for (const c of cands) {
@@ -1109,6 +1166,7 @@ function pickType() {
 }
 // nothing may appear inside (or right against) the main base, a forward or home base, a corridor or the helipad
 const safeAt = (x, y, m) => (x > C.x0 - m && x < C.x1 + m && y > C.y0 - m && y < C.y1 + m) || nearBases(x, y, m) || false;
+const SPAWN_GAP = 450;   // no zombie may appear closer than this to any base, corridor or the main base
 function spawnClear(z, m) {
   if (!safeAt(z.x, z.y, m)) return;
   for (let r = 80; r < 1600; r += 60) for (let i = 0; i < 16; i++) {
@@ -1125,7 +1183,7 @@ function spawnZombie(type, at) {
   const sx = P[si - 1][0] + (P[si][0] - P[si - 1][0]) * k, sy = P[si - 1][1] + (P[si][1] - P[si - 1][1]) * k;
   const z = { type, x: at ? at.x : sx + rand(-30, 30), y: at ? at.y : sy + rand(-20, 20), wp: at ? 99 : si, road: path.gate, path: P, off: rand(-42, 42),
     hp: d.hp * m, max: d.hp * m, sp: d.sp * rand(0.9, 1.1) * (1 + 0.05 * rk()), w: d.w, dmg: d.dmg, r: d.w * 0.32, ang: 1.57, walk: rand(0, 4), hitT: 0, atkT: 0, slow: 0 };
-  if (type !== 'nest') spawnClear(z, 140);
+  if (type !== 'nest') spawnClear(z, SPAWN_GAP);
   g.zombies.push(z);
   return z;
 }
@@ -1485,9 +1543,8 @@ function updateSoldiers(dt) {
       if (Math.hypot(px - s.x, py - s.y) < 40) { const o = s.job.o; o.hp = Math.min(o.max * (s.chief ? 1 : FIX_TO), o.hp + o.max * (s.chief ? 0.14 : 0.05) * dt); if (Math.random() < dt * 5) g.fx.push({ k: 'spark', x: s.job.fx + rand(-14, 14), y: s.job.fy - rand(10, 40), t: 0, life: 0.35 }); }
     } else if (B) { const o = s.chief ? [0, 75] : B.home ? HSLOT[s.k % HSLOT.length] : s.k >= 4 ? [s.k % 2 ? 110 : -110, 6] : OSLOT[s.k]; px = clamp(s.home.x + o[0], B.x0 + 50, B.x1 - 50); py = clamp(s.home.y + o[1], B.y0 + 50, B.y1 - 40); }
     else [px, py] = POSTS[s.i];
-    if (net && !help) [px, py] = navTo(s, px, py);
-    const dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy), run = th ? 190 : 150;
-    if (d > 6) { const k = Math.min(1, run * dt / d); s.x += dx * k; s.y += dy * k; s.walk += run * dt / 16; s.ang = Math.atan2(dy, dx); }
+    const run = th ? 190 : 150, mv = walkTo(s, px, py, run, dt, 14);
+    if (mv != null) { s.walk += run * dt / 16; s.ang = mv; }
     s.hp = Math.min(s.max, s.hp + 3 * dt);
     s.cd -= dt;
     const z = nearestZombie(s, 300);
@@ -1780,7 +1837,8 @@ const homeOf = c => c.o ? { x: c.o.x1 - 75, y: c.o.y1 - 60 } : carHome();
 const inHome = (c, x, y) => c.o ? x > c.o.x0 && x < c.o.x1 && y > c.o.y0 && y < c.o.y1 : inMain(x, y);
 const homeGates = c => c.o ? [...'NSWE'].map(k => GATES[c.o.id + k]).filter(G => G && G.out && G.inn) : MAIN_GATES.map(k => GATES[k]);
 function carGate(c, ax, ay, bx, by) { let best = null, bd = 1e9; for (const G of homeGates(c)) { const d = Math.hypot(G.inn[0] - ax, G.inn[1] - ay) + Math.hypot(G.out[0] - bx, G.out[1] - by); if (d < bd) { bd = d; best = G; } } return best; }
-function carRoute(c, tx, ty) {
+function carRoute(c, tx, ty) { return navPath(c.x, c.y, tx, ty, 26); }
+function carRouteOld(c, tx, ty) {
   const a = inHome(c, c.x, c.y), b = inHome(c, tx, ty);
   if (a === b) return [[tx, ty]];
   const G = carGate(c, a ? c.x : tx, a ? c.y : ty, a ? tx : c.x, a ? ty : c.y);
@@ -1853,13 +1911,15 @@ function updateOneCar(c, dt) {
       if (c.st === 'home') { c.st = 'park'; c.ang = -1.57; }
       else if (c.st === 'run') { c.st = 'check'; c.wait = CAR_CHECK; }
       else if (c.st === 'check' || c.st === 'fight') {}
-      else { c.st = 'patrol'; c.loop = ((c.loop || 0) + 1) % 4; const a = c.loop * 1.571 + 0.785; c.path = [[c.tx + Math.cos(a) * 170, c.ty + Math.sin(a) * 110]]; }
+      else { c.st = 'patrol'; c.loop = ((c.loop || 0) + 1) % 4; const a = c.loop * 1.571 + 0.785; c.path = carRoute(c, c.tx + Math.cos(a) * 170, c.ty + Math.sin(a) * 110); }
     }
     const t = c.st === 'check' || c.st === 'fight' ? null : c.path[0];
     if (t) {
       const dx = t[0] - c.x, dy = t[1] - c.y, d = Math.hypot(dx, dy), sp = c.st === 'patrol' ? 170 : c.st === 'run' ? 230 : 300;
       if (d < 12) c.path.shift();
-      else { const want = Math.atan2(dy, dx); let da = want - c.ang; while (da > Math.PI) da -= 6.283; while (da < -Math.PI) da += 6.283; c.ang += da * Math.min(1, dt * 7); const k = Math.min(1, sp * dt / d); c.x += dx * k; c.y += dy * k; }
+      else { const want = Math.atan2(dy, dx); let da = want - c.ang; while (da > Math.PI) da -= 6.283; while (da < -Math.PI) da += 6.283; c.ang += da * Math.min(1, dt * 7); const k = Math.min(1, sp * dt / d); c.x += dx * k; c.y += dy * k; collideWalls(c, 24, false); }
+      // walls change: work the route out again now and then
+      if ((c.rtT = (c.rtT || 0) - dt) <= 0 && c.path.length) { c.rtT = 2; const e = c.path[c.path.length - 1]; c.path = carRoute(c, e[0], e[1]); }
     }
   }
   // zombies that reach it hurt it; it runs small ones over
@@ -1902,7 +1962,7 @@ function updateCrew(c, dt) {
     if (!q.out) { q.x = c.x; q.y = c.y; if (c.st === 'park') q.hp = Math.min(crewMax(q), q.hp + crewMax(q) * 0.2 * dt); if (fight) { q.out = true; q.ox = rand(-70, 70); q.oy = rand(30, 70) * (q.i % 2 ? 1 : -1); } continue; }
     // on foot: hold a spot near the car, or run back to it
     const tx = fight ? c.x + q.ox : c.x, ty = fight ? c.y + q.oy : c.y, dx = tx - q.x, dy = ty - q.y, d = Math.hypot(dx, dy);
-    if (d > 6) { const sp = fight ? 150 : 260, k = Math.min(1, sp * dt / d); q.x += dx * k; q.y += dy * k; q.walk += dt * 8; q.ang = Math.atan2(dy, dx); }
+    if (d > 6) { const mv = walkTo(q, tx, ty, fight ? 150 : 260, dt, 12); if (mv != null) { q.walk += dt * 8; q.ang = mv; } }
     if (!fight && d < 20) { q.out = false; continue; }
     for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && Math.hypot(z.x - q.x, z.y - q.y) < 26 + z.r) q.hp -= (z.dmg || 8) * dt;
     q.cd -= dt;
@@ -2433,7 +2493,7 @@ function updateLt(dt) {
       return;
     }
   }
-  if (tx != null) { const dx = tx - L.x, dy = ty - L.y, d = Math.hypot(dx, dy); if (d > 6) { const k = Math.min(1, 190 * dt / d); L.x += dx * k; L.y += dy * k; L.walk += dt * 8; if (!z) L.ang = Math.atan2(dy, dx); if (L.st !== 'heal') L.st = 'walk'; } else if (L.st === 'walk') L.st = 'idle'; }
+  if (tx != null) { const mv = Math.hypot(tx - L.x, ty - L.y) > 6 ? walkTo(L, tx, ty, 190, dt, 14) : null; if (mv != null) { L.walk += dt * 8; if (!z) L.ang = mv; if (L.st !== 'heal') L.st = 'walk'; } else if (L.st === 'walk') L.st = 'idle'; }
 }
 function drawLt(cs) {
   const L = g.lt; if (!L || L.hp <= 0) return;
@@ -2512,7 +2572,7 @@ function updateDogs(dt) {
       let best = null, bv = 1e9; for (const z of g.zombies) { if (z.hp <= 0 || z.type === 'nest' || z.giant) continue; const dh = Math.hypot(z.x - d.hx, z.y - d.hy); if (dh > 700) continue; const v = Math.hypot(z.x - d.x, z.y - d.y) * (z.type === 'runner' || z.type === 'exploder' || z.type === 'spitter' ? 0.4 : 1) * (z.type === 'brute' || z.type === 'boss' ? 3 : 1); if (v < bv) { bv = v; best = z; } }
       d.tgt = best; }
     const z = d.tgt && d.tgt.hp > 0 ? d.tgt : null, tx = z ? z.x : d.hx + (d.i - 1) * 30, ty = z ? z.y : d.hy + 40, dx = tx - d.x, dy = ty - d.y, dd = Math.hypot(dx, dy);
-    if (dd > (z ? 22 + z.r : 8)) { const k = Math.min(1, (z ? 250 : 160) * dt / dd); d.x += dx * k; d.y += dy * k; d.ang = Math.atan2(dy, dx); d.walk += dt * 14; }
+    if (dd > (z ? 22 + z.r : 8)) { const mv = walkTo(d, tx, ty, z ? 250 : 160, dt, 12); if (mv != null) { d.ang = mv; d.walk += dt * 14; } }
     else if (z && (d.cd -= dt) <= 0) { d.cd = 0.45; hurtZombie(z, 7 + g.wave * 0.9, d); z.slow = 0.5; }
     for (const q of g.zombies) if (q.hp > 0 && q.type !== 'nest' && Math.abs(q.x - d.x) < 30 + q.r && Math.abs(q.y - d.y) < 30 + q.r) d.hp -= (q.dmg || 8) * 0.6 * dt;
     if (d.hp <= 0) { d.rt = 15; g.texts.push({ x: d.x, y: d.y - 40, text: '🐕 back in 15s', t: 0 }); }
