@@ -3547,6 +3547,13 @@ function drawWorld() {
     const main = ctx; ctx = R3D.groundCtx(ox, oy, vw, vh); groundLayer(pads, true); ctx = main;
     R3D.render(g, ox, oy, vw, vh, pads);
     for (const p of pads) if (hasGhost(p)) { const y = ghostY(p); upright(y, cs, () => drawPadGhost(p)); }
+    // people and zombies: the same drawn characters as the 2D view, standing up in the 3D scene
+    g.sprites3d = true;
+    const ppl = [], inV = (x, y) => x > vx - 120 && x < vx + vw + 120 && y > vy - 60 && y < vy + vh + 200;
+    for (const z of g.zombies) if (z.type !== 'nest' && inV(z.x, z.y)) ppl.push({ y: z.y, d: () => drawZombie(z) });
+    for (const s of g.soldiers) if (s.hp > 0 && inV(s.x, s.y)) ppl.push({ y: s.y, d: () => drawSoldier(s) });
+    if (!g.hero.dead) ppl.push({ y: g.hero.y, d: drawHero });
+    ppl.sort((a, b) => a.y - b.y); for (const it of ppl) upright(it.y, cs, it.d);
     uprightText(cs);
   } else {
     ctx.fillStyle = theme().edge; ctx.fillRect(vx - 40, vy - 40, vw + 80, vh + 80);
