@@ -760,12 +760,48 @@ function drawArt(k, x, y, w, o = {}) {
   ctx.restore();
 }
 // character sheets: 4 rows (SE, SW, NE, NW) × 4 frames of 80×104
-function drawChar(k, x, fy, w, frame, ang, hit) {
+// o (people only): { u: the unit, to animate it (bob and lean when moving, breathing when still, recoil when firing), gear: 'commander' | 'lt' }
+function drawChar(k, x, fy, w, frame, ang, hit, o) {
   const sh = CH[k]; if (!sh || !sh.img) return;
   if (hit && !sh.hit) sh.hit = tinted(sh.img, k === 'boss' ? '#ff1a1a' : '#ffffff', k === 'boss' ? 0.55 : 0.65);
   const ca = Math.cos(ang), sa = Math.sin(ang), row = (sa < -0.25 ? 2 : 0) + (ca < 0 ? 1 : 0);
-  const sc = w / 46 * 0.62, dw = 80 * sc, dh = 104 * sc, col = ((frame % 4) + 4) % 4, cw = sh.img.width / 4, chh = sh.img.height / 4;
-  ctx.drawImage(hit ? sh.hit : sh.img, col * cw, row * chh, cw, chh, x - dw / 2, fy - dh + 5 * sc, dw, dh);
+  const sc = w / 46 * 0.62, dw = 80 * sc, dh = 104 * sc, cw = sh.img.width / 4, chh = sh.img.height / 4;
+  let col = ((frame % 4) + 4) % 4;
+  if (!o) { ctx.drawImage(hit ? sh.hit : sh.img, col * cw, row * chh, cw, chh, x - dw / 2, fy - dh + 5 * sc, dw, dh); return; }
+  const u = o.u || {}, t = g.time, mv = u.lx != null && Math.hypot(u.x - u.lx, u.y - u.ly) > 0.4; u.lx = u.x; u.ly = u.y;
+  const fire = u.shotT != null && t - u.shotT < 0.09, back = row >= 2, side = ca < 0 ? -1 : 1;
+  ctx.save(); ctx.translate(x, fy);
+  if (mv) { ctx.translate(0, -Math.abs(Math.sin(frame * 1.571)) * 2.6 * sc); ctx.transform(1, 0, -0.07 * side, 1, 0, 0); }
+  else { col = 0; ctx.scale(1, 1 + 0.018 * Math.sin(t * 3 + (u.i || 0))); }
+  if (fire) ctx.translate(-ca * 3 * sc, -sa * 1.5 * sc);
+  const L0 = -dw / 2, T0 = -dh + 5 * sc, P = (px, py) => [L0 + px * sc, T0 + py * sc];
+  // the commander's cape: behind him when he faces us, over his back when he walks away
+  const cape = () => { const sw = Math.sin(t * 3 + frame) * 3 + (mv ? -side * 5 : 0), [ax, ay] = back ? P(30, 31) : P(27, 30), [bx] = back ? P(50, 31) : P(53, 30), [, cy] = P(0, back ? 68 : 76);
+    ctx.fillStyle = back ? '#b01c28' : '#7a1018'; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, ay); ctx.quadraticCurveTo(bx + 4 * sc, (ay + cy) / 2, bx + (4 + sw) * sc, cy); ctx.lineTo(ax + (-4 + sw) * sc, cy); ctx.quadraticCurveTo(ax - 4 * sc, (ay + cy) / 2, ax, ay); ctx.fill();
+    ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 1.2 * sc; ctx.beginPath(); ctx.moveTo(ax + (-4 + sw) * sc, cy); ctx.lineTo(bx + (4 + sw) * sc, cy); ctx.stroke(); };
+  if (o.gear === 'commander' && !back) cape();
+  ctx.drawImage(hit ? sh.hit : sh.img, col * cw, row * chh, cw, chh, L0, T0, dw, dh);
+  if (o.gear === 'commander') {
+    if (back) cape();
+    // red beret, pulled down to one side, with a gold badge
+    const [hx, hy] = P(40, 12); ctx.save(); ctx.translate(hx, hy); ctx.rotate(-0.22 * side);
+    ctx.fillStyle = '#c41e2c'; ctx.beginPath(); ctx.ellipse(side * 2 * sc, 0, 14 * sc, 6.5 * sc, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#e8343f'; ctx.beginPath(); ctx.ellipse(side * 6 * sc, -2.5 * sc, 7 * sc, 3.5 * sc, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#5a0a10'; ctx.fillRect(-12 * sc, 3.5 * sc, 24 * sc, 2 * sc);
+    if (!back) { ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(-side * 6 * sc, 1 * sc, 2.4 * sc, 0, 6.283); ctx.fill(); }
+    ctx.restore();
+  } else if (o.gear === 'lt') {
+    // officer's peaked cap and gold shoulder boards
+    const [hx, hy] = P(40, 12);
+    ctx.fillStyle = '#1c2850'; ctx.beginPath(); ctx.ellipse(hx, hy - 1 * sc, 14 * sc, 6 * sc, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#26366a'; ctx.fillRect(hx - 11 * sc, hy, 22 * sc, 6 * sc);
+    ctx.fillStyle = '#ffd24a'; ctx.fillRect(hx - 11 * sc, hy + 3 * sc, 22 * sc, 2 * sc);
+    if (!back) { ctx.fillStyle = '#0c0c10'; ctx.beginPath(); ctx.ellipse(hx + side * 2 * sc, hy + 6.5 * sc, 11 * sc, 3 * sc, 0, 0, 3.1416); ctx.fill(); ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(hx, hy + 1 * sc, 2 * sc, 0, 6.283); ctx.fill(); }
+    ctx.fillStyle = '#ffd24a'; for (const px of [27, 53]) { const [ex, ey] = P(px, 31); ctx.fillRect(ex - 3.5 * sc, ey - 1.5 * sc, 7 * sc, 3 * sc); }
+  }
+  // a gold glint of brass when firing
+  if (fire && Math.random() < 0.5) { const [ex, ey] = P(40 + side * 8, 46); ctx.fillStyle = '#ffd24a'; ctx.fillRect(ex - side * (t * 900 % 8) * sc, ey - (t * 700 % 6) * sc, 2 * sc, 1.2 * sc); }
+  ctx.restore();
 }
 
 // ---------- save ----------
@@ -1450,6 +1486,7 @@ function nearestZombie(p, range, filter) {
   return best;
 }
 function shoot(from, mx, my, z, dmg, col) {
+  if (from && !from.kind) from.shotT = g.time;
   g.tracers.push({ x0: mx, y0: my, x1: z.x + rand(-5, 5), y1: z.y - z.w * 0.55 + rand(-5, 5), t: 0, col });
   g.fx.push({ k: 'mflash', x: mx, y: my, a: Math.atan2(z.y - z.w * 0.55 - my, z.x - mx), f: Math.floor(rand(0, 6)), sz: from && from.kind ? 64 : 40, t: 0, life: 0.06 });
   if (Math.random() < 0.35) g.fx.push({ k: 'blood', x: z.x + rand(-6, 6), y: z.y - z.w * 0.45, t: 0, life: 0.3, sz: z.w * 0.9, flip: Math.random() < 0.5 });
@@ -1971,7 +2008,7 @@ function updateCrew(c, dt) {
   }
 }
 function drawCrew(c, cs) {
-  for (const q of c.crew) if (q.out) upright(q.y, cs, () => { drawChar(q.hero ? 'commander' : 'soldier3', q.x, q.y, q.hero ? 52 : 44, Math.floor(q.walk), q.ang, false); if (q.hero) { ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('★ PATROL HERO', q.x, q.y - 62); ctx.fillStyle = '#ffd24a'; ctx.fillText('★ PATROL HERO', q.x, q.y - 62); } });
+  for (const q of c.crew) if (q.out) upright(q.y, cs, () => { drawChar(q.hero ? 'commander' : 'soldier3', q.x, q.y, q.hero ? 52 : 44, Math.floor(q.walk), q.ang, false, { u: q, gear: q.hero ? 'commander' : null }); if (q.hero) { ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('★ PATROL HERO', q.x, q.y - 62); ctx.fillStyle = '#ffd24a'; ctx.fillText('★ PATROL HERO', q.x, q.y - 62); } });
 }
 function drawCarGround() {
   for (const c of g.bcars || []) if (g.obs.includes(c.o)) parkMark(homeOf(c));
@@ -2361,7 +2398,7 @@ function drawTrenchGround() {
 }
 function drawTrenchMen(cs) {
   for (const t of g.trenches || []) {
-    for (const m of t.men) if (m.hp > 0) upright(m.y, cs, () => { drawChar('soldier4', m.x, m.y + 4, 38, 0, m.ang, false); if (m.hp < trMax()) bar(m.x, m.y - 52, 28, 4, m.hp / trMax(), '#5bea4a'); });
+    for (const m of t.men) if (m.hp > 0) upright(m.y, cs, () => { drawChar('soldier4', m.x, m.y + 4, 38, 0, m.ang, false, { u: m }); if (m.hp < trMax()) bar(m.x, m.y - 52, 28, 4, m.hp / trMax(), '#5bea4a'); });
   }
 }
 // ---------- fortifications: a build menu for the defence line outside the walls ----------
@@ -2401,6 +2438,7 @@ function drawFortMenu() {
   }
   if (ltOn()) { const a = areaRow(); ctx.fillStyle = '#1f4a7a'; rr(ctx, a.x, a.y, a.w, a.h, 14); ctx.fill(); ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 18px system-ui'; ctx.fillText('🎖 FORTIFY AN AREA: tap it, he plans it all', a.x + a.w / 2, a.y + a.h / 2);
     if ((g.orders || []).length) { ctx.fillStyle = '#ff9a7a'; ctx.font = '800 14px system-ui'; ctx.fillText(g.orders.length + ' jobs waiting · tap here to cancel them all (coins back)', W / 2, a.y + a.h + 22); } }
+  if (!ltOn()) { ctx.textAlign = 'center'; ctx.fillStyle = '#ffd24a'; ctx.font = '800 15px system-ui'; ctx.fillText('🎖 Your LT comes out of the bunker once every soldier is trained (squad ' + Math.min(4, g.squadLvl || 0) + '/4 · barracks 2 ' + (g.b2 ? '✔' : '✘') + ')', W / 2, 210 + 4 * 122 + 6); }
   const cl = { x: W / 2, y: 210 + 4 * 122 + (ltOn() ? 140 : 40) }; ctx.textAlign = 'center'; ctx.fillStyle = '#6a6f78'; rr(ctx, cl.x - 90, cl.y - 26, 180, 52, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 20px system-ui'; ctx.fillText('CLOSE', cl.x, cl.y + 1);
   ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
@@ -2429,7 +2467,9 @@ const pending = k => (g.orders || []).filter(o => o.k === k).length;
 const fortFull = k => FORTS[k].n() + pending(k) >= FORTS[k].max;
 const ltOn = () => !!g.lt;
 const ltMax = () => 120 + 15 * g.wave;
-function ltArrive() { const h = HQ; g.lt = { x: h.x - 60, y: h.y + 60, hp: ltMax(), st: 'idle', cd: 0, walk: 0, ang: 1.57, rt: 0, bt: 0, noLight: false }; g.orders = g.orders || []; g.wireSpots = g.wireSpots || [];
+const soldiersDone = () => g.squadLvl >= 4 && !!g.b2;
+function ltArrive() { const h = HQ; g.lt = { x: h.x, y: h.y + 20, hp: ltMax(), st: 'idle', cd: 0, walk: 0, ang: 1.57, rt: 0, bt: 0, noLight: false }; g.orders = g.orders || []; g.wireSpots = g.wireSpots || [];
+  g.texts.push({ x: h.x, y: h.y - 60, text: '🎖 The LT steps out of the bunker', t: 0 });
   g.banner = { text: '🎖 SECOND IN COMMAND REPORTING', t: 0, col: '#ffd24a', sub: 'TAP 🏗 FORTIFY → 🎖 ORDER: HE BUILDS AND REPAIRS THE DEFENCE LINE' }; }
 function addOrder(k, x, y, silent) {
   const F = FORTS[k], c = fortCost(k) + F.step * pending(k);
@@ -2479,14 +2519,14 @@ function ltNextJob(L) {
   return null;
 }
 function updateLt(dt) {
-  if (!g.lt && g.done.has('squad')) ltArrive();
+  if (!g.lt && soldiersDone()) ltArrive();
   const L = g.lt; if (!L) return;
   if (L.hp <= 0) { if ((L.rt -= dt) <= 0) Object.assign(L, { hp: ltMax(), x: HQ.x - 60, y: HQ.y + 60, st: 'idle', job: null }); return; }
   for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && Math.abs(z.x - L.x) < 26 + z.r && Math.abs(z.y - L.y) < 26 + z.r) L.hp -= (z.dmg || 8) * dt;
   if (L.hp <= 0) { L.rt = 25; L.job = null; L.st = 'idle'; g.texts.push({ x: L.x, y: L.y - 60, text: '🎖 Lieutenant down! Back in 25s', t: 0 }); sfx('lose'); return; }
   // fight back
   L.cd -= dt; const z = nearestZombie(L, 300);
-  if (z && L.cd <= 0) { L.cd = 0.3; L.ang = Math.atan2(z.y - L.y, z.x - L.x); shoot(null, L.x + Math.cos(L.ang) * 16, L.y - 30, z, (5 + g.wave * 0.8) * (1 + 0.15 * perk('fire')), '#ffd24a'); }
+  if (z && L.cd <= 0) { L.cd = 0.3; L.ang = Math.atan2(z.y - L.y, z.x - L.x); shoot(L, L.x + Math.cos(L.ang) * 16, L.y - 30, z, (5 + g.wave * 0.8) * (1 + 0.15 * perk('fire')), '#ffd24a'); }
   // defend first: any base, building or part of the defence line under attack pulls him off his jobs
   if (L.st !== 'heal' && (L.dT = (L.dT || 0) - dt) <= 0) { L.dT = 0.5; L.def = ltThreat(L); }
   if (L.st !== 'heal' && L.def && L.def.hp > 0) {
@@ -2519,7 +2559,7 @@ function updateLt(dt) {
 function drawLt(cs) {
   const L = g.lt; if (!L || L.hp <= 0) return;
   upright(L.y, cs, () => {
-    drawChar('lt', L.x, L.y, 50, L.st === 'walk' || L.st === 'heal' ? Math.floor(L.walk) : 0, L.ang, false);
+    drawChar('lt', L.x, L.y, 50, Math.floor(L.walk), L.ang, false, { u: L, gear: 'lt' });
     ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; const lb = L.st === 'defend' ? '🎖 LT ⚔' : '🎖 LT'; ctx.strokeText(lb, L.x, L.y - 70); ctx.fillStyle = L.st === 'defend' ? '#ff9a6a' : '#ffd24a'; ctx.fillText(lb, L.x, L.y - 70);
     bar(L.x, L.y - 62, 40, 5, L.hp / ltMax(), '#ffd24a');
     if (L.st === 'build' && L.job) bar(L.x, L.y - 84, 50, 6, Math.min(1, L.bt / L.job.t), '#7fe8ff');
@@ -3397,13 +3437,13 @@ function drawHero() {
   if (h.dead) return;
   // the commander: gold ring at his feet so he stands out in a crowd
   ctx.save(); ctx.strokeStyle = 'rgba(255,210,74,0.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(h.x, h.y, 22, 9, 0, 0, 6.283); ctx.stroke(); ctx.restore();
-  drawChar(CH.commander ? 'commander' : 'hero', h.x, h.y, 56, Math.floor(h.walk), h.ang, h.hitT > 0);
+  drawChar(CH.commander ? 'commander' : 'hero', h.x, h.y, 56, Math.floor(h.walk), h.ang, h.hitT > 0, { u: h, gear: 'commander' });
 }
 // who wears what: green = main base, desert = forward and home bases, white = base heroes, grey = car crews, teal = trenches, navy = the LT
 const roleSkin = s => s.chief ? 'elite' : s.home && s.home.ob ? 'soldier2' : 'soldier1';
 function drawSoldier(s) {
   if (s.hp <= 0) return;
-  drawChar(roleSkin(s), s.x, s.y, s.chief ? 54 : 46, Math.floor(s.walk), s.ang, false);
+  drawChar(roleSkin(s), s.x, s.y, s.chief ? 54 : 46, Math.floor(s.walk), s.ang, false, { u: s });
 }
 function drawFx() {
   for (const t of g.tracers) {

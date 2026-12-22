@@ -4,8 +4,8 @@ from PIL import Image
 import colorsys
 src = Image.open('art/ch_soldier1.png').convert('RGBA')
 LOOKS = {   # name: (helmet colour, uniform colour, helmet height)
-  'commander': ((200, 30, 40), (58, 60, 68), 27),     # black uniform, crimson beret
-  'lt':        ((230, 180, 50), (40, 60, 120), 27),   # navy uniform, gold officer's helmet
+  'commander': ((52, 38, 30), (58, 60, 68), 27),     # black uniform, short dark hair (the beret is drawn on top in game)
+  'lt':        ((70, 48, 30), (40, 60, 120), 27),     # navy uniform, brown hair (the officer's cap is drawn on top in game)
   'elite':     ((40, 40, 46), (215, 220, 228), 27),   # arctic white uniform, black helmet
 }
 for name, (hc, uc, hh) in LOOKS.items():
