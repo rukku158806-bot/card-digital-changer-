@@ -902,7 +902,7 @@ const AREAS = [
   { id: 'home', name: 'HOME CAMP', x0: 250, x1: 1550, y0: 1250, y1: MY1, wave: 0, nests: 0 },
   { id: 'west', name: 'WEST FIELDS', x0: MX0, x1: 250, y0: 700, y1: MY1, wave: 3, nests: 1, site: { x: -750, y: 1900, dir: [-1, 0], cost: 500 } },
   { id: 'east', name: 'EAST RIDGE', x0: 1550, x1: MX1, y0: 700, y1: MY1, wave: 5, nests: 1, site: { x: 2550, y: 1900, dir: [1, 0], cost: 700 } },
-  { id: 'north', name: 'NORTH WOODS', x0: MX0, x1: MX1, y0: -1000, y1: 1250, wave: 7, nests: 2, site: { x: -500, y: -420, dir: [0, -1], cost: 900 } },
+  { id: 'north', name: 'NORTH WOODS', x0: MX0, x1: MX1, y0: -1000, y1: 1250, wave: 7, nests: 2, site: { x: 250, y: 50, dir: [0, -1], cost: 900 } },
   { id: 'far', name: 'FAR NORTH', x0: MX0, x1: MX1, y0: MY0, y1: -1000, wave: 10, nests: 3 },
 ];
 // ---------- full bases: each of three areas has a site where you can found a second home base ----------
@@ -3345,7 +3345,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
