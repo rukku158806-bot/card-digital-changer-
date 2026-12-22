@@ -3295,7 +3295,8 @@ function play() { audioInit(); clearRun(); newGame(); state = 'play'; show(null)
 function pause() { if (state !== 'play') return; state = 'pause'; show('pause'); saveRun(); }
 function resume() { state = 'play'; show(null); $('pauseBtn').style.display = 'block'; }
 function soundLabel() { $('soundBtn').textContent = 'Sound: ' + (save.sound ? 'On' : 'Off'); }
-$('playBtn').onclick = () => { if (runInfo() && !confirm('Start a new game? Your saved game will be replaced.')) return; play(); };
+let newArm = 0;
+$('playBtn').onclick = () => { if (runInfo() && Date.now() - newArm > 4000) { newArm = Date.now(); $('playBtn').textContent = 'Tap again: replace saved game'; setTimeout(() => { $('playBtn').textContent = 'New game'; }, 4000); return; } newArm = 0; $('playBtn').textContent = 'New game'; play(); };
 function contLabel() { const D = runInfo(), b = $('contBtn'); if (!b) return; b.style.display = D ? '' : 'none'; if (D) b.textContent = '▶ Continue · ' + (D.region > 1 ? 'Region ' + D.region + ' · ' : '') + 'Wave ' + D.wave; }
 if ($('contBtn')) $('contBtn').onclick = () => { audioInit(); if (!loadRun()) { contLabel(); return; } state = 'play'; show(null); $('pauseBtn').style.display = 'block'; };
 contLabel();
