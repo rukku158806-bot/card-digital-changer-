@@ -2558,8 +2558,9 @@ function updateLt(dt) {
 }
 function drawLt(cs) {
   const L = g.lt; if (!L || L.hp <= 0) return;
+  const m3 = cs !== 1 && window.R3D && R3D.has && R3D.has('lt');
   upright(L.y, cs, () => {
-    drawChar('lt', L.x, L.y, 50, Math.floor(L.walk), L.ang, false, { u: L, gear: 'lt' });
+    if (!m3) drawChar('lt', L.x, L.y, 50, Math.floor(L.walk), L.ang, false, { u: L, gear: 'lt' });
     ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; const lb = L.st === 'defend' ? '🎖 LT ⚔' : '🎖 LT'; ctx.strokeText(lb, L.x, L.y - 70); ctx.fillStyle = L.st === 'defend' ? '#ff9a6a' : '#ffd24a'; ctx.fillText(lb, L.x, L.y - 70);
     bar(L.x, L.y - 62, 40, 5, L.hp / ltMax(), '#ffd24a');
     if (L.st === 'build' && L.job) bar(L.x, L.y - 84, 50, 6, Math.min(1, L.bt / L.job.t), '#7fe8ff');
@@ -3550,9 +3551,10 @@ function drawWorld() {
     // people and zombies: the same drawn characters as the 2D view, standing up in the 3D scene
     g.sprites3d = true;
     const ppl = [], inV = (x, y) => x > vx - 120 && x < vx + vw + 120 && y > vy - 60 && y < vy + vh + 200;
-    for (const z of g.zombies) if (z.type !== 'nest' && inV(z.x, z.y)) ppl.push({ y: z.y, d: () => drawZombie(z) });
-    for (const s of g.soldiers) if (s.hp > 0 && inV(s.x, s.y)) ppl.push({ y: s.y, d: () => drawSoldier(s) });
-    if (!g.hero.dead) ppl.push({ y: g.hero.y, d: drawHero });
+    const has = n => R3D.has && R3D.has(n);
+    for (const z of g.zombies) if (z.type !== 'nest' && inV(z.x, z.y) && !has(z.giant && has('zombie_king') ? 'zombie_king' : 'zombie_' + z.type)) ppl.push({ y: z.y, d: () => drawZombie(z) });
+    for (const s of g.soldiers) if (s.hp > 0 && inV(s.x, s.y) && !has(s.chief ? (has('elite') ? 'elite' : 'hero') : 'soldier')) ppl.push({ y: s.y, d: () => drawSoldier(s) });
+    if (!g.hero.dead && !has('hero')) ppl.push({ y: g.hero.y, d: drawHero });
     ppl.sort((a, b) => a.y - b.y); for (const it of ppl) upright(it.y, cs, it.d);
     uprightText(cs);
   } else {

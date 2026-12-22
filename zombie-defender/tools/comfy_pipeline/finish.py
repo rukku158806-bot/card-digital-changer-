@@ -10,7 +10,7 @@ from mathutils import Vector, Matrix
 
 WORK = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(WORK, '..', 'zombie-defender', 'models')
-CHARS = {'zombie_walker', 'zombie_runner', 'zombie_brute', 'zombie_boss', 'soldier', 'hero'}
+CHARS = {'zombie_walker', 'zombie_runner', 'zombie_brute', 'zombie_wrecker', 'zombie_exploder', 'zombie_spitter', 'zombie_boss', 'zombie_king', 'soldier', 'hero', 'lt', 'elite'}
 TEX = {'tree': 512, 'bush': 512, 'rock': 512, 'coin': 256, 'wall': 512}
 CFG = json.load(open(os.path.join(WORK, 'cfg.json'))) if os.path.exists(os.path.join(WORK, 'cfg.json')) else {}
 

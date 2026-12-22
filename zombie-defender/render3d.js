@@ -6,7 +6,7 @@
 'use strict';
 const T = window.THREE, G = window.GAME;
 const TILT = 40 * Math.PI / 180;               // camera leans back this far from looking straight down
-const R3D = window.R3D = { ok: false, cos: Math.cos(TILT) };
+const R3D = window.R3D = { ok: false, cos: Math.cos(TILT), has: n => !!MODELS[n] };
 if (!T || !G) return;
 T.ColorManagement.legacyMode = false;      // hex colours are sRGB, like the 2D game
 
@@ -400,15 +400,18 @@ R3D.render = (g, ox, oy, vw, vh) => {
   for (const z of g.zombies) {
     if (z.hp <= 0 || !inView(z.x, z.y)) continue;
     if (z.type === 'nest') { if (propModel(z, 'nest', z.x, z.y, z.w * 1.4 * (1 + 0.05 * Math.sin(g.time * 3)))) continue; const p = 1 + 0.06 * Math.sin(g.time * 3); P.nest.add(z.x, 0, z.y, 0, z.w * 1.3 * p, z.w * 0.9 * p, z.w * 1.1 * p, z.hitT > 0 ? '#ffffff' : '#7a2a9a'); continue; }
-    if (g.sprites3d) continue;   // drawn as standing sprites by the game
+    const zm = z.giant && MODELS.zombie_king ? 'zombie_king' : 'zombie_' + z.type;
+    if (g.sprites3d && !MODELS[zm]) continue;   // no model: the game draws it as a standing sprite
     const hit = z.hitT > 0;
-    if (charModel(z, 'zombie_' + z.type, z.x, z.y, z.ang || 0, z.w * (z.type === 'boss' ? CHAR_H.boss : CHAR_H.zombie), hit, false, z.type === 'runner')) continue;
+    if (charModel(z, zm, z.x, z.y, z.ang || 0, z.w * (z.type === 'boss' ? CHAR_H.boss : CHAR_H.zombie), hit, false, z.type === 'runner')) continue;
     person(z.x, z.y, z.ang || 0, z.walk || 0, z.w * 0.9, hit ? '#ffffff' : ZCOL[z.type] || '#5b6f8a', hit ? '#ffffff' : z.type === 'boss' ? '#b04040' : '#8fbf6a', false);
   }
   // your people
   const near = (p, r) => g.zombies.some(z => z.hp > 0 && Math.abs(z.x - p.x) < r && Math.abs(z.y - p.y) < r);
-  if (!g.sprites3d) for (const s of g.soldiers) if (s.hp > 0 && inView(s.x, s.y) && !charModel(s, s.chief ? 'hero' : 'soldier', s.x, s.y, s.ang, s.chief ? CHAR_H.hero : CHAR_H.soldier, false, near(s, 300))) person(s.x, s.y, s.ang, s.walk, s.chief ? 48 : 42, s.chief ? '#dfe3ea' : s.home && s.home.ob ? '#a08058' : '#4c6b3a', s.chief ? '#2a2a30' : '#e0b48a', true);
-  const h = g.hero; if (!g.sprites3d && !h.dead && !charModel(h, 'hero', h.x, h.y, h.ang, CHAR_H.hero, h.hitT > 0, near(h, 280))) person(h.x, h.y, h.ang, h.walk, 48, h.hitT > 0 ? '#ffffff' : '#3a3c44', '#c8202c', true);
+  const sm = s => s.chief ? (MODELS.elite ? 'elite' : 'hero') : 'soldier';
+  for (const s of g.soldiers) if (s.hp > 0 && inView(s.x, s.y) && (!g.sprites3d || MODELS[sm(s)]) && !charModel(s, sm(s), s.x, s.y, s.ang, s.chief ? CHAR_H.hero : CHAR_H.soldier, false, near(s, 300))) person(s.x, s.y, s.ang, s.walk, s.chief ? 48 : 42, s.chief ? '#dfe3ea' : s.home && s.home.ob ? '#a08058' : '#4c6b3a', s.chief ? '#2a2a30' : '#e0b48a', true);
+  const L = g.lt; if (L && L.hp > 0 && MODELS.lt && inView(L.x, L.y)) charModel(L, 'lt', L.x, L.y, L.ang, CHAR_H.hero, false, near(L, 280));
+  const h = g.hero; if ((!g.sprites3d || MODELS.hero) && !h.dead && !charModel(h, 'hero', h.x, h.y, h.ang, CHAR_H.hero, h.hitT > 0, near(h, 280))) person(h.x, h.y, h.ang, h.walk, 48, h.hitT > 0 ? '#ffffff' : '#3a3c44', '#c8202c', true);
   // coins
   const cm = dyn('coin', 1500);
   for (const c of g.coins_) if (inView(c.x, c.y)) if (cm) cm.add(c.x, c.y, 16, g.time * 4 + c.x); else P.coin.add(c.x, 6 + (c.z || 0), c.y, g.time * 4 + c.x, 16, 16, 16, null, 1.2);
