@@ -609,20 +609,21 @@ function nearTower() {
   for (const s of g.structs) if (s.kind === 'tower' && !s.broken) { const d = Math.hypot(s.x - g.hero.x, s.y - g.hero.y); if (d < bd) { bd = d; b = s; } }
   return b;
 }
-const carrySpot = () => g.carry.kind === 'ob' ? [g.hero.x, g.hero.y] : [Math.round(g.hero.x), Math.round(g.hero.y + 34)];
-function carryValid() { if (!g.carry) return false; const [x, y] = carrySpot(); return g.carry.kind === 'ob' ? obValid(obBox(x, y)) : towerSpotOk(x, y, g.carry.s); }
+const carrySpot = () => g.carry.kind === 'ob' || g.carry.kind === 'trench' ? [Math.round(g.hero.x), Math.round(g.hero.y)] : [Math.round(g.hero.x), Math.round(g.hero.y + 34)];
+function carryValid() { if (!g.carry) return false; const [x, y] = carrySpot(); return g.carry.kind === 'trench' ? trenchOk(x, y) : g.carry.kind === 'ob' ? obValid(obBox(x, y)) : towerSpotOk(x, y, g.carry.s); }
 function pickTower(s) { g.carry = { kind: 'tower', s, ox: s.x, oy: s.y }; s.carried = true; s.beam = null; sfx('pay'); }
 function carryPlace() {
   const c = g.carry; if (!c) return false;
   if (!carryValid()) { sfx('hit'); return false; }
   const [x, y] = carrySpot();
-  if (c.kind === 'ob') { const o = placeOutpost(x, y, c.parent); tryMerge(o); }
+  if (c.kind === 'trench') digTrench(x, y);
+  else if (c.kind === 'ob') { const o = placeOutpost(x, y, c.parent); tryMerge(o); }
   else { const s = c.s, o = obAt(x, y); s.carried = false; s.x = x; s.y = y; s.ob = o ? o.id : null; s.pop = 0; g.fx.push({ k: 'pillar', x, y, t: 0, life: 1.1 }); sfx('build'); buzz(25); }
   g.carry = null; return true;
 }
 function carryCancel() {
   const c = g.carry; if (!c) return;
-  if (c.kind === 'ob') g.coins += c.cost; else { c.s.carried = false; c.s.x = c.ox; c.s.y = c.oy; }
+  if (c.kind === 'ob' || c.kind === 'trench') g.coins += c.cost; else { c.s.carried = false; c.s.x = c.ox; c.s.y = c.oy; }
   g.carry = null; sfx('pay');
 }
 function drawCarryHUD() {
@@ -650,6 +651,7 @@ function drawCarryGround() {
   ctx.save(); ctx.fillStyle = ok ? 'rgba(125,255,106,0.18)' : 'rgba(255,70,60,0.2)'; ctx.strokeStyle = ok ? '#7dff6a' : '#ff4a3a'; ctx.lineWidth = 5; ctx.setLineDash([18, 12]); ctx.lineDashOffset = -g.time * 40;
   if (g.carry.kind === 'ob') { const b = obBox(x, y); ctx.fillRect(b.x0, b.y0, OB_W, OB_H); ctx.strokeRect(b.x0, b.y0, OB_W, OB_H);
     const M = ok && mergeTarget(b); if (M) { const U = M.U; ctx.strokeStyle = '#ffd24a'; ctx.setLineDash([10, 10]); ctx.strokeRect(U.x0, U.y0, U.x1 - U.x0, U.y1 - U.y0); ctx.setLineDash([]); ctx.font = '900 30px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.strokeText('MERGES WITH ' + M.H.n + ' BASE', (b.x0 + b.x1) / 2, b.y0 - 24); ctx.fillStyle = '#ffd24a'; ctx.fillText('MERGES WITH ' + M.H.n + ' BASE', (b.x0 + b.x1) / 2, b.y0 - 24); } }
+  else if (g.carry.kind === 'trench') { const a = trenchAng(x, y); ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillRect(-TR_LEN / 2, -22, TR_LEN, 44); ctx.strokeRect(-TR_LEN / 2, -22, TR_LEN, 44); ctx.restore(); }
   else { ctx.beginPath(); ctx.ellipse(x, y, 52, 24, 0, 0, 6.283); ctx.fill(); ctx.stroke(); }
   ctx.restore();
 }
@@ -2173,6 +2175,7 @@ function currentPads() {
   // the forward base opens up once the main base has its first big guns
   if (g.expanded && g.areas.size > 1 && fwdOf('main') < Math.min(OB_MAX, roomLvl('command')) && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + fwdOf('main'), kind: 'obkit', parent: 'main', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (fwdOf('main') + 1) + '/' + OB_MAX });
   if (!(g.carry && g.carry.kind === 'ob')) for (const H of liveBases()) if (fwdOf(H.id) < HOME_FWD) out.push({ id: 'obkit' + H.id + fwdOf(H.id), kind: 'obkit', parent: H.id, x: Math.round((H.x0 + H.x1) / 2 - 170), y: Math.round((H.y0 + H.y1) / 2 + 10), cost: obCost(), name: 'Forward Base ' + (fwdOf(H.id) + 1) + '/' + HOME_FWD });
+  if (g.done.has('squad') && (g.trenches || []).length < TR_MAX && !(g.carry && g.carry.kind === 'trench')) out.push({ id: 'trench' + (g.trenches || []).length, kind: 'trench', x: 820, y: 1960, cost: 80 + 40 * (g.trenches || []).length, name: 'Dig Trench' });
   for (const st of SITES) if (g.areas.has(st.area.id) && !baseOf(st.area)) out.push({ id: 'site' + st.area.id, kind: 'site', area: st.area, x: st.x, y: st.y, cost: st.cost, name: 'Found ' + st.area.name + ' Base' });
   for (const o of g.obs) { if (!o.link) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
     if (o.lvl < 3 && o.pads.every(q => g.done.has(q.id))) out.push({ id: o.id + 'up' + (o.lvl + 1), kind: 'obup', ob: o.id, x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2 + 8, cost: obUpCost(o), name: 'Upgrade Base ' + '★'.repeat(o.lvl + 1) }); }
@@ -2223,6 +2226,7 @@ function complete(p) {
   else if (p.kind === 'oblink') { const o = obOf(p.ob), pl = planLink(o, p.k); if (pl) { buildLink(o, pl); for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id); refreshNet(); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'WALLS +' + Math.round((netMul() - 1) * 100) + '% · LINKED BASE: +2 SOLDIERS, SOLDIERS +30%, TOWERS +25%' }; for (const q of g.obs) q._lp = null; } else g.coins += p.cost; }
   else if (p.kind === 'obup') { upgradeOutpost(obOf(p.ob)); px = p.x; py = p.y; }
   else if (p.kind === 'site') foundBase(p.area);
+  else if (p.kind === 'trench') { g.carry = { kind: 'trench', cost: p.cost }; g.banner = { text: 'DIG A TRENCH', t: 0, col: '#7dff6a', sub: 'WALK OUT TO A ROAD, THEN TAP PLACE HERE' }; px = g.hero.x; py = g.hero.y; }
   else if (p.kind === 'obkit') { g.carry = { kind: 'ob', cost: p.cost, parent: p.parent || 'main' }; g.banner = { text: 'PLACE YOUR FORWARD BASE', t: 0, col: '#7dff6a', sub: 'WALK ANYWHERE, THEN TAP PLACE HERE' }; px = g.hero.x; py = g.hero.y; }
   else if (p.kind === 'fixtower') { Object.assign(p.s, { broken: false, hp: p.s.max, pop: 0 }); px = p.s.x; py = p.s.y; if (p.s.kind === 'bhq') g.banner = { text: obOf(p.s.ob).n + ' BASE IS BACK!', t: 0, col: '#7dff6a' }; }
   else if (p.kind === 'rewall') { g.wallLost.delete(p.wid); raiseWall(p.wid); const q = SEC[p.wid]; px = q.x + q.w / 2; py = q.y + q.h; }
@@ -2246,6 +2250,55 @@ function complete(p) {
   sfx('build'); buzz(30); g.shake = Math.max(g.shake, 0.15);
 }
 
+// ---------- trenches: dug outside the walls across a road; 3 riflemen fight from cover and the ditch slows zombies ----------
+const TR_MAX = 4, TR_LEN = 200;
+function roadNear(x, y) { let b = null, bd = 1e9; for (let r = 0; r < chevrons.length; r++) { if (!edgeOn(EDGES[r])) continue; for (const c of chevrons[r]) { const d = Math.hypot(c.x - x, c.y - y); if (d < bd) { bd = d; b = c; } } } return b ? { d: bd, a: b.a } : { d: 1e9, a: 0 }; }
+const trenchAng = (x, y) => { const r = roadNear(x, y); return r.d < 260 ? r.a + Math.PI / 2 : 0; };
+function trenchOk(x, y) {
+  if (!openAt(x, y) || x < MX0 + 120 || x > MX1 - 120 || y < MY0 + 120 || y > MY1 - 80) return false;
+  if (safeAt(x, y, 120)) return false;                                            // outside the walls
+  if ((g.trenches || []).some(t => Math.hypot(t.x - x, t.y - y) < 260)) return false;
+  if (g.structs.some(s => Math.hypot(s.x - x, s.y - y) < 120)) return false;
+  return true;
+}
+function digTrench(x, y) {
+  const a = trenchAng(x, y), t = { x, y, a, men: [] };
+  for (let i = 0; i < 3; i++) t.men.push({ i, x: x + Math.cos(a) * (i - 1) * 60, y: y + Math.sin(a) * (i - 1) * 60, hp: trMax(), cd: rand(0, 0.5), ang: a - Math.PI / 2, rt: 0, skin: 'soldier' + (1 + i % 4) });
+  (g.trenches = g.trenches || []).push(t);
+  for (let i = 0; i < 12; i++) g.fx.push({ k: 'dust', x: x + rand(-90, 90), y: y + rand(-14, 14), t: 0, life: 0.8 });
+  g.fx.push({ k: 'pillar', x, y, t: 0, life: 1.1 }); sfx('build'); buzz(25);
+  g.banner = { text: '⛏ TRENCH DUG', t: 0, col: '#7dff6a', sub: '3 RIFLEMEN HOLD IT · ZOMBIES SLOW DOWN CROSSING' };
+}
+const trMax = () => (40 + 10 * g.wave) * (1 + 0.5 * roomLvl('bunk'));
+const inTrench = (t, x, y) => { const dx = x - t.x, dy = y - t.y, u = dx * Math.cos(t.a) + dy * Math.sin(t.a), v = -dx * Math.sin(t.a) + dy * Math.cos(t.a); return Math.abs(u) < TR_LEN / 2 + 10 && Math.abs(v) < 30; };
+function updateTrenches(dt) {
+  for (const t of g.trenches || []) {
+    for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && !z.giant && Math.abs(z.x - t.x) < 140 && Math.abs(z.y - t.y) < 140 && inTrench(t, z.x, z.y)) z.slow = Math.max(z.slow || 0, 0.3);
+    for (const m of t.men) {
+      if (m.hp <= 0) { if ((m.rt -= dt) <= 0) { m.hp = trMax(); g.texts.push({ x: m.x, y: m.y - 50, text: '+1 rifleman', t: 0 }); } continue; }
+      for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && Math.abs(z.x - m.x) < 28 + z.r && Math.abs(z.y - m.y) < 28 + z.r) m.hp -= (z.dmg || 8) * 0.45 * dt;   // cover: they take less
+      if (m.hp <= 0) { m.rt = 20; continue; }
+      if (g.zombies.length === 0) m.hp = Math.min(trMax(), m.hp + trMax() * 0.2 * dt);
+      const z = nearestZombie(m, 320); m.cd -= dt;
+      if (z) { m.ang = Math.atan2(z.y - m.y, z.x - m.x); if (m.cd <= 0) { m.cd = 0.5; shoot(null, m.x + Math.cos(m.ang) * 16, m.y - 18, z, (2.6 + g.wave * 0.6) * (1 + 0.15 * perk('fire')), '#ffe08a'); } }
+    }
+  }
+}
+function drawTrenchGround() {
+  for (const t of g.trenches || []) {
+    ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.a);
+    ctx.fillStyle = '#4a3420'; rr(ctx, -TR_LEN / 2, -16, TR_LEN, 32, 12); ctx.fill();
+    ctx.fillStyle = '#2e2014'; rr(ctx, -TR_LEN / 2 + 8, -9, TR_LEN - 16, 18, 8); ctx.fill();
+    ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 2; for (let k = -TR_LEN / 2 + 20; k < TR_LEN / 2; k += 22) { ctx.beginPath(); ctx.moveTo(k, -9); ctx.lineTo(k, 9); ctx.stroke(); }
+    ctx.fillStyle = '#b8a070'; ctx.strokeStyle = '#7a6440'; for (let k = -TR_LEN / 2 + 12; k < TR_LEN / 2; k += 24) for (const v of [-20, 20]) { ctx.beginPath(); ctx.ellipse(k, v, 13, 7, 0, 0, 6.283); ctx.fill(); ctx.stroke(); }
+    ctx.restore();
+  }
+}
+function drawTrenchMen(cs) {
+  for (const t of g.trenches || []) {
+    for (const m of t.men) if (m.hp > 0) upright(m.y, cs, () => { drawChar(m.skin, m.x, m.y + 4, 38, 0, m.ang, false); if (m.hp < trMax()) bar(m.x, m.y - 52, 28, 4, m.hp / trMax(), '#5bea4a'); });
+  }
+}
 // ---------- war: dogs, searchlights and night, weather, the region's mutant king ----------
 const WX_NAME = { storm: '⛈ THUNDERSTORM: LIGHTNING STRIKES THE HORDE', sand: '🌪 SANDSTORM: TOWERS SEE 25% LESS FAR', snow: '❄ BLIZZARD: EVERYONE MOVES SLOWER', toxic: '☣ TOXIC RAIN: IT EATS AT YOUR WALLS' };
 const wx = k => !!(g.wx && g.wx.k === k && g.inWave);
@@ -2416,7 +2469,7 @@ function drawKingBar() {
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x - 4, y - 4, w + 8, 26, 8); ctx.fill(); ctx.fillStyle = '#b02a4a'; rr(ctx, x, y, w * z.hp / z.max, 18, 6); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☠ MUTANT KING', W / 2, y + 9); ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
-function updateWar(dt) { updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
+function updateWar(dt) { updateTrenches(dt); updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
 // ---------- main update ----------
 function update(dt) {
   g.time += dt;
@@ -3120,6 +3173,7 @@ function groundLayer(pads, R) {
   drawFwdGround();
   drawHelipad();
   drawCarGround();
+  drawTrenchGround();
   for (const p of pads) if (p.kind === 'expand') { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 6; ctx.setLineDash([22, 14]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.fillStyle = 'rgba(125,255,106,0.08)'; ctx.fillRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.restore(); }
   for (const p of pads) if (p.kind === 'site') { const B = obBox(p.x, p.y, BASE_W, BASE_H); ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 7; ctx.setLineDash([26, 16]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(B.x0, B.y0, BASE_W, BASE_H); ctx.fillStyle = 'rgba(125,255,106,0.07)'; ctx.fillRect(B.x0, B.y0, BASE_W, BASE_H); ctx.restore(); }
   for (const p of pads) drawPad(p);
@@ -3176,6 +3230,7 @@ function drawWorld() {
   drawFx();
   drawGlobs();
   drawPlane();
+  drawTrenchMen(cs);
   drawDogs(cs);
   if (R) for (const s of g.structs) if (s.kind === 'kennel') upright(s.y, cs, () => drawKennel(s.x, s.y, false));
   drawCar(cs);
