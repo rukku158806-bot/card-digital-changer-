@@ -149,7 +149,7 @@ function drawHQ(g) {
 }
 
 const ZCOL = { walker: '#5b6f8a', runner: '#a0503a', brute: '#5a5a40', wrecker: '#7a5a2a', exploder: '#d0a020', spitter: '#4a8a6a', boss: '#7a2030' };
-const TCOL = { mg: '#3f6fb0', cannon: '#5a606b', gun: '#3f6fb0', laser: '#8a3fb0', missile: '#b04a3f', tesla: '#3fa0b0', sniper: '#6b5232', mortar: '#4b5a2a', light: '#d8c860' };
+const TCOL = { mg: '#3f6fb0', cannon: '#5a606b', gun: '#3f6fb0', laser: '#8a3fb0', missile: '#b04a3f', tesla: '#3fa0b0', sniper: '#6b5232', mortar: '#4b5a2a', light: '#d8c860', pill: '#a8aaae', watch: '#6b4a2a' };
 const WALLC = [null, ['#c2a072', 26, '#a98a5c'], ['#6f8aa8', 52, '#9fb6cf'], ['#506c8c', 58, '#8fa9c4']];
 
 function person(x, y, ang, walk, w, bodyC, headC, gun, base = 0) {
@@ -384,6 +384,8 @@ R3D.render = (g, ox, oy, vw, vh) => {
       if (towerModel(s, a, k)) continue;
       if (s.type === 'sniper') { P.tbase.add(s.x, 0, s.y, 0, 50 * k, 100 * k, 50 * k, '#6b4a2a'); P.thead.add(s.x, 100 * k, s.y, -a, 56 * k, 16 * k, 56 * k, '#b8a070'); P.tbar.add(s.x - Math.cos(a) * kick, 124 * k, s.y - Math.sin(a) * kick, -a, 70 * k, 22 * k, 22 * k, '#1e1e1e'); person(s.x, s.y, a, 0, 40, '#4b5a2a', '#e8bd92', true, 104 * k); continue; }
       if (s.type === 'mortar') { P.tbase.add(s.x, 0, s.y, 0, 92 * k, 18 * k, 92 * k, '#b8a070'); P.tbar.add(s.x, 16, s.y, -a, 50 * k, 30 * k, 30 * k, '#2b3418'); P.thead.add(s.x, 14, s.y, -a, 14, 40, 14, '#2b3418'); continue; }
+      if (s.type === 'pill') { P.tbase.add(s.x, 0, s.y, 0, 96 * k, 36 * k, 96 * k, s.hitT > 0 ? '#ffffff' : '#a8aaae'); P.thead.add(s.x, 36 * k, s.y, 0, 60 * k, 8, 60 * k, '#6d6f73'); P.tbar.add(s.x, 24 * k, s.y, -a, 56 * k, 16, 16, '#222'); continue; }
+      if (s.type === 'watch') { for (const [ox, oz] of [[-24, -24], [24, -24], [-24, 24], [24, 24]]) P.pole.add(s.x + ox, 0, s.y + oz, 0, 8, 150, 8, '#5a3a1e'); P.thead.add(s.x, 150, s.y, 0, 70, 14, 70, '#7a5230'); P.thead.add(s.x, 196, s.y, 0, 80, 8, 80, '#4a3a2a'); person(s.x, s.y, a, 0, 34, '#4b5a2a', '#e8bd92', true, 164); continue; }
       if (s.type === 'light') { P.pole.add(s.x, 0, s.y, 0, 10, 100, 10, '#5a5f68'); P.thead.add(s.x, 96, s.y, -a, 34 * k, 26 * k, 30 * k, '#2a2d33'); P.lamp.add(s.x + Math.cos(a) * 18, 108, s.y + Math.sin(a) * 18, 0, 18, 18, 18, G.g.night ? '#fff6c0' : '#d8d8c0'); continue; }
       P.tbase.add(s.x, 0, s.y, 0, 62 * k, 46 * k, 62 * k, '#7d858f');
       P.thead.add(s.x, 46 * k, s.y, -a, 44 * k, 30 * k, 38 * k, s.hitT > 0 ? '#ffffff' : c);
