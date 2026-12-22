@@ -2455,6 +2455,20 @@ function planArea(cx, cy) {
   g.fx.push({ k: 'pillar', x: cx, y: cy, t: 0, life: 0.8 });
 }
 function cancelOrders() { for (const o of g.orders || []) g.coins += o.cost; g.orders = []; if (g.lt && g.lt.job && g.lt.job.o) g.lt.job = null; sfx('pay'); }
+// the zombie threatening something of yours that is closest to him
+function ltThreat(L) {
+  const boxes = [{ x0: C.x0, y0: C.y0, x1: C.x1, y1: C.y1 }, ...g.obs.map(o => ({ x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1 }))];
+  for (const s of g.structs) if (!s.broken && (s.kind === 'tower' || s.kind === 'bhq')) { const b = boxes.find(b => s.x > b.x0 && s.x < b.x1 && s.y > b.y0 && s.y < b.y1); if (!b) boxes.push({ x0: s.x - 1, y0: s.y - 1, x1: s.x + 1, y1: s.y + 1 }); }
+  for (const t of g.trenches || []) boxes.push({ x0: t.x - 100, y0: t.y - 30, x1: t.x + 100, y1: t.y + 30 });
+  for (const w of g.wires || []) boxes.push({ x0: w.x - 90, y0: w.y - 30, x1: w.x + 90, y1: w.y + 30 });
+  let best = null, bd = 2200;
+  for (const z of g.zombies) {
+    if (z.hp <= 0 || z.type === 'nest') continue;
+    if (!boxes.some(b => Math.hypot(Math.max(0, b.x0 - z.x, z.x - b.x1), Math.max(0, b.y0 - z.y, z.y - b.y1)) < 220)) continue;
+    const d = Math.hypot(z.x - L.x, z.y - L.y); if (d < bd) { bd = d; best = z; }
+  }
+  return best;
+}
 // what he does next: orders first, then repairs, then back to the HQ
 function ltNextJob(L) {
   if (g.orders.length) { let b = null, bd = 1e9; for (const o of g.orders) { const d = Math.hypot(o.x - L.x, o.y - L.y); if (d < bd) { bd = d; b = o; } } return { o: b, x: b.x, y: b.y, t: 3 }; }
@@ -2471,8 +2485,15 @@ function updateLt(dt) {
   for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && Math.abs(z.x - L.x) < 26 + z.r && Math.abs(z.y - L.y) < 26 + z.r) L.hp -= (z.dmg || 8) * dt;
   if (L.hp <= 0) { L.rt = 25; L.job = null; L.st = 'idle'; g.texts.push({ x: L.x, y: L.y - 60, text: '🎖 Lieutenant down! Back in 25s', t: 0 }); sfx('lose'); return; }
   // fight back
-  L.cd -= dt; const z = nearestZombie(L, 260);
-  if (z && L.cd <= 0) { L.cd = 0.35; L.ang = Math.atan2(z.y - L.y, z.x - L.x); shoot(null, L.x + Math.cos(L.ang) * 16, L.y - 30, z, 3 + g.wave * 0.6, '#ffd24a'); }
+  L.cd -= dt; const z = nearestZombie(L, 300);
+  if (z && L.cd <= 0) { L.cd = 0.3; L.ang = Math.atan2(z.y - L.y, z.x - L.x); shoot(null, L.x + Math.cos(L.ang) * 16, L.y - 30, z, (5 + g.wave * 0.8) * (1 + 0.15 * perk('fire')), '#ffd24a'); }
+  // defend first: any base, building or part of the defence line under attack pulls him off his jobs
+  if (L.st !== 'heal' && (L.dT = (L.dT || 0) - dt) <= 0) { L.dT = 0.5; L.def = ltThreat(L); }
+  if (L.st !== 'heal' && L.def && L.def.hp > 0) {
+    const t = L.def, d = Math.hypot(t.x - L.x, t.y - L.y); L.st = 'defend';
+    if (d > 190) { const mv = walkTo(L, t.x, t.y, 210, dt, 14); if (mv != null) { L.walk += dt * 9; if (!z) L.ang = mv; } }
+    return;
+  } else if (L.st === 'defend') { L.st = 'idle'; L.def = null; }
   if (L.hp < ltMax() * 0.3 && L.st !== 'heal') { L.st = 'heal'; L.job = null; g.texts.push({ x: L.x, y: L.y - 60, text: '🎖 Falling back to patch up', t: 0 }); }
   let tx, ty;
   if (L.st === 'heal') { tx = HQ.x - 60; ty = HQ.y + 60; if (Math.hypot(tx - L.x, ty - L.y) < 20) { L.hp = Math.min(ltMax(), L.hp + ltMax() * 0.15 * dt); if (L.hp >= ltMax() * 0.95) L.st = 'idle'; } }
@@ -2499,7 +2520,7 @@ function drawLt(cs) {
   const L = g.lt; if (!L || L.hp <= 0) return;
   upright(L.y, cs, () => {
     drawChar('soldier4', L.x, L.y, 48, L.st === 'walk' || L.st === 'heal' ? Math.floor(L.walk) : 0, L.ang, false);
-    ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText('🎖 LT', L.x, L.y - 70); ctx.fillStyle = '#ffd24a'; ctx.fillText('🎖 LT', L.x, L.y - 70);
+    ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; const lb = L.st === 'defend' ? '🎖 LT ⚔' : '🎖 LT'; ctx.strokeText(lb, L.x, L.y - 70); ctx.fillStyle = L.st === 'defend' ? '#ff9a6a' : '#ffd24a'; ctx.fillText(lb, L.x, L.y - 70);
     bar(L.x, L.y - 62, 40, 5, L.hp / ltMax(), '#ffd24a');
     if (L.st === 'build' && L.job) bar(L.x, L.y - 84, 50, 6, Math.min(1, L.bt / L.job.t), '#7fe8ff');
   });
