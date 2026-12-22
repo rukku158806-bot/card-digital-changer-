@@ -727,7 +727,7 @@ function loadAll() {
     for (const [an, v] of Object.entries(info.anims)) { ART[k].anims[an] = { n: v.n, fps: v.fps, loop: v.loop }; ps.push(loadImg(artSrc(k + '_' + an)).then(im => { ART[k].anims[an].img = im; })); }
     return ps;
   });
-  const chars = ['walker', 'runner', 'brute', 'wrecker', 'exploder', 'spitter', 'boss', 'hero', 'soldier1', 'soldier2', 'soldier3', 'soldier4'].map(k => loadImg(artSrc('ch_' + k)).then(im => { CH[k] = { img: im, hit: null }; }));
+  const chars = ['walker', 'runner', 'brute', 'wrecker', 'exploder', 'spitter', 'boss', 'hero', 'soldier1', 'soldier2', 'soldier3', 'soldier4', 'commander', 'lt', 'elite'].map(k => loadImg(artSrc('ch_' + k)).then(im => { CH[k] = { img: im, hit: null }; }));
   const net = ['net_boom1', 'net_boom2', 'net_flash', 'net_blood', 'net_coin', 'kt_mg_base', 'kt_mg_rot', 'kt_cannon_base', 'kt_cannon_rot'].map(n => loadImg(artSrc(n)).then(im => { IMG[n] = im; }));
   return Promise.all([...net, ...['splat', 'splat2'].map(n => loadImg(assetSrc(n)).then(im => { IMG[n] = im; })), ...art, ...chars]);
 }
@@ -1971,7 +1971,7 @@ function updateCrew(c, dt) {
   }
 }
 function drawCrew(c, cs) {
-  for (const q of c.crew) if (q.out) upright(q.y, cs, () => { drawChar(q.skin, q.x, q.y, q.hero ? 52 : 44, Math.floor(q.walk), q.ang, false); if (q.hero) { ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('★ PATROL HERO', q.x, q.y - 62); ctx.fillStyle = '#ffd24a'; ctx.fillText('★ PATROL HERO', q.x, q.y - 62); } });
+  for (const q of c.crew) if (q.out) upright(q.y, cs, () => { drawChar(q.hero ? 'commander' : 'soldier3', q.x, q.y, q.hero ? 52 : 44, Math.floor(q.walk), q.ang, false); if (q.hero) { ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('★ PATROL HERO', q.x, q.y - 62); ctx.fillStyle = '#ffd24a'; ctx.fillText('★ PATROL HERO', q.x, q.y - 62); } });
 }
 function drawCarGround() {
   for (const c of g.bcars || []) if (g.obs.includes(c.o)) parkMark(homeOf(c));
@@ -2361,7 +2361,7 @@ function drawTrenchGround() {
 }
 function drawTrenchMen(cs) {
   for (const t of g.trenches || []) {
-    for (const m of t.men) if (m.hp > 0) upright(m.y, cs, () => { drawChar(m.skin, m.x, m.y + 4, 38, 0, m.ang, false); if (m.hp < trMax()) bar(m.x, m.y - 52, 28, 4, m.hp / trMax(), '#5bea4a'); });
+    for (const m of t.men) if (m.hp > 0) upright(m.y, cs, () => { drawChar('soldier4', m.x, m.y + 4, 38, 0, m.ang, false); if (m.hp < trMax()) bar(m.x, m.y - 52, 28, 4, m.hp / trMax(), '#5bea4a'); });
   }
 }
 // ---------- fortifications: a build menu for the defence line outside the walls ----------
@@ -2519,7 +2519,7 @@ function updateLt(dt) {
 function drawLt(cs) {
   const L = g.lt; if (!L || L.hp <= 0) return;
   upright(L.y, cs, () => {
-    drawChar('soldier4', L.x, L.y, 48, L.st === 'walk' || L.st === 'heal' ? Math.floor(L.walk) : 0, L.ang, false);
+    drawChar('lt', L.x, L.y, 50, L.st === 'walk' || L.st === 'heal' ? Math.floor(L.walk) : 0, L.ang, false);
     ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; const lb = L.st === 'defend' ? '🎖 LT ⚔' : '🎖 LT'; ctx.strokeText(lb, L.x, L.y - 70); ctx.fillStyle = L.st === 'defend' ? '#ff9a6a' : '#ffd24a'; ctx.fillText(lb, L.x, L.y - 70);
     bar(L.x, L.y - 62, 40, 5, L.hp / ltMax(), '#ffd24a');
     if (L.st === 'build' && L.job) bar(L.x, L.y - 84, 50, 6, Math.min(1, L.bt / L.job.t), '#7fe8ff');
@@ -3395,11 +3395,15 @@ function drawCorpse(c) {
 function drawHero() {
   const h = g.hero;
   if (h.dead) return;
-  drawChar('hero', h.x, h.y, 54, Math.floor(h.walk), h.ang, h.hitT > 0);
+  // the commander: gold ring at his feet so he stands out in a crowd
+  ctx.save(); ctx.strokeStyle = 'rgba(255,210,74,0.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(h.x, h.y, 22, 9, 0, 0, 6.283); ctx.stroke(); ctx.restore();
+  drawChar(CH.commander ? 'commander' : 'hero', h.x, h.y, 56, Math.floor(h.walk), h.ang, h.hitT > 0);
 }
+// who wears what: green = main base, desert = forward and home bases, white = base heroes, grey = car crews, teal = trenches, navy = the LT
+const roleSkin = s => s.chief ? 'elite' : s.home && s.home.ob ? 'soldier2' : 'soldier1';
 function drawSoldier(s) {
   if (s.hp <= 0) return;
-  drawChar(s.skin, s.x, s.y, s.chief ? 54 : 46, Math.floor(s.walk), s.ang, false);
+  drawChar(roleSkin(s), s.x, s.y, s.chief ? 54 : 46, Math.floor(s.walk), s.ang, false);
 }
 function drawFx() {
   for (const t of g.tracers) {
@@ -3736,11 +3740,26 @@ const ROOM_MAX = 3;
 const roomCost = r => Math.round(r.cost * [1, 2.5, 6][roomLvl(r.id)]);
 const soldierMax = () => 40 * (1 + 0.5 * roomLvl('bunk'));
 const shelterCount = () => ROOMS.filter(r => roomOn(r.id)).length;
+// the command bunker: one tab per floor; the open floor shows its room, what it does now and what the next ★ adds
+let shTab = 0;
+const ROOM_IC = { hangar: '🚁', command: '📡', work: '🔧', bunk: '💤', farm: '🌱', kitchen: '🍲', garage: '🚙' };
+const ROOM_INFO = {
+  hangar: { d: 'Home of the gunship. Tap 🚁 in battle to fly it and strafe the horde from the air.', now: l => l ? 'Gunship ready · ' + Math.round(heliFuel()) + 's of fuel' : 'No gunship yet', next: l => l ? '+25% fuel per sortie' : 'Unlocks the gunship 🚁' },
+  command: { d: 'The war room. Plans and supplies forward bases out in the open areas.', now: l => l ? l + ' forward base kit' + (l > 1 ? 's' : '') : 'No forward bases', next: l => (l + 1) + ' forward base kit' + (l ? 's' : '') },
+  work: { d: 'Gunsmiths tune every tower and turret you own.', now: l => 'Towers +' + 20 * l + '% damage', next: l => 'Towers +' + 20 * (l + 1) + '% damage' },
+  bunk: { d: 'Beds and a medic. Rested soldiers take far more hits.', now: l => 'Soldier health ' + Math.round(40 * (1 + 0.5 * l)), next: l => 'Soldier health ' + Math.round(40 * (1 + 0.5 * (l + 1))) },
+  farm: { d: 'Grows food to trade. Pays out at the start of every wave.', now: l => l ? '+' + (20 + Math.max(2, g.wave) * 6) * l + ' coins a wave' : 'No harvest', next: l => '+' + (20 + Math.max(2, g.wave) * 6) * (l + 1) + ' coins a wave' },
+  kitchen: { d: 'Hot meals keep the HQ crew on their feet.', now: l => 'HQ max health +' + 150 * l, next: l => 'HQ max health +' + 150 * (l + 1) },
+  garage: { d: 'Mechanics build and armour the patrol car. Tap 🚙 to plan its route.', now: l => l ? 'Patrol car · ' + Math.round(carMax()) + ' armour' : 'No patrol car yet', next: l => l ? '+40% car armour' : 'Unlocks the patrol car 🚙' },
+};
 function shelterLayout() {
-  const top = 92, bot = H - 96, fh = (bot - top) / ROOMS.length;
-  return { top, bot, fh, x0: 14, x1: W - 14, close: { x: W / 2, y: H - 50, w: 220, h: 56 } };
+  const tabs = { y: 78, h: 76, w: (W - 20) / ROOMS.length }, sy = tabs.y + tabs.h + 10, btn = { x: W / 2, y: H - 172, w: W - 60, h: 62 };
+  const cy = btn.y - btn.h / 2 - 12 - 210, sh = cy - 10 - sy;
+  return { tabs, sy, sh, cy, btn, close: { x: W / 2, y: H - 52, w: 240, h: 56 } };
 }
-function openShelter() { if (state !== 'play') return; state = 'shelter'; g.joy = null; $('pauseBtn').style.display = 'none'; sfx('pay'); }
+function openShelter() { if (state !== 'play') return; state = 'shelter'; g.joy = null; $('pauseBtn').style.display = 'none'; sfx('pay');
+  // open on the most useful floor: one you can afford, else the first one not built
+  const k = ROOMS.findIndex(r => roomLvl(r.id) < ROOM_MAX && g.coins >= roomCost(r)); shTab = k >= 0 ? k : Math.max(0, ROOMS.findIndex(r => !roomOn(r.id))); }
 function closeShelter() { state = 'play'; $('pauseBtn').style.display = 'block'; }
 function restoreRoom(r) {
   const lv = roomLvl(r.id); if (lv >= ROOM_MAX) return;
@@ -3749,40 +3768,71 @@ function restoreRoom(r) {
   if (r.id === 'kitchen') { g.hq.max += 150; g.hq.hp = g.hq.max; }
   if (r.id === 'bunk') for (const s of g.soldiers) { s.max = soldierMax(); s.hp = s.max; }
 }
+const inBox = (p, b) => Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.y - b.y) < b.h / 2;
 function shelterTap(p) {
-  const L = shelterLayout(), c = L.close;
-  if (Math.abs(p.x - c.x) < c.w / 2 && Math.abs(p.y - c.y) < c.h / 2) { closeShelter(); return; }
-  const i = Math.floor((p.y - L.top) / L.fh);
-  if (i >= 0 && i < ROOMS.length) restoreRoom(ROOMS[i]);
+  const L = shelterLayout();
+  if (inBox(p, L.close)) { closeShelter(); return; }
+  if (p.y > L.tabs.y && p.y < L.tabs.y + L.tabs.h) { const i = Math.floor((p.x - 10) / L.tabs.w); if (i >= 0 && i < ROOMS.length) { shTab = i; sfx('coin'); } return; }
+  if (inBox(p, L.btn)) restoreRoom(ROOMS[shTab]);
 }
 function drawShelter(dt) {
-  const L = shelterLayout(), t = g.time;
+  const L = shelterLayout(), t = g.time, r = ROOMS[shTab], lv = roomLvl(r.id), info = ROOM_INFO[r.id];
   for (const k in g.shelterPop) g.shelterPop[k] = Math.min(1, g.shelterPop[k] + dt * 1.5);
   ctx.save();
-  ctx.fillStyle = '#d9b884'; ctx.fillRect(0, 0, W, H);                                     // desert outside
-  ctx.fillStyle = '#3a2c20'; ctx.fillRect(L.x0 - 8, L.top - 10, L.x1 - L.x0 + 16, L.bot - L.top + 18);   // outer walls
-  ROOMS.forEach((r, i) => drawRoom(r, L.x0, L.top + i * L.fh, L.x1 - L.x0, L.fh, i, t));
-  // the staircase down the right side ties the floors together
-  const sx = L.x1 - 118;
-  for (let i = 0; i < ROOMS.length - 1; i++) {
-    const y0 = L.top + i * L.fh + L.fh - 14, y1 = y0 + L.fh, rev = i % 2, n = 9, sw = 104;
-    for (let k = 0; k < n; k++) {
-      const f = k / n, xx = sx + (rev ? sw - sw * (k + 1) / n : sw * f), yy = y0 + (y1 - y0) * f;
-      ctx.fillStyle = '#b48858'; ctx.fillRect(xx, yy, sw / n + 1, (y1 - y0) / n + 1);
-      ctx.fillStyle = '#7a5634'; ctx.fillRect(xx, yy + (y1 - y0) / n - 2, sw / n + 1, 3);
-    }
-    ctx.strokeStyle = '#e0b880'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx + (rev ? sw : 0), y0 - 30); ctx.lineTo(sx + (rev ? 0 : sw), y1 - 30); ctx.stroke();
-    ctx.lineWidth = 2; for (let k = 0; k <= 6; k++) { const f = k / 6, xx = sx + (rev ? sw - sw * f : sw * f), yy = y0 + (y1 - y0) * f; ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx, yy - 30); ctx.stroke(); }
-  }
+  // concrete bunker walls with rivets and hazard stripes
+  const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#3b4038'); bg.addColorStop(1, '#22261f'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,0.05)'; for (let y = 0; y < H; y += 46) for (let x = (y / 46 % 2) * 40; x < W; x += 80) ctx.fillRect(x, y, 78, 44);
+  for (let x = 0; x < W; x += 28) { ctx.fillStyle = (x / 28) % 2 ? '#1a1a1a' : '#e0b020'; ctx.beginPath(); ctx.moveTo(x, 66); ctx.lineTo(x + 14, 66); ctx.lineTo(x + 28, 72); ctx.lineTo(x + 14, 72); ctx.fill(); }
   // header
-  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, W, 80);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffd24a'; ctx.font = '900 30px system-ui'; ctx.fillText('SHELTER', W / 2, 30);
-  ctx.fillStyle = '#fff'; ctx.font = '800 17px system-ui'; ctx.fillText('● ' + Math.floor(g.coins) + '   ·   tap a floor to restore it', W / 2, 62);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffd24a'; ctx.font = '900 28px system-ui'; ctx.fillText('⚔ COMMAND BUNKER', W / 2, 26);
+  ctx.fillStyle = '#fff'; ctx.font = '800 16px system-ui'; ctx.fillText('● ' + Math.floor(g.coins) + ' coins   ·   ' + ROOMS.reduce((n, q) => n + roomLvl(q.id), 0) + '/' + ROOMS.length * ROOM_MAX + ' ★ built', W / 2, 52);
+  // tabs
+  ROOMS.forEach((q, i) => {
+    const x = 10 + i * L.tabs.w, y = L.tabs.y, w = L.tabs.w - 4, sel = i === shTab, ql = roomLvl(q.id), can = ql < ROOM_MAX && g.coins >= roomCost(q);
+    ctx.fillStyle = sel ? '#ffd24a' : ql ? '#4d5a44' : '#2e322b'; rr(ctx, x, y, w, L.tabs.h, 10); ctx.fill();
+    ctx.strokeStyle = sel ? '#fff4c0' : 'rgba(0,0,0,0.5)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.globalAlpha = ql || sel ? 1 : 0.55; ctx.font = '28px system-ui'; ctx.fillText(ROOM_IC[q.id], x + w / 2, y + 28); ctx.globalAlpha = 1;
+    ctx.font = '900 15px system-ui'; for (let k = 0; k < ROOM_MAX; k++) { ctx.fillStyle = k < ql ? (sel ? '#8a4a00' : '#ffd24a') : sel ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.2)'; ctx.fillText('★', x + w / 2 + (k - 1) * 15, y + 59); }
+    if (can) { ctx.fillStyle = '#ff3b30'; ctx.beginPath(); ctx.arc(x + w - 8, y + 8, 7, 0, 6.283); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 10px system-ui'; ctx.fillText('!', x + w - 8, y + 9); }
+  });
+  // the open room
+  ctx.fillStyle = '#14160f'; rr(ctx, 6, L.sy - 4, W - 12, L.sh + 8, 14); ctx.fill();
+  { const k = 1.5; ctx.save(); ctx.translate(10, L.sy); ctx.scale(k, k); drawRoom(r, 0, 0, (W - 20) / k, L.sh / k, shTab, t, true); ctx.restore(); }
+  // army stencil of the floor's name on its wall
+  ctx.save(); ctx.textAlign = 'right'; ctx.font = '900 34px system-ui'; ctx.fillStyle = lv ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.25)';
+  ctx.fillText(r.name.toUpperCase(), W - 24, L.sy + L.sh * 0.46); ctx.font = '900 18px system-ui'; ctx.fillText('LEVEL B' + (shTab + 1) + '  ·  ' + (lv ? 'ONLINE' : 'OFFLINE'), W - 24, L.sy + L.sh * 0.46 + 28); ctx.restore();
+  // card: what it is, what it does now, what the next ★ adds
+  const cx = 16, cw = W - 32, cy = L.cy, ch = L.btn.y - L.btn.h / 2 - 12 - cy;
+  ctx.fillStyle = 'rgba(12,14,10,0.85)'; rr(ctx, cx, cy, cw, ch, 14); ctx.fill(); ctx.strokeStyle = r.light; ctx.lineWidth = 2; ctx.stroke();
+  ctx.textAlign = 'left'; ctx.fillStyle = lv ? r.light : '#fff'; ctx.font = '900 24px system-ui'; ctx.fillText(ROOM_IC[r.id] + ' ' + r.name.toUpperCase(), cx + 16, cy + 26);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#ffd24a'; ctx.font = '900 22px system-ui'; ctx.fillText('★'.repeat(lv) + '☆'.repeat(ROOM_MAX - lv), cx + cw - 14, cy + 26);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#cfd3c8'; ctx.font = '600 15px system-ui';
+  let ty = cy + 56; wrapText(info.d, cx + 16, ty, cw - 32, 20); ty += 20 * Math.ceil(ctx.measureText(info.d).width / (cw - 40));
+  ty += 8;
+  const row = (lab, txt, col) => { ctx.fillStyle = 'rgba(255,255,255,0.07)'; rr(ctx, cx + 12, ty - 16, cw - 24, 34, 8); ctx.fill(); ctx.fillStyle = col; ctx.font = '900 13px system-ui'; ctx.fillText(lab, cx + 22, ty + 1); ctx.fillStyle = '#fff'; ctx.font = '800 16px system-ui'; ctx.fillText(txt, cx + 92, ty + 1); ty += 42; };
+  row('NOW', info.now(lv), lv ? '#7dff6a' : '#9a9a9a');
+  if (lv < ROOM_MAX) row('NEXT ★', info.next(lv), '#ffd24a'); else row('MAX', 'Fully restored', '#ffd24a');
+  // build button
+  const b = L.btn;
+  if (lv < ROOM_MAX) {
+    const cost = roomCost(r), can = g.coins >= cost;
+    ctx.fillStyle = can ? (lv ? '#e09a1a' : '#2fbf4a') : 'rgba(90,95,104,0.95)'; rr(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 16); ctx.fill();
+    if (can) { ctx.strokeStyle = 'rgba(255,230,120,' + (0.5 + 0.5 * Math.sin(t * 5)) + ')'; ctx.lineWidth = 3; ctx.stroke(); }
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 22px system-ui';
+    ctx.fillText((lv ? 'UPGRADE TO ' + '★'.repeat(lv + 1) : 'RESTORE') + '  ● ' + cost, b.x, b.y - (can ? 0 : 8));
+    if (!can) { ctx.font = '700 13px system-ui'; ctx.fillStyle = '#ffb0a0'; ctx.fillText('need ' + (cost - Math.floor(g.coins)) + ' more coins', b.x, b.y + 16); }
+  } else { ctx.textAlign = 'center'; ctx.fillStyle = '#7dff6a'; ctx.font = '900 22px system-ui'; ctx.fillText('✔ FLOOR AT FULL STRENGTH', b.x, b.y); }
+  // bonuses already working, as a strip of chips
+  const on = ROOMS.filter(q => roomOn(q.id)); ctx.font = '800 12px system-ui'; ctx.textAlign = 'center';
+  let bx = 14, by = H - 112;
+  if (!on.length) { ctx.fillStyle = '#9a9a9a'; ctx.fillText('No floors restored yet: every floor makes your army stronger', W / 2, by + 12); }
+  for (const q of on) { const txt = ROOM_IC[q.id] + ' ' + ROOM_INFO[q.id].now(roomLvl(q.id)).split(' · ')[0], tw = ctx.measureText(txt).width + 16; if (bx + tw > W - 10) break; ctx.fillStyle = 'rgba(125,255,106,0.16)'; rr(ctx, bx, by, tw, 24, 12); ctx.fill(); ctx.fillStyle = '#c8ffbc'; ctx.fillText(txt, bx + tw / 2, by + 13); bx += tw + 6; }
   const c = L.close; ctx.fillStyle = '#2fbf4a'; rr(ctx, c.x - c.w / 2, c.y - c.h / 2, c.w, c.h, 16); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = '900 22px system-ui'; ctx.fillText('BACK TO BATTLE', c.x, c.y + 1);
   ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
-function drawRoom(r, x, y, w, h, i, t) {
+function drawRoom(r, x, y, w, h, i, t, bare) {
   const on = roomOn(r.id), pop = on ? g.shelterPop[r.id] ?? 1 : 0, fy = y + h - 14;
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
   // back wall
@@ -3821,6 +3871,7 @@ function drawRoom(r, x, y, w, h, i, t) {
   ctx.fillStyle = on ? '#9a8a78' : '#5e554a'; ctx.fillRect(x, fy, w, 14);
   ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x, fy + 10, w, 4);
   ctx.restore();
+  if (bare) { if (!on) { ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(0,0,0,0.55)'; rr(ctx, x + w / 2 - 110, y + h * 0.75 - 22, 220, 44, 12); ctx.fill(); ctx.fillStyle = '#ffb02e'; ctx.font = '900 20px system-ui'; ctx.fillText('⚠ RUINED FLOOR', x + w / 2, y + h * 0.75); ctx.restore(); } return; }
   // label
   ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x + 8, y + 8, 200, 50, 10); ctx.fill();
