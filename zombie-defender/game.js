@@ -154,7 +154,14 @@ const obCost = () => 250 + 150 * fwdCount();
 const obOf = id => g.obs.find(o => o.id === id);
 const OB_LVL = [null, { hp: 1, dmg: 1 }, { hp: 1.7, dmg: 1.25 }, { hp: 2.5, dmg: 1.5 }];
 const obUpCost = o => [0, 450, 900][o.lvl];
-const wallMax = id => { const q = SEC[id], o = q && q.ob && obOf(q.ob); return Math.round(WALL_HP[g.wallLvl] * (o ? OB_LVL[o.lvl].hp * (o.home ? 1.6 : 1) : 1)); };
+// every link makes the whole connected network harder to break into: +25% walls and gates per link, up to double
+const netMul = () => 1 + 0.25 * Math.min(4, g.obs.filter(o => o.link).length);
+const wallMax = id => { const q = SEC[id], o = q && q.ob && obOf(q.ob); return Math.round(WALL_HP[g.wallLvl] * (o ? OB_LVL[o.lvl].hp * (o.home ? 1.6 : 1) : 1) * (!o || inNet(o) ? netMul() : 1)); };
+function refreshNet() {
+  for (const id of g.walls) { const w = g.wallHp[id]; if (!w) continue; const m = wallMax(id); w.hp = w.hp * m / w.max; w.max = m; }
+  const k = netMul();
+  for (const gid in g.gates) { const gt = g.gates[gid], G = GATES[gid]; if (!gt.max) continue; const o = G && G.ob && obOf(G.ob), on = !o || inNet(o); const nk = on ? k : 1, m = gt.max / (gt.km || 1) * nk; gt.hp = gt.hp * m / gt.max; gt.max = m; gt.km = nk; }
+}
 const obGate = o => { const el = g.electric || o.lvl >= 2, hp = Math.round((el ? 650 : 300) * OB_LVL[o.lvl].hp); return { hp, max: hp, electric: el, cd: 0, hitT: 0, pop: 0 }; };
 // a grown outpost keeps its old footprint inside the new one, shifting to whichever side has room
 function obFits(b, self) {
@@ -518,7 +525,7 @@ function pickTap(p) {
     if (g.coins < cost) { sfx('hit'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: 'Need ● ' + cost, t: 0 }); return; }
     g.coins -= cost; const o = P.o; buildLink(o, pl);
     for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id);
-    g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'SOLDIERS CAN MOVE BETWEEN BASES · POWERED BY THE LINK' };
+    refreshNet(); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'WALLS AND GATES NOW +' + Math.round((netMul() - 1) * 100) + '% · SOLDIERS MOVE BETWEEN BASES' };
     for (const q of g.obs) q._lp = null; closePick(); sfx('build'); buzz(50); return;
   }
   pickPoint(p, true);
@@ -947,17 +954,19 @@ const areaAt = (x, y) => AREAS.find(a => x >= a.x0 && x < a.x1 && y >= a.y0 && y
 const openAt = (x, y) => g.areas.has(areaAt(x, y).id);
 const boxOpen = b => openAt(b.x0, b.y0) && openAt(b.x1, b.y0) && openAt(b.x0, b.y1) && openAt(b.x1, b.y1);
 function unlockArea(a) {
-  g.areas.add(a.id); spawnNests(a, a.nests);
+  g.areas.add(a.id); spawnNests(a, Math.min(a.nests, NEST_GOAL - (g.nestKills || 0) - nests().length));
   g.banner = { text: 'NEW AREA: ' + a.name, t: 0, col: '#7dff6a', sub: (a.site ? 'FOUND A NEW HOME BASE THERE' : 'BUILD A FORWARD BASE THERE') + ' · DESTROY ITS ☣ NEST' + (a.nests > 1 ? 'S' : '') };
 }
 const nests = () => g.zombies.filter(z => z.type === 'nest' && z.hp > 0);
 const infected = p => g.infect.some(n => Math.hypot(p.x - n.x, (p.y - n.y) * 1.4) < n.r);
-function spawnNests(a, n) {
+const NEST_GOAL = 20;
+function spawnNests(a, n, relax) {
+  if (n <= 0) return;
   // spots off the roads inside the new area, far apart
   const cands = [];
   for (let i = 0; i < 600 && cands.length < n; i++) {
     const x = rand(a.x0 + 160, a.x1 - 160), y = rand(Math.max(MY0, a.y0) + 160, Math.min(a.y1, MY1 - 200) - 160);
-    if (distToPath(x, y) < 130 || Math.hypot(x - HQ.x, y - HQ.y) < 700 || nests().some(c => Math.hypot(c.x - x, c.y - y) < 600) || cands.some(c => Math.hypot(c.x - x, c.y - y) < 600) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 150) || nearBases(x, y, 260) || SITES.some(q => Math.hypot(q.x - x, q.y - y) < 750)) continue;
+    if (distToPath(x, y) < 130 || Math.hypot(x - HQ.x, y - HQ.y) < (relax ? 900 : 700) || (relax && g.lastNest && Math.hypot(x - g.lastNest.x, y - g.lastNest.y) < 900) || nests().some(c => Math.hypot(c.x - x, c.y - y) < (relax ? 450 : 600)) || cands.some(c => Math.hypot(c.x - x, c.y - y) < 600) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 150) || nearBases(x, y, 260) || (relax ? SITES.some(q => baseOf(q.area) && Math.hypot(q.x - x, q.y - y) < 750) : SITES.some(q => Math.hypot(q.x - x, q.y - y) < 750))) continue;
     cands.push({ x, y });
   }
   for (const c of cands) {
@@ -984,7 +993,7 @@ function updateNests(dt) {
   g.infect = g.infect.filter(f => f.r > 0);
   // the rot: towers standing on infected ground slowly fall apart
   for (const s of g.structs) if (s.kind === 'tower' && !s.broken && infected(s)) { s.hp -= 4 * dt; if (s.hp <= 0) towerBroken(s); }
-  if (g.nestsFound && !g.won && !nests().length && g.areas.size === AREAS.length) mapCleared();
+  if (g.nestsFound && !g.won && !nests().length && (g.nestKills || 0) >= NEST_GOAL) mapCleared();
 }
 function mapCleared() {
   g.won = true; g.banner = { text: 'MAP CLEARED!', t: 0, col: '#7dff6a' }; sfx('build');
@@ -1020,13 +1029,14 @@ function infectionTurn() {
   for (const f of g.infect) {
     if (f.nest.hp <= 0) continue;
     const fought = f.hurt >= 0.04 || f.kills >= 5;
-    f.tr = fought ? Math.max(70, (f.tr || f.r) - 80) : Math.min(560, (f.tr || f.r) + 55);
+    f.tr = fought ? Math.max(70, (f.tr || f.r) - 90) : Math.min(720, (f.tr || f.r) + 70 + g.wave * 3);
     g.texts.push({ x: f.x, y: f.y - 130, text: fought ? '☣ Pushed back ▼' : '☣ Spreading ▲', t: 0 });
     f.hurt = 0; f.kills = 0;
   }
 }
 function startWave() {
   if (g.wave > 0) infectionTurn();
+  refreshNet();
   g.wave++;
   // the horde grows with the waves and with your base: every 5th wave is a massive one
   const big = g.wave % 5 === 0 && g.wave >= 10;
@@ -1119,9 +1129,17 @@ function updateWaves(dt) {
 function hurtZombie(z, dmg, from) {
   if (z.hp <= 0) return;
   if (z.type === 'nest') { const f = g.infect.find(q => q.nest === z); if (f) f.hurt += dmg / z.max; }
+  if (z.type !== 'nest' && g.infect.length && infected(z)) dmg *= 0.7;   // the purple ground protects them
   z.hp -= dmg; z.hitT = 0.08;
   if (from) { const a = Math.atan2(z.y - from.y, z.x - from.x), k = z.type === 'nest' ? 0 : z.type === 'boss' ? 0.3 : z.type === 'brute' ? 1 : 3; z.x += Math.cos(a) * k; z.y += Math.sin(a) * k; }
   if (z.hp <= 0) killZombie(z);
+}
+// a destroyed nest grows back in a new spot (an open area, away from your bases) until 20 are down in this region
+function nestDown(z) {
+  g.nestKills = (g.nestKills || 0) + 1; g.lastNest = { x: z.x, y: z.y };
+  if (g.nestKills + nests().length >= NEST_GOAL) return;
+  const open = AREAS.filter(a => g.areas.has(a.id)), before = nests().length;
+  for (let t = 0; t < 6 && nests().length === before; t++) spawnNests(open[Math.floor(Math.random() * open.length)], 1, true);
 }
 function killZombie(z) {
   z.hp = 0; g.waveKills++;
@@ -1139,7 +1157,8 @@ function killZombie(z) {
   g.decals.push({ x: z.x + rand(-8, 8), y: z.y + rand(-4, 6), s: z.w / 46 * rand(0.5, 0.8), a: rand(0, 6.28), im: Math.random() < 0.5 ? 'splat' : 'splat2' });
   if (g.decals.length > 70) g.decals.shift();
   sfx('die');
-  if (z.type === 'nest') { boom(z.x, z.y, 260); boom(z.x + 50, z.y - 30, 180); g.shake = 0.6; g.banner = { text: '☣ NEST DESTROYED ☣', t: 0, col: '#c46bff', sub: nests().length ? nests().length + ' LEFT' : '' }; }
+  if (z.type === 'nest') nestDown(z);
+  if (z.type === 'nest') { boom(z.x, z.y, 260); boom(z.x + 50, z.y - 30, 180); g.shake = 0.6; g.banner = { text: '☣ NEST DESTROYED ' + g.nestKills + '/' + NEST_GOAL + ' ☣', t: 0, col: '#c46bff', sub: g.nestKills >= NEST_GOAL ? (nests().length ? nests().length + ' LEFT TO FINISH THE REGION' : '') : 'A NEW NEST IS GROWING SOMEWHERE ELSE' }; }
   if (z.type === 'boss') { boom(z.x, z.y, 200); g.shake = 0.5; g.banner = { text: 'BOSS DOWN!', t: 0, col: '#ffd34d' }; }
 }
 function dropCoins(x, y, n, val) {
@@ -1232,7 +1251,7 @@ function updateZombies(dt) {
         z.walk += 1;
       }
     } else {
-      const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1, sp = z.sp * (z.slow > 0 ? 0.5 : 1) * (g.infect.length && infected(z) ? 1.35 : 1);
+      const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1, sp = z.sp * (z.slow > 0 ? 0.5 : 1) * (g.infect.length && infected(z) ? 1.4 : 1);
       z.x += dx / d * sp * dt; z.y += dy / d * sp * dt;
       z.ang = Math.atan2(dy, dx); z.walk += sp * dt / 14;
     }
@@ -2089,7 +2108,7 @@ function complete(p) {
   let px = p.x, py = p.y;
   if (p.kind === 'tower') addStruct({ kind: 'tower', type: p.type, x: p.x, y: p.y, base: p.cost, hp: 160, max: 160, ob: p.ob || null });
   else if (p.kind === 'post') addStruct({ kind: 'post', sid: p.id, ob: p.ob, x: p.x, y: p.y, base: p.cost, hp: 140, max: 140 });
-  else if (p.kind === 'oblink') { const o = obOf(p.ob), pl = planLink(o, p.k); if (pl) { buildLink(o, pl); for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'SOLDIERS CAN MOVE BETWEEN BASES · POWERED BY THE LINK' }; for (const q of g.obs) q._lp = null; } else g.coins += p.cost; }
+  else if (p.kind === 'oblink') { const o = obOf(p.ob), pl = planLink(o, p.k); if (pl) { buildLink(o, pl); for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id); refreshNet(); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'WALLS AND GATES NOW +' + Math.round((netMul() - 1) * 100) + '% · SOLDIERS MOVE BETWEEN BASES' }; for (const q of g.obs) q._lp = null; } else g.coins += p.cost; }
   else if (p.kind === 'obup') { upgradeOutpost(obOf(p.ob)); px = p.x; py = p.y; }
   else if (p.kind === 'site') foundBase(p.area);
   else if (p.kind === 'obkit') { g.carry = { kind: 'ob', cost: p.cost, parent: p.parent || 'main' }; g.banner = { text: 'PLACE YOUR FORWARD BASE', t: 0, col: '#7dff6a', sub: 'WALK ANYWHERE, THEN TAP PLACE HERE' }; px = g.hero.x; py = g.hero.y; }
@@ -3199,7 +3218,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, netMul, refreshNet, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
