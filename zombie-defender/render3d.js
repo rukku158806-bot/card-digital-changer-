@@ -119,6 +119,11 @@ function buildTrees() {
     } else if (t.k === 'tr_bushes') { for (let i = 0; i < 3; i++) put(bush, c++, t.x + (i - 1) * 22, 10, t.y + (i % 2) * 10, s * 0.28, s * 0.2, r + i); }
     else { for (let i = 0; i < 2; i++) put(rock, d++, t.x + i * 20 - 10, 6, t.y + i * 8, s * (i ? 0.18 : 0.26), s * 0.18, r + i); }
   }
+  // each region recolours its plants: dusty, snowy or dead
+  const tt = G.theme && G.theme.tint3d;
+  const tintMat = m => { const n = m.clone(); if (n.color) n.color.lerp(new T.Color(tt[0]), Math.min(0.92, tt[1] * 1.5)); if (n.emissive && new T.Color(tt[0]).getHSL({}).l > 0.7) n.emissive = new T.Color(tt[0]).multiplyScalar(0.3); return n; };
+  if (tt) for (const mi of [mTree, mBush, mRock]) if (mi) for (const p of mi.parts) p.material = Array.isArray(p.material) ? p.material.map(tintMat) : tintMat(p.material);
+  if (tt) for (const m of [crown, bush]) m.material = tintMat(m.material);
   for (const mi of [mTree, mBush, mRock]) if (mi) for (const p of mi.parts) { p.instanceMatrix.needsUpdate = true; scene.add(p); trees.push(p); }
   for (const [m, k] of [[trunk, a], [crown, b], [bush, c], [rock, d]]) { m.count = k; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.needsUpdate = true; scene.add(m); trees.push(m); }
 }

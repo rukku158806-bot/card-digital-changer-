@@ -878,7 +878,8 @@ function newGame() {
     step: 0, paid: {}, payT: 0, banner: null, shake: 0, cam: { x: 0, y: 0 }, joy: null, keys: {}, built: 0, over: false,
   };
   if (g.region > 1) { g.shelter = Object.assign({}, save.shelter || {}); g.coins = 60 * (g.region - 1); }
-  resetBase(); randomRoads(); resetScenery(); buildBackground();
+  applyRegion(); resetBase(); randomRoads(); resetScenery(); buildBackground();
+  if (g.region > 1) g.banner = { text: 'REGION ' + g.region + ': ' + theme().name, t: 0, col: '#ffd24a', sub: 'A NEW PLACE · TOUGHER ZOMBIES' };
   g.hotEdges = liveEdges(g.hot); g.openEdges = liveEdges(g.ents);
   snapCam();
 }
@@ -2191,7 +2192,7 @@ function followCam(dt) { const t = camTarget(), k = Math.min(1, dt * 6); g.cam.x
 let bg = null, scenery = [], chevrons = [], sceneryVer = 0;
 // trees and rocks under a new or bigger base are cleared away
 function clearScenery(B) { const n = scenery.length; scenery = scenery.filter(t => !(t.x > B.x0 - 40 && t.x < B.x1 + 40 && t.y > B.y0 - 20 && t.y < B.y1 + 90)); if (scenery.length !== n) sceneryVer++; }
-function resetScenery() { scenery = []; }
+function resetScenery() { scenery = []; sceneryVer++; }
 function pathPoints(P, step) {
   const out = [];
   for (let i = 0; i < P.length - 1; i++) {
@@ -2213,26 +2214,46 @@ function distToPath(x, y, all) {
   }
   return best;
 }
-const GRASS = ['#5b8a3c', '#7c8a42', '#4f7f5c', '#8a8250'];   // each region has its own ground
+// each region is a new place: its own ground, roads, plants, and home base sites
+const THEMES = [
+  { name: 'GREEN VALLEY', grass: '#5b8a3c', edge: '#4a7432', patch: ['rgba(40,80,30,0.10)', 'rgba(150,190,90,0.08)'], blade: ['rgba(35,70,25,0.45)', 'rgba(170,210,110,0.35)'], road: ['rgba(70,50,30,0.35)', '#9b7a52', '#a8875c'], grit: ['rgba(80,58,35,0.35)', 'rgba(200,170,120,0.3)'], kinds: ['tr_tree', 'tr_tree', 'tr_trees', 'tr_bushes', 'tr_rocks'], tint: null, tint3d: null },
+  { name: 'DUST DESERT', grass: '#c9a96e', edge: '#b39258', patch: ['rgba(150,110,60,0.12)', 'rgba(240,215,160,0.12)'], blade: ['rgba(140,110,60,0.25)', 'rgba(230,205,150,0.25)'], road: ['rgba(90,60,30,0.35)', '#8f6a44', '#9c7650'], grit: ['rgba(110,80,45,0.35)', 'rgba(240,220,170,0.35)'], kinds: ['tr_rocks', 'tr_rocks', 'tr_bushes', 'tr_tree'], tint: ['rgba(200,160,70,0.42)'], tint3d: ['#c9a560', 0.5] },
+  { name: 'FROZEN NORTH', grass: '#cdd8e0', edge: '#bcc8d1', patch: ['rgba(170,195,215,0.18)', 'rgba(255,255,255,0.22)'], blade: ['rgba(150,170,190,0.25)', 'rgba(255,255,255,0.35)'], road: ['rgba(70,70,80,0.30)', '#8c8580', '#9a938d'], grit: ['rgba(90,90,100,0.30)', 'rgba(255,255,255,0.45)'], kinds: ['tr_tree', 'tr_trees', 'tr_trees', 'tr_rocks'], tint: ['rgba(235,245,255,0.5)'], tint3d: ['#eef6ff', 0.55] },
+  { name: 'DEAD WASTELAND', grass: '#6e6050', edge: '#5e5244', patch: ['rgba(60,40,70,0.14)', 'rgba(150,130,100,0.10)'], blade: ['rgba(50,40,35,0.35)', 'rgba(140,120,90,0.25)'], road: ['rgba(40,30,25,0.40)', '#4f4238', '#5c4e42'], grit: ['rgba(30,25,20,0.40)', 'rgba(130,110,90,0.30)'], kinds: ['tr_rocks', 'tr_tree', 'tr_rocks', 'tr_bushes'], tint: ['rgba(60,45,35,0.55)'], tint3d: ['#5a4a3a', 0.6] },
+];
+const theme = () => THEMES[((g ? g.region : 1) - 1) % THEMES.length];
+const GRASS = THEMES.map(t => t.grass);
+// home base sites move to a new spot each region
+const SITE_SPOTS = { west: [[-750, 1900], [-120, 2910], [-520, 1560], [-170, 2060]], east: [[2550, 1900], [1890, 2960], [2340, 1560], [1990, 2060]], north: [[250, 50], [1400, -140], [-350, 10], [2000, -240]] };
+function applyRegion() { const i = ((g.region || 1) - 1) % 4; for (const q of SITES) { const p = SITE_SPOTS[q.area.id]; if (p) { q.x = q.area.site.x = p[i][0]; q.y = q.area.site.y = p[i][1]; } } }
+// trees and rocks recoloured for the region (snowy, dusty, dead), made once per picture
+function themeArt(k) {
+  const t = theme(); if (!t.tint) return k;
+  const key = k + '@' + t.name, a = ART[k];
+  if (ART[key]) return key; if (!a || !a.img || !(a.img.width || a.img.naturalWidth)) return k;
+  const c = document.createElement('canvas'); c.width = a.img.width || a.img.naturalWidth; c.height = a.img.height || a.img.naturalHeight;
+  const x = c.getContext('2d'); x.drawImage(a.img, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = t.tint[0]; x.fillRect(0, 0, c.width, c.height);
+  ART[key] = Object.assign({}, a, { img: c }); return key;
+}
 function buildBackground() {
   bg = document.createElement('canvas'); bg.width = Math.ceil((MX1 - MX0) * BGS); bg.height = Math.ceil((MY1 - MY0) * BGS);
   const b = bg.getContext('2d'), R = rng(77 + 131 * (g.region - 1)); b.scale(BGS, BGS); b.translate(-MX0, -MY0);
   const BW = MX1 - MX0, BH = MY1 - MY0, rx = () => MX0 + R() * BW, ry = () => MY0 + R() * BH;
-  b.fillStyle = GRASS[(g.region - 1) % GRASS.length]; b.fillRect(MX0, MY0, BW, BH);
+  const TH = theme(); b.fillStyle = TH.grass; b.fillRect(MX0, MY0, BW, BH);
   for (let i = 0; i < 9000; i++) {                          // soft grass patches
     const x = rx(), y = ry(), r = 20 + R() * 70;
-    b.fillStyle = R() < 0.5 ? 'rgba(40,80,30,0.10)' : 'rgba(150,190,90,0.08)';
+    b.fillStyle = TH.patch[R() < 0.5 ? 0 : 1];
     b.beginPath(); b.ellipse(x, y, r, r * 0.6, 0, 0, 6.283); b.fill();
   }
   for (let i = 0; i < 26000; i++) {                         // grass blades
     const x = rx(), y = ry();
-    b.strokeStyle = R() < 0.5 ? 'rgba(35,70,25,0.45)' : 'rgba(170,210,110,0.35)'; b.lineWidth = 1.5;
+    b.strokeStyle = TH.blade[R() < 0.5 ? 0 : 1]; b.lineWidth = 1.5;
     b.beginPath(); b.moveTo(x, y); b.lineTo(x + R() * 4 - 2, y - 4 - R() * 5); b.stroke();
   }
   // the road the horde walks down
   const road = (w, col) => { for (const e of EDGES) { if (!edgeOn(e)) continue; b.strokeStyle = col; b.lineWidth = w; b.lineJoin = 'round'; b.lineCap = 'round'; b.beginPath(); e.pts.forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); if (GATE_NODE[e.b]) { const G = GATES[GATE_NODE[e.b]]; b.lineTo(G.x + G.w / 2, G.y + G.h / 2); } b.stroke(); } };
-  road(138, 'rgba(70,50,30,0.35)'); road(122, '#9b7a52'); road(96, '#a8875c');
-  for (let i = 0; i < 3200; i++) { const x = rx(), y = ry(); if (distToPath(x, y) < 55) { b.fillStyle = R() < 0.5 ? 'rgba(80,58,35,0.35)' : 'rgba(200,170,120,0.3)'; b.fillRect(x, y, 3 + R() * 4, 2 + R() * 3); } }
+  road(138, TH.road[0]); road(122, TH.road[1]); road(96, TH.road[2]);
+  for (let i = 0; i < 3200; i++) { const x = rx(), y = ry(); if (distToPath(x, y) < 55) { b.fillStyle = TH.grit[R() < 0.5 ? 0 : 1]; b.fillRect(x, y, 3 + R() * 4, 2 + R() * 3); } }
   // compound floor: concrete slabs
   b.fillStyle = '#9aa0a6'; b.fillRect(C.x0, C.y0, C.x1 - C.x0, C.y1 - C.y0);
   for (let y = C.y0; y < C.y1; y += 50) for (let x = C.x0; x < C.x1; x += 50) {
@@ -2270,7 +2291,7 @@ function buildBackground() {
   // scenery: trees and rocks away from the road and the base
   chevrons = EDGES.map(e => pathPoints(e.pts, 64));
   if (scenery.length) return;      // trees stay put when the roads shift or the base grows
-  const kinds = ['tr_tree', 'tr_tree', 'tr_trees', 'tr_bushes', 'tr_rocks'];
+  const kinds = TH.kinds;
   for (let i = 0; i < 7000 && scenery.length < 800; i++) {
     const x = MX0 + 30 + R() * (MX1 - MX0 - 60), y = MY0 + 40 + R() * (MY1 - MY0 - 60);
     if (distToPath(x, y, true) < 120 || (x > C.x0 - 140 && x < C.x1 + 140 && y > C.y0 - 260 && y < EXP_Y1 + 60) || SPOTS.some(q => Math.hypot(q.x - x, q.y - y) < 110) || STEPS.some(q => q.kind === 'tower' && Math.hypot(q.x - x, q.y - y) < 110) || SITES.some(q => Math.abs(q.x - x) < BASE_W / 2 + 90 && Math.abs(q.y - y) < BASE_H / 2 + 120)) continue;
@@ -2806,7 +2827,7 @@ function drawWorld() {
     for (const p of pads) if (hasGhost(p)) { const y = ghostY(p); upright(y, cs, () => drawPadGhost(p)); }
     uprightText(cs);
   } else {
-    ctx.fillStyle = '#4a7432'; ctx.fillRect(vx - 40, vy - 40, vw + 80, vh + 80);
+    ctx.fillStyle = theme().edge; ctx.fillRect(vx - 40, vy - 40, vw + 80, vh + 80);
     const sx = Math.max(MX0, vx), sy = Math.max(MY0, vy), sw = Math.min(MX1 - sx, vw + 2), shh = Math.min(MY1 - sy, vh + 2);
     ctx.drawImage(bg, (sx - MX0) * BGS, (sy - MY0) * BGS, sw * BGS, shh * BGS, sx, sy, sw, shh);
     groundLayer(pads, false);
@@ -2820,7 +2841,7 @@ function drawWorld() {
     for (const z of g.zombies) items.push({ y: z.y, d: () => drawZombie(z) });
     for (const s of g.soldiers) items.push({ y: s.y, d: () => drawSoldier(s) });
     items.push({ y: g.hero.y, d: drawHero });
-    for (const t of scenery) if (t.x > vx - 120 && t.x < vx + vw + 120 && t.y > vy - 40 && t.y < vy + vh + 260) items.push({ y: t.y, d: () => drawArt(t.k, t.x, t.y, t.w, { flip: t.flip }) });
+    for (const t of scenery) if (t.x > vx - 120 && t.x < vx + vw + 120 && t.y > vy - 40 && t.y < vy + vh + 260) items.push({ y: t.y, d: () => drawArt(themeArt(t.k), t.x, t.y, t.w, { flip: t.flip }) });
     for (const p of pads) if (hasGhost(p)) items.push({ y: ghostY(p), d: () => drawPadGhost(p) });
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.d();
@@ -2871,7 +2892,7 @@ function drawMapIn(B, big) {
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(ctx, B.x - 4, B.y - 4, B.w + 8, B.h + 8, 10); ctx.fill();
   ctx.beginPath(); ctx.rect(B.x, B.y, B.w, B.h); ctx.clip();
-  ctx.fillStyle = '#3f6a2c'; ctx.fillRect(B.x, B.y, B.w, B.h);
+  ctx.fillStyle = theme().grass; ctx.fillRect(B.x, B.y, B.w, B.h);
   for (const a of AREAS) if (!g.areas.has(a.id)) { ctx.fillStyle = 'rgba(40,46,56,0.85)'; ctx.fillRect(X(a.x0), Y(Math.max(MY0, a.y0)), (a.x1 - a.x0) * sx, (Math.min(MY1, a.y1) - Math.max(MY0, a.y0)) * sy); }
   ctx.strokeStyle = '#b58a52'; ctx.lineWidth = big ? 4 : 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const e of EDGES) if (!e.opt || g.edgeOn.has(e.i)) { ctx.beginPath(); e.pts.forEach(([x, y], i) => i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))); ctx.stroke(); }
@@ -3282,6 +3303,7 @@ function loadRun() {
   g = Object.assign(R.g, { fx: [], tracers: [], bolts: [], missiles: [], globs: [], texts: [], arcs: [], bombs: [], plane: null, joy: null, keys: {}, pick: null, banner: { text: 'WELCOME BACK', t: 0, col: '#7dff6a', sub: 'REGION ' + (R.g.region || 1) + ' · WAVE ' + R.g.wave }, carry: null, heliRk: [], heliAim: false, carAim: false, bigMap: false });
   for (const q of R.secs) { SECTIONS.push(q); SEC[q.id] = q; }
   for (const q of R.gates) GATES[q.id] = q;
+  applyRegion();
   if (g.expanded) { C.y1 = EXP_Y1; SEC.wB1.y = SEC.wB2.y = EXP_Y1 - 30; }
   placeSections(); scenery = R.scenery || scenery; sceneryVer++; buildBackground(); snapCam();
   return true;
@@ -3339,7 +3361,7 @@ loadAll().then(() => {
 
 // read-only view of the game for the 3D renderer (render3d.js)
 window.GAME = {
-  get g() { return g; }, get bg() { return bg; }, get scenery() { return scenery; }, get sceneryVer() { return sceneryVer; }, get state() { return state; }, get H() { return H; },
+  get g() { return g; }, get bg() { return bg; }, get scenery() { return scenery; }, get sceneryVer() { return sceneryVer; }, get theme() { return theme(); }, get state() { return state; }, get H() { return H; },
   get ZOOM() { return ZOOM; }, W, MX0, MY0, MX1, MY1, C, HQ, GATES, SECTIONS, BARRELS, TOWER, secLive, gateUp, linkOpen, obOf, shelterCount, nests,
 };
 if (TEST) window.__lg = {
