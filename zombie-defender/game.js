@@ -996,7 +996,7 @@ function updateNests(dt) {
   if (g.nestsFound && !g.won && !nests().length && (g.nestKills || 0) >= NEST_GOAL) mapCleared();
 }
 function mapCleared() {
-  g.won = true; g.banner = { text: 'MAP CLEARED!', t: 0, col: '#7dff6a' }; sfx('build');
+  g.won = true; clearRun(); g.banner = { text: 'MAP CLEARED!', t: 0, col: '#7dff6a' }; sfx('build');
   for (let i = 0; i < 20; i++) g.fx.push({ k: 'spark', x: HQ.x + rand(-200, 200), y: HQ.y - 100, vx: rand(-200, 200), vy: rand(-300, -80), t: 0, life: 1 });
   const best = Math.max(save.best || 0, g.wave); save.best = best; save.wins = (save.wins || 0) + 1; persist();
   setTimeout(() => { if (state !== 'play') return; state = 'won'; $('winText').textContent = 'Region ' + g.region + ' cleared on wave ' + g.wave + '! Travel on to Region ' + (g.region + 1) + ': a new map with tougher zombies. Your shelter upgrades come with you.'; show('win'); }, TEST ? 0 : 1600);
@@ -1037,6 +1037,7 @@ function infectionTurn() {
 function startWave() {
   if (g.wave > 0) infectionTurn();
   refreshNet();
+  if (g.wave > 0) saveRun();
   g.wave++;
   // the horde grows with the waves and with your base: every 5th wave is a massive one
   const big = g.wave % 5 === 0 && g.wave >= 10;
@@ -2063,7 +2064,7 @@ function currentPads() {
   for (const id of g.wallLost) if (secLive(SEC[id]) && !SEC[id].fwd) out.push({ id: 'rewall' + id + g.wave, kind: 'rewall', wid: id, x: SEC[id].pad[0], y: SEC[id].pad[1], cost: 10 + 3 * g.wave, name: 'Rebuild Wall' });
   for (const s of g.structs) if (s.broken) out.push({ id: 'fix' + s.id + g.wave, kind: 'fixtower', s, x: s.x, y: s.y + 58, cost: Math.round(s.base * 0.35 / 5) * 5 + 10, name: s.kind === 'post' ? 'Repair Post' : s.kind === 'bhq' ? 'Rebuild HQ' : 'Repair Tower' });
   // the forward base opens up once the main base has its first big guns
-  if ((g.done.has('t3') || g.wave >= 4) && g.areas.size > 1 && fwdOf('main') < OB_MAX && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + fwdOf('main'), kind: 'obkit', parent: 'main', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (fwdOf('main') + 1) + '/' + OB_MAX });
+  if (g.expanded && g.areas.size > 1 && fwdOf('main') < OB_MAX && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + fwdOf('main'), kind: 'obkit', parent: 'main', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (fwdOf('main') + 1) + '/' + OB_MAX });
   if (!(g.carry && g.carry.kind === 'ob')) for (const H of liveBases()) if (fwdOf(H.id) < HOME_FWD) out.push({ id: 'obkit' + H.id + fwdOf(H.id), kind: 'obkit', parent: H.id, x: Math.round((H.x0 + H.x1) / 2 - 170), y: Math.round((H.y0 + H.y1) / 2 + 10), cost: obCost(), name: 'Forward Base ' + (fwdOf(H.id) + 1) + '/' + HOME_FWD });
   for (const st of SITES) if (g.areas.has(st.area.id) && !baseOf(st.area)) out.push({ id: 'site' + st.area.id, kind: 'site', area: st.area, x: st.x, y: st.y, cost: st.cost, name: 'Found ' + st.area.name + ' Base' });
   for (const o of g.obs) { if (!o.link) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
@@ -2168,7 +2169,7 @@ function update(dt) {
 }
 function gameOver() {
   if (g.over) return;
-  g.over = true; g.hq.hp = 0; boom(HQ.x, HQ.y, 220); sfx('lose');
+  g.over = true; clearRun(); g.hq.hp = 0; boom(HQ.x, HQ.y, 220); sfx('lose');
   const best = Math.max(save.best || 0, g.wave); save.best = best; persist();
   setTimeout(() => {
     state = 'over';
@@ -2862,8 +2863,60 @@ function drawFog(vx, vy, vw, vh) {
     if (x1 - x0 > 320 && y1 - y0 > 160) { ctx.textAlign = 'center'; ctx.font = '900 30px system-ui'; ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillText('🔒 ' + a.name, cx, cy); ctx.font = '700 20px system-ui'; ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.fillText('Opens at wave ' + a.wave, cx, cy + 32); }
   }
 }
+// ---------- mini map: the whole map in the corner; tap it for a big map (and while 🚁 or 🚙 is aiming, tap the big map to send it there) ----------
+const miniBox = () => ({ x: 10, y: 64, w: 108, h: 108 });
+const bigBox = () => { const s = Math.min(W - 24, H - 260); return { x: (W - s) / 2, y: 110, w: s, h: s }; };
+function drawMapIn(B, big) {
+  const sx = B.w / (MX1 - MX0), sy = B.h / (MY1 - MY0), X = x => B.x + (x - MX0) * sx, Y = y => B.y + (y - MY0) * sy;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(ctx, B.x - 4, B.y - 4, B.w + 8, B.h + 8, 10); ctx.fill();
+  ctx.beginPath(); ctx.rect(B.x, B.y, B.w, B.h); ctx.clip();
+  ctx.fillStyle = '#3f6a2c'; ctx.fillRect(B.x, B.y, B.w, B.h);
+  for (const a of AREAS) if (!g.areas.has(a.id)) { ctx.fillStyle = 'rgba(40,46,56,0.85)'; ctx.fillRect(X(a.x0), Y(Math.max(MY0, a.y0)), (a.x1 - a.x0) * sx, (Math.min(MY1, a.y1) - Math.max(MY0, a.y0)) * sy); }
+  ctx.strokeStyle = '#b58a52'; ctx.lineWidth = big ? 4 : 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const e of EDGES) if (!e.opt || g.edgeOn.has(e.i)) { ctx.beginPath(); e.pts.forEach(([x, y], i) => i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))); ctx.stroke(); }
+  for (const f of g.infect) { ctx.fillStyle = 'rgba(170,70,230,0.45)'; ctx.beginPath(); ctx.ellipse(X(f.x), Y(f.y), f.r * sx, f.r / 1.4 * sy, 0, 0, 6.283); ctx.fill(); }
+  const box = (b, col) => { ctx.fillStyle = col; ctx.fillRect(X(b.x0), Y(b.y0), Math.max(2, (b.x1 - b.x0) * sx), Math.max(2, (b.y1 - b.y0) * sy)); };
+  for (const o of g.obs) if (o.link) for (const r of o.link.rects) box(r, 'rgba(160,170,185,0.9)');
+  box(C, '#c9ccd2');
+  for (const o of g.obs) box(o, o.home ? '#ffd24a' : '#6fb4ff');
+  for (const q of SITES) if (!baseOf(q.area) && g.areas.has(q.area.id)) { ctx.strokeStyle = '#7dff6a'; ctx.lineWidth = 1.5; ctx.strokeRect(X(q.x - BASE_W / 2), Y(q.y - BASE_H / 2), BASE_W * sx, BASE_H * sy); }
+  ctx.fillStyle = '#ff4a3a'; for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest') ctx.fillRect(X(z.x) - 1, Y(z.y) - 1, big ? 3 : 2, big ? 3 : 2);
+  for (const n of nests()) { ctx.fillStyle = '#c46bff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(n.x), Y(n.y), big ? 7 : 4, 0, 6.283); ctx.fill(); ctx.stroke(); }
+  const dot = (x, y, col, r) => { ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(x), Y(y), r, 0, 6.283); ctx.fill(); ctx.stroke(); };
+  for (const c of g.bcars || []) if (c.st !== 'wreck') dot(c.x, c.y, '#c9b46a', big ? 4 : 2.5);
+  if (g.car && g.car.st !== 'wreck') dot(g.car.x, g.car.y, '#e8d27a', big ? 5 : 3);
+  if (g.heli && g.heli.st !== 'pad') dot(g.heli.x, g.heli.y, '#ffb02e', big ? 5 : 3);
+  if (!g.hero.dead) dot(g.hero.x, g.hero.y, '#7dff6a', big ? 6 : 3.5);
+  // what the screen shows right now
+  const cs = window.R3D && R3D.ok ? R3D.cos : 1; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5; ctx.strokeRect(X(g.cam.x), Y(g.cam.y), W / ZOOM * sx, H / (ZOOM * cs) * sy);
+  ctx.restore();
+  if (big) {
+    ctx.save(); ctx.textAlign = 'center'; ctx.font = '900 18px system-ui'; ctx.lineWidth = 5; ctx.strokeStyle = '#000';
+    const t = g.heliAim ? '🚁 Tap the map to send the gunship' : g.carAim ? '🚙 Tap the map to send the car' : 'Tap anywhere to close';
+    ctx.strokeText(t, W / 2, B.y + B.h + 30); ctx.fillStyle = '#ffd24a'; ctx.fillText(t, W / 2, B.y + B.h + 30);
+    ctx.font = '700 13px system-ui'; const k = '🟩 you  ⬜ main  🟨 home  🟦 forward  🟣 nest / purple  🔴 zombies'; ctx.lineWidth = 4; ctx.strokeText(k, W / 2, B.y - 12); ctx.fillStyle = '#fff'; ctx.fillText(k, W / 2, B.y - 12);
+    ctx.restore();
+  }
+}
+function drawMiniMap() {
+  if (g.pick) return;
+  if (g.bigMap) { ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, W, H); ctx.restore(); drawMapIn(bigBox(), true); return; }
+  drawMapIn(miniBox(), false);
+}
+// a tap on the big map: send the gunship or car there, or close it
+function mapTap(p) {
+  const B = bigBox();
+  if (g.bigMap && (g.heliAim || g.carAim) && p.x > B.x && p.x < B.x + B.w && p.y > B.y && p.y < B.y + B.h) {
+    const wx = MX0 + (p.x - B.x) / B.w * (MX1 - MX0), wy = MY0 + (p.y - B.y) / B.h * (MY1 - MY0), cs = window.R3D && R3D.ok ? R3D.cos : 1;
+    const sp = { x: (wx - g.cam.x) * ZOOM, y: (wy - g.cam.y) * ZOOM * cs };
+    if (g.heliAim) heliTap(sp); else carTap(sp);
+  }
+  g.bigMap = false; sfx('pay');
+}
 function drawHUD(pads) {
   drawStrikeBtn();
+  drawMiniMap();
   // top-right: the big coin counter
   const b = 1 + g.bump * 1.6, n = String(Math.round(g.shown));
   ctx.save(); ctx.translate(W - 16, 40); ctx.scale(b, b);
@@ -2894,7 +2947,7 @@ function drawHUD(pads) {
     if (g.banner.sub) { ctx.font = '900 22px system-ui'; ctx.lineWidth = 6; const sf = Math.min(1, (W - 30) / fit / ctx.measureText(g.banner.sub).width); ctx.scale(sf, sf); ctx.strokeText(g.banner.sub, 0, 40); ctx.fillStyle = '#ffd24a'; ctx.fillText(g.banner.sub, 0, 40); }
     ctx.restore();
   }
-  for (const n of nests()) {
+  if (!g.bigMap) for (const n of nests()) {
     const sx = (n.x - g.cam.x) * ZOOM, sy = (n.y - g.cam.y) * ZOOM;
     if (sx > 0 && sx < W && sy > 80 && sy < H - 40) continue;
     const cx = W / 2, cy = H / 2, a = Math.atan2(sy - cy, sx - cx), k = Math.min((W / 2 - 40) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - 120) / Math.abs(Math.sin(a) || 1e-6));
@@ -2903,7 +2956,7 @@ function drawHUD(pads) {
     ctx.fillStyle = '#e8c8ff'; ctx.font = '20px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☣', 0, 1); ctx.rotate(a); ctx.fillStyle = '#c46bff'; ctx.beginPath(); ctx.moveTo(30, 0); ctx.lineTo(19, -8); ctx.lineTo(19, 8); ctx.closePath(); ctx.fill(); ctx.restore();
   }
   // incoming! red markers at the screen edge pointing at this wave's entrances
-  if (g.wave && g.time - (g.hotT || -99) < 9 && !g.over) {
+  if (g.wave && g.time - (g.hotT || -99) < 9 && !g.over && !g.bigMap) {
     for (const e of g.hot) {
       const [ex, ey] = NODES[e], sx = (clamp(ex, MX0, MX1) - g.cam.x) * ZOOM, sy = (clamp(ey, MY0, MY1) - g.cam.y) * ZOOM;
       const cx = W / 2, cy = H / 2, a = Math.atan2(sy - cy, sx - cx);
@@ -3129,6 +3182,8 @@ canvas.addEventListener('pointerdown', e => {
   if (state === 'shelter') { shelterTap(toLocal(e)); return; }
   if (state !== 'play') return;
   if (g.pick) { pickTap(toLocal(e)); return; }
+  if (g.bigMap) { mapTap(toLocal(e)); return; }
+  { const p = toLocal(e), M = miniBox(); if (p.x > M.x && p.x < M.x + M.w && p.y > M.y && p.y < M.y + M.h) { g.bigMap = true; g.joy = null; sfx('pay'); return; } }
   const p = toLocal(e), sb = strikeBtn();
   { const m = heliModeBtn(), h = g.heli; if ((g.heliAim || (h && h.st === 'fly')) && Math.hypot(p.x - m.x, p.y - m.y) < m.r + 8) { g.heliMode = g.heliMode === 'atk' ? 'def' : 'atk'; if (h) h.mode = g.heliMode; sfx('pay'); return; } }
   { const hb = heliBtn(); if (g.wave >= 3 && Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 8) { const h = g.heli; if (h && h.st === 'back') { sfx('deny'); return; } if (h && h.st === 'pad' && h.cd > 0) { sfx('deny'); return; } g.heliAim = !g.heliAim; g.carAim = false; sfx('pay'); return; } }
@@ -3169,27 +3224,94 @@ canvas.addEventListener('pointerup', endJoy); canvas.addEventListener('pointerca
 window.addEventListener('keydown', e => { if (g) g.keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = true; if (e.key === 'Escape' && state === 'play') pause(); });
 window.addEventListener('keyup', e => { if (g) g.keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; });
 
+// ---------- save / load: the whole run is kept on the device and picked up again from the menu ----------
+const RUN_KEY = 'lg_run_v1';
+const RUN_SKIP = new Set(['fx', 'tracers', 'bolts', 'missiles', 'globs', 'texts', 'arcs', 'bombs', 'plane', 'joy', 'keys', 'pick', 'banner', 'carry', 'heliRk', 'heliAim', 'carAim', 'bigMap']);
+function runStatics() {
+  const m = new Map(), r = {}, add = (k, o) => { if (o && typeof o === 'object') { m.set(o, k); r[k] = o; } };
+  STEPS.forEach((o, i) => add('STEPS' + i, o)); AREAS.forEach((o, i) => add('AREAS' + i, o)); SITES.forEach((o, i) => add('SITES' + i, o)); SPOTS.forEach((o, i) => add('SPOTS' + i, o));
+  EDGES.forEach((o, i) => add('EDGES' + i, o)); GUNS.forEach((o, i) => add('GUNS' + i, o)); ROOMS.forEach((o, i) => add('ROOMS' + i, o)); OB_LVL.forEach((o, i) => add('OBL' + i, o));
+  for (const k in NODES) add('NODE_' + k, NODES[k]); for (const k in TOWER) add('TOWER_' + k, TOWER[k]); for (const k in ZT) add('ZT_' + k, ZT[k]);
+  for (const q of SECTIONS) if (!q.ob) add('SEC_' + q.id, q); for (const k in GATES) if (!GATES[k].ob) add('GATE_' + k, GATES[k]);
+  add('C', C);
+  return { m, r };
+}
+function packRun() {
+  const { m } = runStatics(), ids = new Map(), objs = [];
+  const enc = v => {
+    if (typeof v === 'function') return undefined;
+    if (typeof v === 'number') return isFinite(v) ? v : { $n: String(v) };
+    if (v === null || typeof v !== 'object') return v;
+    if (m.has(v)) return { $s: m.get(v) };
+    if (ids.has(v)) return { $r: ids.get(v) };
+    if (typeof HTMLElement !== 'undefined' && (v instanceof HTMLElement || v instanceof ImageBitmap)) return undefined;
+    const id = objs.length; ids.set(v, id); objs.push(null);
+    let out;
+    if (v instanceof Set) out = { t: 's', v: [...v].map(enc) };
+    else if (v instanceof Map) out = { t: 'm', v: [...v].map(([a, b]) => [enc(a), enc(b)]) };
+    else if (Array.isArray(v)) out = { t: 'a', v: v.map(enc) };
+    else { const o = {}; for (const k in v) { const e = enc(v[k]); if (e !== undefined) o[k] = e; } out = { t: 'o', v: o }; }
+    objs[id] = out; return { $r: id };
+  };
+  const gg = {}; for (const k in g) if (!RUN_SKIP.has(k)) gg[k] = g[k];
+  // a tower being carried goes back to where it was; a forward base being carried is refunded
+  const c = g.carry; if (c && c.kind === 'ob') gg.coins = g.coins + (c.cost || 0);
+  const ct = c && c.kind === 'tower' ? [c.s.x, c.s.y] : null; if (ct) { c.s.x = c.ox; c.s.y = c.oy; c.s.carried = false; }
+  const root = enc({ g: gg, secs: SECTIONS.filter(q => q.ob), gates: Object.values(GATES).filter(q => q.ob), scenery });
+  if (ct) { c.s.x = ct[0]; c.s.y = ct[1]; c.s.carried = true; }
+  return { v: 1, root, objs, region: g.region || 1, wave: g.wave, t: Date.now() };
+}
+function unpackRun(D) {
+  const { r } = runStatics(), made = D.objs.map(o => o.t === 's' ? new Set() : o.t === 'm' ? new Map() : o.t === 'a' ? [] : {});
+  const dec = v => v === null || typeof v !== 'object' ? v : '$n' in v ? Number(v.$n) : '$s' in v ? r[v.$s] : '$r' in v ? made[v.$r] : v;
+  D.objs.forEach((o, i) => { const T = made[i];
+    if (o.t === 's') for (const x of o.v) T.add(dec(x)); else if (o.t === 'm') for (const [a, b] of o.v) T.set(dec(a), dec(b));
+    else if (o.t === 'a') for (const x of o.v) T.push(dec(x)); else for (const k in o.v) T[k] = dec(o.v[k]); });
+  return dec(D.root);
+}
+function saveRun() {
+  if (!g || g.over || g.won || state === 'menu' || g.wave < 1) return;
+  try { localStorage.setItem(RUN_KEY, JSON.stringify(packRun())); } catch (e) {}
+}
+function clearRun() { try { localStorage.removeItem(RUN_KEY); } catch (e) {} }
+function runInfo() { try { const D = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return D && D.v === 1 ? D : null; } catch (e) { return null; } }
+function loadRun() {
+  const D = runInfo(); if (!D) return false;
+  let R; try { R = unpackRun(D); } catch (e) { return false; }
+  newGame();
+  g = Object.assign(R.g, { fx: [], tracers: [], bolts: [], missiles: [], globs: [], texts: [], arcs: [], bombs: [], plane: null, joy: null, keys: {}, pick: null, banner: { text: 'WELCOME BACK', t: 0, col: '#7dff6a', sub: 'REGION ' + (R.g.region || 1) + ' · WAVE ' + R.g.wave }, carry: null, heliRk: [], heliAim: false, carAim: false, bigMap: false });
+  for (const q of R.secs) { SECTIONS.push(q); SEC[q.id] = q; }
+  for (const q of R.gates) GATES[q.id] = q;
+  if (g.expanded) { C.y1 = EXP_Y1; SEC.wB1.y = SEC.wB2.y = EXP_Y1 - 30; }
+  placeSections(); scenery = R.scenery || scenery; sceneryVer++; buildBackground(); snapCam();
+  return true;
+}
+setInterval(() => { if (state === 'play') saveRun(); }, 20000);
+
 // ---------- screens ----------
 const $ = id => document.getElementById(id);
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); $('pauseBtn').style.display = id ? 'none' : (state === 'play' ? 'block' : 'none'); }
-function play() { audioInit(); newGame(); state = 'play'; show(null); $('pauseBtn').style.display = 'block'; }
-function pause() { if (state !== 'play') return; state = 'pause'; show('pause'); }
+function play() { audioInit(); clearRun(); newGame(); state = 'play'; show(null); $('pauseBtn').style.display = 'block'; }
+function pause() { if (state !== 'play') return; state = 'pause'; show('pause'); saveRun(); }
 function resume() { state = 'play'; show(null); $('pauseBtn').style.display = 'block'; }
 function soundLabel() { $('soundBtn').textContent = 'Sound: ' + (save.sound ? 'On' : 'Off'); }
-$('playBtn').onclick = play;
+$('playBtn').onclick = () => { if (runInfo() && !confirm('Start a new game? Your saved game will be replaced.')) return; play(); };
+function contLabel() { const D = runInfo(), b = $('contBtn'); if (!b) return; b.style.display = D ? '' : 'none'; if (D) b.textContent = '▶ Continue · ' + (D.region > 1 ? 'Region ' + D.region + ' · ' : '') + 'Wave ' + D.wave; }
+if ($('contBtn')) $('contBtn').onclick = () => { audioInit(); if (!loadRun()) { contLabel(); return; } state = 'play'; show(null); $('pauseBtn').style.display = 'block'; };
+contLabel();
 $('helpBtn').onclick = () => show('help');
 $('helpBack').onclick = () => show('menu');
 $('soundBtn').onclick = () => { save.sound = !save.sound; persist(); soundLabel(); };
 $('pauseBtn').onclick = pause;
 $('resumeBtn').onclick = resume;
 $('restartBtn').onclick = play;
-$('quitBtn').onclick = () => { state = 'menu'; newGame(); show('menu'); menuBest(); };
+$('quitBtn').onclick = () => { saveRun(); state = 'menu'; newGame(); show('menu'); menuBest(); };
 $('retryBtn').onclick = play;
 $('travelBtn').onclick = () => { save.region = g.region + 1; save.shelter = Object.assign({}, g.shelter); persist(); play(); };
 $('keepBtn').onclick = () => { state = 'play'; show(null); };
 $('winMenuBtn').onclick = () => { state = 'menu'; newGame(); show('menu'); menuBest(); };
 $('loseMenuBtn').onclick = () => { state = 'menu'; newGame(); show('menu'); menuBest(); };
-function menuBest() { $('bestText').textContent = (save.region > 1 ? 'Region ' + save.region + ' · ' : '') + (save.best ? 'Best: wave ' + save.best : ''); }
+function menuBest() { contLabel(); $('bestText').textContent = (save.region > 1 ? 'Region ' + save.region + ' · ' : '') + (save.best ? 'Best: wave ' + save.best : ''); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 // ---------- loop ----------
@@ -3222,7 +3344,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt, netMul, refreshNet, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
