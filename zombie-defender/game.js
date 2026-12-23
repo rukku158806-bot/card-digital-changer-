@@ -779,10 +779,8 @@ function drawChar(k, x, fy, w, frame, ang, hit, o) {
   const cape = () => { const sw = Math.sin(t * 3 + frame) * 3 + (mv ? -side * 5 : 0), [ax, ay] = back ? P(30, 31) : P(27, 30), [bx] = back ? P(50, 31) : P(53, 30), [, cy] = P(0, back ? 68 : 76);
     ctx.fillStyle = back ? '#b01c28' : '#7a1018'; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, ay); ctx.quadraticCurveTo(bx + 4 * sc, (ay + cy) / 2, bx + (4 + sw) * sc, cy); ctx.lineTo(ax + (-4 + sw) * sc, cy); ctx.quadraticCurveTo(ax - 4 * sc, (ay + cy) / 2, ax, ay); ctx.fill();
     ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 1.2 * sc; ctx.beginPath(); ctx.moveTo(ax + (-4 + sw) * sc, cy); ctx.lineTo(bx + (4 + sw) * sc, cy); ctx.stroke(); };
-  if (o.gear === 'commander' && !back) cape();
   ctx.drawImage(hit ? sh.hit : sh.img, col * cw, row * chh, cw, chh, L0, T0, dw, dh);
   if (o.gear === 'commander') {
-    if (back) cape();
     // red beret, pulled down to one side, with a gold badge
     const [hx, hy] = P(40, 12); ctx.save(); ctx.translate(hx, hy); ctx.rotate(-0.22 * side);
     ctx.fillStyle = '#c41e2c'; ctx.beginPath(); ctx.ellipse(side * 2 * sc, 0, 14 * sc, 6.5 * sc, 0, 0, 6.283); ctx.fill();

@@ -25,7 +25,7 @@ M = {
  'zombie_spitter': (CHAR + 'a thin hunched cartoon zombie with a long neck and swollen throat sac glowing toxic green, dripping green slime from its mouth, torn lab coat', 5000),
  'zombie_king': (CHAR + 'a huge hulking cartoon mutant zombie king, rotting purple-grey muscles, a crooked rusty iron crown, bone armour plates on shoulders, torn red royal cape, glowing red eyes, giant clawed hands', 7000),
  'soldier': (CHAR + 'a cartoon army soldier in green camouflage fatigues, green helmet, tactical vest, black boots, holding an assault rifle across the chest', 5000),
- 'hero': (CHAR + 'a cartoon military commander in a black tactical uniform and vest, red beret with a gold badge, short red cape on his back, black boots, holding an assault rifle, confident hero', 5000),
+ 'hero': (CHAR + 'a cartoon military commander in a black tactical uniform and vest, red beret with a gold badge, black boots, holding an assault rifle, confident hero', 5000),
  'lt': (CHAR + 'a cartoon army lieutenant officer in a navy blue uniform, navy peaked officer cap with a gold band and black visor, gold shoulder boards, brown belt, black boots, holding a pistol, binoculars on his chest', 5000),
  'elite': (CHAR + 'a cartoon elite special forces soldier in white arctic camouflage uniform, black helmet with goggles, white tactical vest, black gloves and boots, holding a heavy assault rifle', 5000),
  'tower_mg': (OBJ + 'a defensive gun tower: a sturdy round stone and concrete tower base with sandbags around its top edge, on top a rotating gunner platform holding a heavy twin machine gun with a curved olive green steel shield plate and two long black barrels pointing forward, ammo boxes, no vehicle, no tank, no tracks', 9000),
