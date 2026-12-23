@@ -704,7 +704,7 @@ function layout() {
   const cw = window.innerWidth, ch = window.innerHeight;
   H = Math.round(Math.min(1250, Math.max(760, W * ch / cw)));
   scale = Math.min(cw / W, ch / H);
-  dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  dpr = Math.min(window.devicePixelRatio || 1, document.getElementById('g3d') ? 2 : 2.5);
   canvas.style.width = Math.round(W * scale) + 'px';
   canvas.style.height = Math.round(H * scale) + 'px';
   canvas.width = Math.round(W * scale * dpr);
@@ -774,6 +774,7 @@ function drawChar(k, x, fy, w, frame, ang, hit, o) {
   if (mv) { ctx.translate(0, -Math.abs(Math.sin(frame * 1.571)) * 2.6 * sc); ctx.transform(1, 0, -0.07 * side, 1, 0, 0); }
   else { col = 0; ctx.scale(1, 1 + 0.018 * Math.sin(t * 3 + (u.i || 0))); }
   if (fire) ctx.translate(-ca * 3 * sc, -sa * 1.5 * sc);
+  if (o.zed) { ctx.rotate(Math.sin(t * (u.type === 'runner' ? 9 : 4) + (u.off || 0)) * (u.type === 'brute' || u.giant ? 0.04 : 0.08)); if (hit) ctx.translate(-ca * 5 * sc, -4 * sc); }
   const L0 = -dw / 2, T0 = -dh + 5 * sc, P = (px, py) => [L0 + px * sc, T0 + py * sc];
   // the commander's cape: behind him when he faces us, over his back when he walks away
   const cape = () => { const sw = Math.sin(t * 3 + frame) * 3 + (mv ? -side * 5 : 0), [ax, ay] = back ? P(30, 31) : P(27, 30), [bx] = back ? P(50, 31) : P(53, 30), [, cy] = P(0, back ? 68 : 76);
@@ -3422,7 +3423,7 @@ function drawZombie(z) {
   if (z.type === 'nest') return drawNest(z);
   if (z.type === 'exploder' && Math.sin(g.time * 18 + z.off) > 0) { ctx.fillStyle = 'rgba(255,90,0,0.35)'; ctx.beginPath(); ctx.arc(z.x, z.y - z.w * 0.5, z.w * 0.5, 0, 6.283); ctx.fill(); }   // fizzing fuse glow
   ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(z.x, z.y, z.w * 0.36, z.w * 0.13, 0, 0, 6.283); ctx.fill();
-  drawChar(z.type, z.x, z.y, z.w, Math.floor(z.walk), z.ang, z.hitT > 0);
+  drawChar(z.type, z.x, z.y, z.w, Math.floor(z.walk), z.ang, z.hitT > 0, { u: z, zed: true });
   if ((z.type === 'brute' || z.type === 'boss' || z.type === 'wrecker') && z.hp < z.max) bar(z.x, z.y - z.w * 1.45, z.type === 'boss' ? 90 : 46, z.type === 'boss' ? 8 : 5, z.hp / z.max, '#ff4a3a');
 }
 function drawCorpse(c) {
@@ -3543,7 +3544,7 @@ function drawWorld() {
   const pads = state === 'play' || state === 'pause' ? currentPads() : [];
   if (R) {
     // the 3D view: ground markings go into the ground texture, the scene renders behind this canvas
-    const main = ctx; ctx = R3D.groundCtx(ox, oy, vw, vh); groundLayer(pads, true); ctx = main;
+    if (!(R3D.groundSkip && R3D.groundSkip())) { const main = ctx; ctx = R3D.groundCtx(ox, oy, vw, vh); groundLayer(pads, true); ctx = main; }
     R3D.render(g, ox, oy, vw, vh, pads);
     for (const p of pads) if (hasGhost(p)) { const y = ghostY(p); upright(y, cs, () => drawPadGhost(p)); }
     // people and zombies: the same drawn characters as the 2D view, standing up in the 3D scene

@@ -59,7 +59,8 @@ function pools() {
 function init() {
   const cv = document.getElementById('g3d'); if (!cv) return;
   try { renderer = new T.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { return; }
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+  const PHONE = matchMedia('(pointer: coarse)').matches;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = PHONE ? T.PCFShadowMap : T.PCFSoftShadowMap;   // soft shadows cost a lot on phones
   renderer.outputEncoding = T.sRGBEncoding;
   scene = new T.Scene(); scene.background = new T.Color('#33502a');
   cam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 8000);
@@ -68,7 +69,8 @@ function init() {
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 1.5;
   scene.add(sun, sun.target);
   // explosions and gunfire light up the ground around them (a fixed set of lights, so shaders never recompile)
-  for (let i = 0; i < 4; i++) { const l = new T.PointLight(0xffb050, 0, 320, 1.4); scene.add(l); flashes.push(l); }
+  // phones get none: every point light adds work to every lit pixel, even when it is off
+  for (let i = 0; i < (PHONE ? 0 : 4); i++) { const l = new T.PointLight(0xffb050, 0, 320, 1.4); scene.add(l); flashes.push(l); }
   pools();
   loadModels();
   // ground markings (roads arrows, pads, rings, infection): redrawn each frame into this texture
@@ -126,6 +128,9 @@ function buildTrees() {
   if (tt) for (const m of [crown, bush]) m.material = tintMat(m.material);
   for (const mi of [mTree, mBush, mRock]) if (mi) for (const p of mi.parts) { p.instanceMatrix.needsUpdate = true; scene.add(p); trees.push(p); }
   for (const [m, k] of [[trunk, a], [crown, b], [bush, c], [rock, d]]) { m.count = k; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.needsUpdate = true; scene.add(m); trees.push(m); }
+  // keep a copy of every instance; each frame only the ones near the camera are drawn
+  for (const m of trees) { const n = m.count, src = m.instanceMatrix.array; m.allM = src.slice(0, n * 16); m.allN = n; if (m.instanceColor) m.allC = m.instanceColor.array.slice(0, n * 3); }
+  cullKey = '';
 }
 
 // the HQ: a stand-in command building that grows a storey for each shelter room restored
@@ -296,15 +301,16 @@ function applyQuality() {
   sun.castShadow = quality < 2;
   const sz = quality ? 1024 : 2048;
   if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  if (lastR) { renderer.setPixelRatio(Math.min(lastDpr, quality === 0 ? 1.5 : quality === 1 ? 1.25 : 1)); renderer.setSize(lastR.width, lastR.height); }
+  if (lastR) { renderer.setPixelRatio(Math.min(lastDpr, quality === 0 ? 1.5 : quality === 1 ? 1 : 0.8)); renderer.setSize(lastR.width, lastR.height); }
 }
 function watchSpeed() {
   const now = performance.now(), ft = ftLast ? now - ftLast : 16; ftLast = now;
   if (ft > 250 || quality >= 2) return;              // a pause or tab switch, or already lowest
   slow = ft > 30 ? slow + 1 : Math.max(0, slow - 2);
-  if (slow > 90) { quality++; slow = 0; applyQuality(); }
+  if (slow > 45) { quality++; slow = 0; applyQuality(); }
 }
 R3D.setQuality = q => { quality = q; applyQuality(); };
+R3D.info = () => { const r = renderer.info.render; const m = {}; scene.traverse(o => { if (o.isMesh && o.visible) { const n = (o.count != null ? o.count : 1) * ((o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3); const k = (o.name || (o.parent && o.parent.name) || o.geometry.type) + '#' + (o.count != null ? o.count : 1) + 'x' + Math.round((o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3); m[k] = (m[k] || 0) + n; } }); return JSON.stringify({ calls: r.calls, tris: r.triangles, top: Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => k + ':' + Math.round(v)) }); };
 R3D.layout = (r, dpr) => {
   if (!renderer) return;
   const cv = renderer.domElement;
@@ -312,8 +318,10 @@ R3D.layout = (r, dpr) => {
   lastR = r; lastDpr = dpr; applyQuality();
 };
 // a canvas laid over the visible ground; game.js draws its ground markings into it
-const GK = 0.7;
+let GK = 0.7, gFrame = 0;
+R3D.groundSkip = () => quality >= 1 && (gFrame++ & 1) === 1;
 R3D.groundCtx = (ox, oy, vw, vh) => {
+  GK = quality >= 1 ? 0.5 : 0.7; R3D.dyn.fresh = true;
   const D = R3D.dyn, w = Math.ceil(vw * GK), h = Math.ceil(vh * GK);
   if (D.c.width !== w || D.c.height !== h) { D.c.width = w; D.c.height = h; D.tex.dispose(); }
   D.x.setTransform(1, 0, 0, 1, 0, 0); D.x.clearRect(0, 0, w, h);
@@ -339,11 +347,22 @@ function wallModel(name, q, height, rise) {
   for (let i = 0; i < n; i++) mi.add(hz ? q.x + step * (i + 0.5) : q.x + q.w / 2, hz ? q.y + q.h / 2 : q.y + step * (i + 0.5), height * rise, hz ? 0 : Math.PI / 2);
   return true;
 }
+let cullKey = '';
+function cullTrees(ox, oy, vw, vh) {
+  const k = Math.round(ox / 80) + ',' + Math.round(oy / 80) + ',' + Math.round(vw / 80); if (k === cullKey) return; cullKey = k;
+  const x0 = ox - 260, x1 = ox + vw + 260, z0 = oy - 200, z1 = oy + vh + 520;
+  for (const m of trees) {
+    if (!m.allM) continue; const A = m.allM, D = m.instanceMatrix.array, C = m.allC, DC = m.instanceColor && m.instanceColor.array; let n = 0;
+    for (let i = 0; i < m.allN; i++) { const x = A[i * 16 + 12], z = A[i * 16 + 14]; if (x < x0 || x > x1 || z < z0 || z > z1) continue; for (let q = 0; q < 16; q++) D[n * 16 + q] = A[i * 16 + q]; if (C && DC) for (let q = 0; q < 3; q++) DC[n * 3 + q] = C[i * 3 + q]; n++; }
+    m.count = n; m.instanceMatrix.needsUpdate = true; if (C && DC) m.instanceColor.needsUpdate = true;
+  }
+}
 R3D.render = (g, ox, oy, vw, vh) => {
   watchSpeed(); resetDyn();
   if (G.bg !== lastBg) buildGround();
   else if (treesVer !== modelsVer || sceneryV !== G.sceneryVer) buildTrees();
-  R3D.dyn.tex.needsUpdate = true;
+  cullTrees(ox, oy, vw, vh);
+  if (R3D.dyn.fresh) { R3D.dyn.tex.needsUpdate = true; R3D.dyn.fresh = false; }
   // camera: orthographic, tilted back, centred on the middle of the visible ground
   const tx = ox + vw / 2, tz = oy + vh / 2, ah = G.H / G.ZOOM;
   cam.left = -vw / 2; cam.right = vw / 2; cam.top = ah / 2; cam.bottom = -ah / 2; cam.updateProjectionMatrix();
