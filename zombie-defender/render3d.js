@@ -179,10 +179,10 @@ const LOOKS = {
   commander: { u: '#34363e', v: '#24262c', p: '#2c2e34', hat: 'beret', hc: '#c41e2c', band: '#ffd24a' },
   lt: { u: '#2c3f80', v: '#22336a', p: '#263872', hat: 'cap', hc: '#1c2850', band: '#ffd24a' },
 };
-function trooper(x, z, ang, walk, h, lk, fire, moving) {
+function trooper(x, z, ang, walk, h, lk, fire, moving, base = 0) {
   const L = LOOKS[lk] || LOOKS.green, ca = Math.cos(ang), sa = Math.sin(ang), ry = -ang;
   const W = (fx, fz) => [x + fx * ca - fz * sa, z + fx * sa + fz * ca];
-  const B = (fx, fz, y, lx, ly, lz, c, rx = 0) => { const [px, pz] = W(fx * h, fz * h); P.tBox.add(px, y * h, pz, ry, lx * h, ly * h, lz * h, c, rx); };
+  const B = (fx, fz, y, lx, ly, lz, c, rx = 0) => { const [px, pz] = W(fx * h, fz * h); P.tBox.add(px, y * h + base, pz, ry, lx * h, ly * h, lz * h, c, rx); };
   const sw = moving ? Math.sin(walk * 1.6) * 0.09 : 0, bob = moving ? Math.abs(Math.sin(walk * 1.6)) * 0.025 : 0, rec = fire ? -0.05 : 0;
   // legs and boots, striding
   for (const [sd, k] of [[0.075, 1], [-0.075, -1]]) { B(sw * k, sd, 0.05, 0.11, 0.38, 0.1, L.p); B(sw * k + 0.03, sd, 0, 0.17, 0.07, 0.11, '#22201c'); }
@@ -194,11 +194,15 @@ function trooper(x, z, ang, walk, h, lk, fire, moving) {
   for (const sd of [0.17, -0.12]) B(0.06 + rec, sd, 0.56 + bob, 0.24, 0.08, 0.08, L.u);
   B(0.12 + rec, 0.02, 0.58 + bob, 0.5, 0.06, 0.05, '#2a2d33'); B(0.04 + rec, 0.02, 0.53 + bob, 0.08, 0.08, 0.05, '#6a4a2a');
   // head and hat
-  const [hx, hz] = W(0.01 * h, 0); P.tSph.add(hx, (0.84 + bob) * h, hz, ry, 0.2 * h, 0.2 * h, 0.2 * h, '#e0b48a');
-  if (L.hat === 'helmet') { P.tDome.add(hx, (0.86 + bob) * h, hz, ry, 0.25 * h, 0.2 * h, 0.25 * h, L.hc); B(0, 0, 0.85 + bob, 0.25, 0.025, 0.25, L.hc); }
-  else if (L.hat === 'beret') { const [bx, bz] = W(0, 0.03 * h); P.tSph.add(bx, (0.935 + bob) * h, bz, ry, 0.24 * h, 0.07 * h, 0.22 * h, L.hc); B(0.09, -0.05, 0.92 + bob, 0.02, 0.03, 0.03, L.band); }
-  else { P.tDome.add(hx, (0.9 + bob) * h, hz, ry, 0.23 * h, 0.1 * h, 0.23 * h, L.hc); B(0, 0, 0.89 + bob, 0.22, 0.035, 0.22, L.band); B(0.1, 0, 0.885 + bob, 0.08, 0.015, 0.18, '#0c0c10'); }
+  const [hx, hz] = W(0.01 * h, 0); P.tSph.add(hx, (0.84 + bob) * h + base, hz, ry, 0.2 * h, 0.2 * h, 0.2 * h, '#e0b48a');
+  if (L.hat === 'helmet') { P.tDome.add(hx, (0.86 + bob) * h + base, hz, ry, 0.25 * h, 0.2 * h, 0.25 * h, L.hc); B(0, 0, 0.85 + bob, 0.25, 0.025, 0.25, L.hc); }
+  else if (L.hat === 'beret') { const [bx, bz] = W(0, 0.03 * h); P.tSph.add(bx, (0.935 + bob) * h + base, bz, ry, 0.24 * h, 0.07 * h, 0.22 * h, L.hc); B(0.09, -0.05, 0.92 + bob, 0.02, 0.03, 0.03, L.band); }
+  else { P.tDome.add(hx, (0.9 + bob) * h + base, hz, ry, 0.23 * h, 0.1 * h, 0.23 * h, L.hc); B(0, 0, 0.89 + bob, 0.22, 0.035, 0.22, L.band); B(0.1, 0, 0.885 + bob, 0.08, 0.015, 0.18, '#0c0c10'); }
 }
+// a row of sandbags along a line (centre x,z, direction a, length len), n bags, 2 courses high
+function bags(x, z, a, len, n, y0 = 0, hgt = 2) { const ca = Math.cos(a), sa = Math.sin(a), st = len / n;
+  for (let r = 0; r < hgt; r++) for (let i = 0; i < n; i++) { const f = -len / 2 + st * (i + 0.5 + (r % 2) * 0.5); if (f > len / 2) continue; P.tBox.add(x + ca * f, y0 + r * 11, z + sa * f, -a, st * 0.96, 11, 17, (i + r) % 3 ? '#c4a872' : '#b09460'); } }
+function bagRing(x, z, R, n, y0 = 0, hgt = 2) { for (let r = 0; r < hgt; r++) for (let i = 0; i < n; i++) { const a = (i + (r % 2) * 0.5) / n * 6.283; P.tBox.add(x + Math.cos(a) * R, y0 + r * 11, z + Math.sin(a) * R, -a + Math.PI / 2, 2 * Math.PI * R / n * 0.95, 11, 16, (i + r) % 3 ? '#c4a872' : '#b09460'); } }
 const roleLook = s => s.chief ? 'elite' : s.home && s.home.ob ? 'desert' : 'green';
 function moved(u) { const m = u.l3x != null && Math.hypot(u.x - u.l3x, u.y - u.l3y) > 0.4; u.l3x = u.x; u.l3y = u.y; return m; }
 let gNow = 0; const firing = u => u.shotT != null && gNow - u.shotT < 0.09;
@@ -381,7 +385,7 @@ function resetDyn() { for (const k in dynMI) for (const p of dynMI[k].mi.parts) 
 // lay copies of a wall model end to end along a wall section (models are long along their x axis)
 function wallModel(name, q, height, rise) {
   const mi = dyn(name, 1500); if (!mi) return false;
-  const hz = q.w >= q.h, L = hz ? q.w : q.h, tile = mi.M.w * height / mi.M.h, n = Math.max(1, Math.round(L / tile)), step = L / n;
+  const hz = q.w >= q.h, L = hz ? q.w : q.h, tile = mi.M.w * height / mi.M.h, n = Math.max(1, Math.ceil(L / tile - 0.05)), step = L / n;   // round up: pieces overlap, never leave a hole
   for (let i = 0; i < n; i++) mi.add(hz ? q.x + step * (i + 0.5) : q.x + q.w / 2, hz ? q.y + q.h / 2 : q.y + step * (i + 0.5), height * rise, hz ? 0 : Math.PI / 2);
   return true;
 }
@@ -427,10 +431,21 @@ R3D.render = (g, ox, oy, vw, vh) => {
   }
   for (const gid in g.gates) {
     if (!G.gateUp(gid) || G.linkOpen(gid)) continue;
-    const Q = G.GATES[gid], el = g.gates[gid].electric, gm = dyn(el && MODELS.gate_electric ? 'gate_electric' : 'gate', 40);
-    if (gm) { gm.add(Q.x + Q.w / 2, Q.y + Q.h / 2, 60, Q.w >= Q.h ? 0 : Math.PI / 2); continue; }
-    P.gate.add(Q.x + Q.w / 2, 0, Q.y + Q.h / 2, 0, Q.w, 50, Q.h, g.gates[gid].hitT > 0 ? '#ffffff' : el ? '#2b6f96' : '#3a3f48');
-    P.cap.add(Q.x + Q.w / 2, 50, Q.y + Q.h / 2, 0, Q.w, 5, Q.h, '#ffcc33');
+    const Q = G.GATES[gid], el = g.gates[gid].electric;
+    // a gate that reads as a gate: two posts, steel doors with hazard stripes that swing open for your people
+    const hz = Q.w >= Q.h, L = hz ? Q.w : Q.h, D = hz ? Q.h : Q.w, cx = Q.x + Q.w / 2, cz = Q.y + Q.h / 2, hit = g.gates[gid].hitT > 0;
+    const fr = (g.soldiers || []).concat([g.hero, g.lt, g.car].filter(Boolean)).some(u => u && !u.dead && (u.hp == null || u.hp > 0) && Math.abs(u.x - cx) < (hz ? 70 : 90) && Math.abs(u.y - cz) < (hz ? 90 : 70));
+    const G2 = g.gates[gid]; G2.open3 = Math.max(0, Math.min(1, (G2.open3 || 0) + (fr ? 0.08 : -0.05)));
+    const at = (a, b) => hz ? [cx + a, cz + b] : [cx + b, cz + a];
+    for (const sd of [-1, 1]) { const [px, pz] = at(sd * (L / 2 + 8), 0); P.tbase.add(px, 0, pz, 0, 26, 84, 26, '#5d6168'); P.cap.add(px, 84, pz, 0, 30, 8, 30, '#ffcc33'); }
+    const sign = (hz ? 0 : Math.PI / 2), [sx, sz] = at(0, 0); P.cap.add(sx, 92, sz, sign, L + 40, 10, 8, '#2a2d33'); P.cap.add(sx, 92, sz, sign, L * 0.6, 11, 9, '#ffcc33');
+    for (const sd of [-1, 1]) {
+      // each door turns on its post; open, it lies back along the wall
+      const sw = G2.open3 * 1.45 * sd, hw = L / 4, [hx, hz2] = at(sd * L / 2, 0), base = hz ? 0 : Math.PI / 2, ang = base + (hz ? -sw : sw);
+      const dx = Math.cos(ang) * -sd * hw, dz = -Math.sin(ang) * -sd * hw, c = hit ? '#ffffff' : el ? '#2b6f96' : '#4a505a';
+      P.gate.add(hx + dx, 0, hz2 + dz, ang, L / 2 - 4, 58, Math.max(6, D * 0.35), c);
+      for (let k = 0; k < 3; k++) P.cap.add(hx + dx, 14 + k * 16, hz2 + dz, ang, L / 2 - 4, 5, Math.max(7, D * 0.35) + 1, k % 2 ? '#1c1c1c' : '#ffcc33');
+    }
   }
   if (g.wallLvl <= 1) for (const [bx, by] of G.BARRELS) { P.barrel.add(bx, 0, by, 0, 18, 26, 18); P.flame.add(bx, 26, by, 0, 13, 20 * (1 + 0.2 * Math.sin(g.time * 14 + bx)), 13); }
   // towers, supply posts, barracks, weapon table
@@ -440,10 +455,29 @@ R3D.render = (g, ox, oy, vw, vh) => {
     if (s.kind === 'tower') {
       const l = s.lvl || 1, k = 1 + 0.08 * (l - 1), a = s.aim == null ? (s.ang || -1.57) : s.aim, c = TCOL[s.type] || '#3f6fb0', kick = (s.kick || 0) * 4;
       if (towerModel(s, a, k)) continue;
-      if (s.type === 'sniper') { P.tbase.add(s.x, 0, s.y, 0, 50 * k, 100 * k, 50 * k, '#6b4a2a'); P.thead.add(s.x, 100 * k, s.y, -a, 56 * k, 16 * k, 56 * k, '#b8a070'); P.tbar.add(s.x - Math.cos(a) * kick, 124 * k, s.y - Math.sin(a) * kick, -a, 70 * k, 22 * k, 22 * k, '#1e1e1e'); person(s.x, s.y, a, 0, 40, '#4b5a2a', '#e8bd92', true, 104 * k); continue; }
+      if (s.type === 'sniper') {
+        // raised sandbag nest under a camouflage net; the marksman aims a long rifle
+        const hit = s.hitT > 0; P.tbase.add(s.x, 0, s.y, 0, 70, 60, 70, hit ? '#ffffff' : '#7a6a52'); bagRing(s.x, s.y, 34, 10, 60, 2);
+        for (const [ox, oz] of [[-30, -30], [30, -30], [-30, 30], [30, 30]]) P.pole.add(s.x + ox, 60, s.y + oz, 0, 4, 62, 4, '#4a3a22');
+        P.spike.add(s.x, 118, s.y, 0.785, 96, 20, 96, '#4f6a34');
+        trooper(s.x, s.y, a, 0, 64, 'green', firing(s) || (s.kick || 0) > 0.3, false, 60); P.tbar.add(s.x + Math.cos(a) * 14 - Math.cos(a) * kick, 98, s.y + Math.sin(a) * 14 - Math.sin(a) * kick, -a, 52, 4, 4, '#1e1e1e'); continue; }
       if (s.type === 'mortar') { P.tbase.add(s.x, 0, s.y, 0, 92 * k, 18 * k, 92 * k, '#b8a070'); P.tbar.add(s.x, 16, s.y, -a, 50 * k, 30 * k, 30 * k, '#2b3418'); P.thead.add(s.x, 14, s.y, -a, 14, 40, 14, '#2b3418'); continue; }
-      if (s.type === 'pill') { P.tbase.add(s.x, 0, s.y, 0, 96 * k, 36 * k, 96 * k, s.hitT > 0 ? '#ffffff' : '#a8aaae'); P.thead.add(s.x, 36 * k, s.y, 0, 60 * k, 8, 60 * k, '#6d6f73'); P.tbar.add(s.x, 24 * k, s.y, -a, 56 * k, 16, 16, '#222'); continue; }
-      if (s.type === 'watch') { for (const [ox, oz] of [[-24, -24], [24, -24], [-24, 24], [24, 24]]) P.pole.add(s.x + ox, 0, s.y + oz, 0, 8, 150, 8, '#5a3a1e'); P.thead.add(s.x, 150, s.y, 0, 70, 14, 70, '#7a5230'); P.thead.add(s.x, 196, s.y, 0, 80, 8, 80, '#4a3a2a'); person(s.x, s.y, a, 0, 34, '#4b5a2a', '#e8bd92', true, 164); continue; }
+      if (s.type === 'pill') {
+        // squat concrete bunker: dark firing slit all round, a heavy gun poking out, sandbags at its foot
+        const hit = s.hitT > 0; P.tbase.add(s.x, 0, s.y, 0, 104, 22, 104, hit ? '#ffffff' : '#a4a6aa'); P.tbase.add(s.x, 22, s.y, 0, 100, 9, 100, '#2a2c30');
+        P.tbase.add(s.x, 31, s.y, 0, 106, 12, 106, hit ? '#ffffff' : '#b4b6ba'); P.tbase.add(s.x, 43, s.y, 0, 70, 8, 70, '#8e9094'); bagRing(s.x, s.y, 62, 14, 0, 1);
+        P.tbar.add(s.x + Math.cos(a) * 30 - Math.cos(a) * kick, 26, s.y + Math.sin(a) * 30 - Math.sin(a) * kick, -a, 46, 7, 7, '#1e1e1e'); continue; }
+      if (s.type === 'watch') {
+        // timber tower: four legs with cross beams, a railed platform, pointed roof, searchlight and a lookout
+        const hit = s.hitT > 0, wd = hit ? '#ffffff' : '#6a4626';
+        for (const [ox, oz] of [[-28, -28], [28, -28], [-28, 28], [28, 28]]) P.pole.add(s.x + ox, 0, s.y + oz, 0, 9, 140, 9, wd);
+        for (const y of [45, 95]) { P.tBox.add(s.x, y, s.y - 28, 0, 60, 5, 5, wd); P.tBox.add(s.x, y, s.y + 28, 0, 60, 5, 5, wd); P.tBox.add(s.x - 28, y, s.y, Math.PI / 2, 60, 5, 5, wd); P.tBox.add(s.x + 28, y, s.y, Math.PI / 2, 60, 5, 5, wd); }
+        P.thead.add(s.x, 140, s.y, 0, 80, 10, 80, '#7a5230');
+        for (const [ox, oz, r] of [[0, -38, 0], [0, 38, 0], [-38, 0, Math.PI / 2], [38, 0, Math.PI / 2]]) P.tBox.add(s.x + ox, 150, s.y + oz, r, 78, 16, 4, '#8a6238');
+        for (const [ox, oz] of [[-36, -36], [36, -36], [-36, 36], [36, 36]]) P.pole.add(s.x + ox, 150, s.y + oz, 0, 5, 56, 5, '#5a3a1e');
+        P.spike.add(s.x, 204, s.y, 0.785, 116, 34, 116, '#5a3a22');
+        P.lamp.add(s.x + Math.cos(a) * 30, 176, s.y + Math.sin(a) * 30, 0, 14, 14, 14, G.g.night ? '#fff6c0' : '#d8d8c0');
+        trooper(s.x, s.y, a, 0, 56, 'green', false, false, 150); continue; }
       if (s.type === 'light') { P.pole.add(s.x, 0, s.y, 0, 10, 100, 10, '#5a5f68'); P.thead.add(s.x, 96, s.y, -a, 34 * k, 26 * k, 30 * k, '#2a2d33'); P.lamp.add(s.x + Math.cos(a) * 18, 108, s.y + Math.sin(a) * 18, 0, 18, 18, 18, G.g.night ? '#fff6c0' : '#d8d8c0'); continue; }
       P.tbase.add(s.x, 0, s.y, 0, 62 * k, 46 * k, 62 * k, '#7d858f');
       P.thead.add(s.x, 46 * k, s.y, -a, 44 * k, 30 * k, 38 * k, s.hitT > 0 ? '#ffffff' : c);
@@ -470,7 +504,16 @@ R3D.render = (g, ox, oy, vw, vh) => {
   for (const s of g.soldiers) if (s.hp > 0 && inView(s.x, s.y) && !(MODELS[sm(s)] && charModel(s, sm(s), s.x, s.y, s.ang, s.chief ? CHAR_H.hero : CHAR_H.soldier, false, near(s, 300)))) trooper(s.x, s.y, s.ang, s.walk, s.chief ? 80 : 68, roleLook(s), firing(s), moved(s));
   for (const s of []) if (!charModel(s, sm(s), s.x, s.y, s.ang, s.chief ? CHAR_H.hero : CHAR_H.soldier, false, near(s, 300))) person(s.x, s.y, s.ang, s.walk, s.chief ? 48 : 42, s.chief ? '#dfe3ea' : s.home && s.home.ob ? '#a08058' : '#4c6b3a', s.chief ? '#2a2a30' : '#e0b48a', true);
   const L = g.lt; if (L && L.hp > 0 && inView(L.x, L.y) && !(MODELS.lt && charModel(L, 'lt', L.x, L.y, L.ang, CHAR_H.hero, false, near(L, 280)))) trooper(L.x, L.y, L.ang, L.walk, 76, 'lt', firing(L), moved(L));
-  for (const t of g.trenches || []) for (const m of t.men) if (m.hp > 0 && inView(m.x, m.y)) trooper(m.x, m.y, m.ang, 0, 62, 'teal', firing(m), false);
+  for (const t of g.trenches || []) { if (!inView(t.x, t.y, 200)) continue;
+    // a sandbag parapet on both lips; the men stand down in it, heads and rifles over the top
+    const nx = -Math.sin(t.a), nz = Math.cos(t.a); for (const sd of [-1, 1]) bags(t.x + nx * 26 * sd, t.y + nz * 26 * sd, t.a, 210, 9, 0, sd < 0 ? 2 : 1);
+    for (const m of t.men) if (m.hp > 0) trooper(m.x, m.y, m.ang, 0, 62, 'teal', firing(m), false, -16); }
+  for (const w of g.wires || []) { if (!inView(w.x, w.y, 200)) continue;
+    // posts and three strands of barbed wire; it sags as it gets torn
+    const ca = Math.cos(w.a), sa = Math.sin(w.a), f = Math.max(0.25, w.hp / w.max), L = 180;
+    for (let i = 0; i <= 6; i++) { const u = -L / 2 + i * L / 6; P.pole.add(w.x + ca * u, 0, w.y + sa * u, 0, 6, 44 * (i % 2 ? f : 1), 6, '#5a3a1e'); if (i % 2 === 0) P.tBox.add(w.x + ca * u, 0, w.y + sa * u, -w.a + 0.7, 4, 40, 4, '#5a3a1e', 0.5); }
+    for (const [hh, off] of [[12, 0], [24, 3], [36, -3]]) { P.tBox.add(w.x - sa * off, hh * f, w.y + ca * off, -w.a, L, 2, 2, '#c8ccd2');
+      for (let i = 0; i < 18; i++) { const u = -L / 2 + (i + 0.5) * L / 18; P.tSph.add(w.x + ca * u - sa * off, hh * f + (i % 2 ? 2 : -2), w.y + sa * u + ca * off, 0, 5, 5, 5, '#8a9098'); } } }
   for (const c of [g.car, ...(g.bcars || [])]) if (c && c.crew) for (const q of c.crew) if (q.out && inView(q.x, q.y)) trooper(q.x, q.y, q.ang, q.walk, q.hero ? 80 : 66, q.hero ? 'commander' : 'grey', firing(q), moved(q));
   const h0 = g.hero; if (!h0.dead && !(MODELS.hero && charModel(h0, 'hero', h0.x, h0.y, h0.ang, CHAR_H.hero, h0.hitT > 0, near(h0, 280)))) trooper(h0.x, h0.y, h0.ang, h0.walk, 82, h0.hitT > 0 && Math.sin(gNow * 40) > 0 ? 'elite' : 'commander', firing(h0), moved(h0));
   const h = g.hero; if (false && !charModel(h, 'hero', h.x, h.y, h.ang, CHAR_H.hero, h.hitT > 0, near(h, 280))) person(h.x, h.y, h.ang, h.walk, 48, h.hitT > 0 ? '#ffffff' : '#3a3c44', '#c8202c', true);
