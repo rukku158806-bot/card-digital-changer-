@@ -332,7 +332,7 @@ function modelInstances(name, n) {
   const parts = []; M.root.updateMatrixWorld(true);
   const inv = new T.Matrix4().copy(M.root.parent ? M.root.parent.matrixWorld : new T.Matrix4()).invert();
   M.root.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) { const geo = o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld)); const m = new T.InstancedMesh(geo, o.material, n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; parts.push(m); } });
-  return { M, parts, add(x, z, height, ry) { const s = height / M.h; dummy.position.set(x, 0, z); dummy.rotation.set(0, ry, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); for (const p of parts) if (p.count < p.instanceMatrix.count) p.setMatrixAt(p.count++, dummy.matrix); } };
+  return { M, parts, add(x, z, height, ry, len) { const s = height / M.h; dummy.position.set(x, 0, z); dummy.rotation.set(0, ry, 0); dummy.scale.set(len ? len / M.w : s, s, s); dummy.updateMatrix(); for (const p of parts) if (p.count < p.instanceMatrix.count) p.setMatrixAt(p.count++, dummy.matrix); } };
 }
 
 // ---------- quality: phones start lower; if frames get slow, drop to cheaper settings ----------
@@ -385,8 +385,8 @@ function resetDyn() { for (const k in dynMI) for (const p of dynMI[k].mi.parts) 
 // lay copies of a wall model end to end along a wall section (models are long along their x axis)
 function wallModel(name, q, height, rise) {
   const mi = dyn(name, 1500); if (!mi) return false;
-  const hz = q.w >= q.h, L = hz ? q.w : q.h, tile = mi.M.w * height / mi.M.h, n = Math.max(1, Math.ceil(L / tile - 0.05)), step = L / n;   // round up: pieces overlap, never leave a hole
-  for (let i = 0; i < n; i++) mi.add(hz ? q.x + step * (i + 0.5) : q.x + q.w / 2, hz ? q.y + q.h / 2 : q.y + step * (i + 0.5), height * rise, hz ? 0 : Math.PI / 2);
+  const hz = q.w >= q.h, L = hz ? q.w : q.h, tile = mi.M.w * height / mi.M.h, n = Math.max(1, Math.round(L / tile)), step = L / n;   // each piece stretched to fill exactly its share: no holes, no spilling into gateways
+  for (let i = 0; i < n; i++) mi.add(hz ? q.x + step * (i + 0.5) : q.x + q.w / 2, hz ? q.y + q.h / 2 : q.y + step * (i + 0.5), height * rise, hz ? 0 : Math.PI / 2, step + 2);
   return true;
 }
 let cullKey = '';
