@@ -2007,7 +2007,7 @@ function updateCrew(c, dt) {
   }
 }
 function drawCrew(c, cs) {
-  for (const q of c.crew) if (q.out) upright(q.y, cs, () => { drawChar(q.hero ? 'commander' : 'soldier3', q.x, q.y, q.hero ? 52 : 44, Math.floor(q.walk), q.ang, false, { u: q, gear: q.hero ? 'commander' : null }); if (q.hero) { ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('★ PATROL HERO', q.x, q.y - 62); ctx.fillStyle = '#ffd24a'; ctx.fillText('★ PATROL HERO', q.x, q.y - 62); } });
+  for (const q of c.crew) if (q.out) upright(q.y, cs, () => { if (cs === 1) drawChar(q.hero ? 'commander' : 'soldier3', q.x, q.y, q.hero ? 52 : 44, Math.floor(q.walk), q.ang, false, { u: q, gear: q.hero ? 'commander' : null }); if (q.hero) { ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('★ PATROL HERO', q.x, q.y - 62); ctx.fillStyle = '#ffd24a'; ctx.fillText('★ PATROL HERO', q.x, q.y - 62); } });
 }
 function drawCarGround() {
   for (const c of g.bcars || []) if (g.obs.includes(c.o)) parkMark(homeOf(c));
@@ -2397,7 +2397,7 @@ function drawTrenchGround() {
 }
 function drawTrenchMen(cs) {
   for (const t of g.trenches || []) {
-    for (const m of t.men) if (m.hp > 0) upright(m.y, cs, () => { drawChar('soldier4', m.x, m.y + 4, 38, 0, m.ang, false, { u: m }); if (m.hp < trMax()) bar(m.x, m.y - 52, 28, 4, m.hp / trMax(), '#5bea4a'); });
+    for (const m of t.men) if (m.hp > 0) upright(m.y, cs, () => { if (cs === 1) drawChar('soldier4', m.x, m.y + 4, 38, 0, m.ang, false, { u: m }); if (m.hp < trMax()) bar(m.x, m.y - 52, 28, 4, m.hp / trMax(), '#5bea4a'); });
   }
 }
 // ---------- fortifications: a build menu for the defence line outside the walls ----------
@@ -2557,7 +2557,7 @@ function updateLt(dt) {
 }
 function drawLt(cs) {
   const L = g.lt; if (!L || L.hp <= 0) return;
-  const m3 = cs !== 1 && window.R3D && R3D.has && R3D.has('lt');
+  const m3 = cs !== 1 && window.R3D && R3D.troops;
   upright(L.y, cs, () => {
     if (!m3) drawChar('lt', L.x, L.y, 50, Math.floor(L.walk), L.ang, false, { u: L, gear: 'lt' });
     ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; const lb = L.st === 'defend' ? '🎖 LT ⚔' : '🎖 LT'; ctx.strokeText(lb, L.x, L.y - 70); ctx.fillStyle = L.st === 'defend' ? '#ff9a6a' : '#ffd24a'; ctx.fillText(lb, L.x, L.y - 70);
@@ -3552,8 +3552,10 @@ function drawWorld() {
     const ppl = [], inV = (x, y) => x > vx - 120 && x < vx + vw + 120 && y > vy - 60 && y < vy + vh + 200;
     const has = n => R3D.has && R3D.has(n);
     for (const z of g.zombies) if (z.type !== 'nest' && inV(z.x, z.y) && !has(z.giant && has('zombie_king') ? 'zombie_king' : 'zombie_' + z.type)) ppl.push({ y: z.y, d: () => drawZombie(z) });
-    for (const s of g.soldiers) if (s.hp > 0 && inV(s.x, s.y) && !has(s.chief ? (has('elite') ? 'elite' : 'hero') : 'soldier')) ppl.push({ y: s.y, d: () => drawSoldier(s) });
-    if (!g.hero.dead && !has('hero')) ppl.push({ y: g.hero.y, d: drawHero });
+    // your soldiers are 3D troopers; the commander keeps his gold ring on the ground
+    if (!g.hero.dead) { const h = g.hero; ppl.push({ y: h.y - 1, d: () => { ctx.save(); ctx.strokeStyle = 'rgba(255,210,74,0.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(h.x, h.y, 22, 9, 0, 0, 6.283); ctx.stroke(); ctx.restore(); } }); }
+    // trees, bushes and rocks: the 2D art, standing up
+    if (R3D.flatScenery) for (const t of scenery) if (inV(t.x, t.y)) ppl.push({ y: t.y, d: () => drawArt(themeArt(t.k), t.x, t.y, t.w, { flip: t.flip }) });
     ppl.sort((a, b) => a.y - b.y); for (const it of ppl) upright(it.y, cs, it.d);
     uprightText(cs);
   } else {

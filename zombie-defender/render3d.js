@@ -6,7 +6,7 @@
 'use strict';
 const T = window.THREE, G = window.GAME;
 const TILT = 40 * Math.PI / 180;               // camera leans back this far from looking straight down
-const R3D = window.R3D = { ok: false, cos: Math.cos(TILT), has: n => !!MODELS[n] };
+const R3D = window.R3D = { flatScenery: true, troops: true, ok: false, cos: Math.cos(TILT), has: n => !!MODELS[n] };
 if (!T || !G) return;
 T.ColorManagement.legacyMode = false;      // hex colours are sRGB, like the 2D game
 
@@ -50,6 +50,8 @@ function pools() {
     nest: new Pool(new T.SphereGeometry(0.5, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), 10, '#7a2a9a'),
     barrel: new Pool(new T.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), 20, '#5a4a3a'),
     flame: new Pool(new T.ConeGeometry(0.5, 1, 8).translate(0, 0.5, 0), 20, '#ffa030', false),
+    tBox: new Pool(box(), 6000), tSph: new Pool(new T.SphereGeometry(0.5, 10, 7), 900),
+    tDome: new Pool(new T.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 900),
   };
   P.flame.m.material = new T.MeshBasicMaterial({ color: '#ffffff' });
   P.lamp.m.material = new T.MeshBasicMaterial({ color: '#ffffff' });
@@ -95,6 +97,7 @@ function buildGround() {
 function buildTrees() {
   for (const t of trees) scene.remove(t);
   trees = [];
+  if (R3D.flatScenery) { treesVer = modelsVer; sceneryV = G.sceneryVer; return; }
   const sc = G.scenery, n = sc.length;
   const trunk = new T.InstancedMesh(new T.CylinderGeometry(0.08, 0.12, 1, 6).translate(0, 0.5, 0), mat('#6b4a2a'), n * 2);
   const crown = new T.InstancedMesh(new T.ConeGeometry(0.42, 1, 8).translate(0, 0.5, 0), mat('#3f7a32'), n * 4);
@@ -164,6 +167,41 @@ function person(x, y, ang, walk, w, bodyC, headC, gun, base = 0) {
   if (gun) P.gun.add(x, w * 0.85 + bob, y, ry, w, w, w, '#2a2d33');
   else { const sw = Math.sin(walk * 0.8) * 0.08 * w; P.armL.add(x, w * 0.92 + bob + sw, y, ry, w, w, w, headC); P.armR.add(x, w * 0.92 + bob - sw, y, ry, w, w, w, headC); }
 }
+
+// ---------- 3D troopers: your soldiers, the commander and the LT, built from boxes and spheres ----------
+// look: { u: uniform, v: vest, p: trousers, hat: 'helmet' | 'beret' | 'cap', hc: hat colour, band }
+const LOOKS = {
+  green: { u: '#557a40', v: '#3c5a2e', p: '#4a6a38', hat: 'helmet', hc: '#4f7040' },
+  desert: { u: '#b09068', v: '#8a6c48', p: '#a08058', hat: 'helmet', hc: '#a88a60' },
+  grey: { u: '#80858c', v: '#5c6168', p: '#70757c', hat: 'helmet', hc: '#6a6f76' },
+  teal: { u: '#3f8478', v: '#2c6258', p: '#387468', hat: 'helmet', hc: '#356f64' },
+  elite: { u: '#e4e8ee', v: '#c8ced6', p: '#d6dbe2', hat: 'helmet', hc: '#26262c' },
+  commander: { u: '#34363e', v: '#24262c', p: '#2c2e34', hat: 'beret', hc: '#c41e2c', band: '#ffd24a' },
+  lt: { u: '#2c3f80', v: '#22336a', p: '#263872', hat: 'cap', hc: '#1c2850', band: '#ffd24a' },
+};
+function trooper(x, z, ang, walk, h, lk, fire, moving) {
+  const L = LOOKS[lk] || LOOKS.green, ca = Math.cos(ang), sa = Math.sin(ang), ry = -ang;
+  const W = (fx, fz) => [x + fx * ca - fz * sa, z + fx * sa + fz * ca];
+  const B = (fx, fz, y, lx, ly, lz, c, rx = 0) => { const [px, pz] = W(fx * h, fz * h); P.tBox.add(px, y * h, pz, ry, lx * h, ly * h, lz * h, c, rx); };
+  const sw = moving ? Math.sin(walk * 1.6) * 0.09 : 0, bob = moving ? Math.abs(Math.sin(walk * 1.6)) * 0.025 : 0, rec = fire ? -0.05 : 0;
+  // legs and boots, striding
+  for (const [sd, k] of [[0.075, 1], [-0.075, -1]]) { B(sw * k, sd, 0.05, 0.11, 0.38, 0.1, L.p); B(sw * k + 0.03, sd, 0, 0.17, 0.07, 0.11, '#22201c'); }
+  // body: torso, vest, belt, backpack
+  B(0, 0, 0.42 + bob, 0.2, 0.3, 0.3, L.u); B(0.02, 0, 0.47 + bob, 0.22, 0.2, 0.31, L.v); B(0.01, 0, 0.42 + bob, 0.21, 0.04, 0.31, '#3a2a1a');
+  B(-0.14, 0, 0.47 + bob, 0.1, 0.22, 0.22, L.v);
+  if (L.band && lk === 'lt') for (const sd of [0.15, -0.15]) B(0, sd, 0.71 + bob, 0.1, 0.02, 0.05, L.band);
+  // arms forward holding the rifle
+  for (const sd of [0.17, -0.12]) B(0.06 + rec, sd, 0.56 + bob, 0.24, 0.08, 0.08, L.u);
+  B(0.12 + rec, 0.02, 0.58 + bob, 0.5, 0.06, 0.05, '#2a2d33'); B(0.04 + rec, 0.02, 0.53 + bob, 0.08, 0.08, 0.05, '#6a4a2a');
+  // head and hat
+  const [hx, hz] = W(0.01 * h, 0); P.tSph.add(hx, (0.84 + bob) * h, hz, ry, 0.2 * h, 0.2 * h, 0.2 * h, '#e0b48a');
+  if (L.hat === 'helmet') { P.tDome.add(hx, (0.86 + bob) * h, hz, ry, 0.25 * h, 0.2 * h, 0.25 * h, L.hc); B(0, 0, 0.85 + bob, 0.25, 0.025, 0.25, L.hc); }
+  else if (L.hat === 'beret') { const [bx, bz] = W(0, 0.03 * h); P.tSph.add(bx, (0.935 + bob) * h, bz, ry, 0.24 * h, 0.07 * h, 0.22 * h, L.hc); B(0.09, -0.05, 0.92 + bob, 0.02, 0.03, 0.03, L.band); }
+  else { P.tDome.add(hx, (0.9 + bob) * h, hz, ry, 0.23 * h, 0.1 * h, 0.23 * h, L.hc); B(0, 0, 0.89 + bob, 0.22, 0.035, 0.22, L.band); B(0.1, 0, 0.885 + bob, 0.08, 0.015, 0.18, '#0c0c10'); }
+}
+const roleLook = s => s.chief ? 'elite' : s.home && s.home.ob ? 'desert' : 'green';
+function moved(u) { const m = u.l3x != null && Math.hypot(u.x - u.l3x, u.y - u.l3y) > 0.4; u.l3x = u.x; u.l3y = u.y; return m; }
+let gNow = 0; const firing = u => u.shotT != null && gNow - u.shotT < 0.09;
 
 // ---------- stage 2: your own 3D models (.glb) replace the stand-ins ----------
 // Put files in models/ and list their names in models/models.json, e.g. ["zombie_walker", "tower_mg", "tree"].
@@ -358,6 +396,7 @@ function cullTrees(ox, oy, vw, vh) {
   }
 }
 R3D.render = (g, ox, oy, vw, vh) => {
+  gNow = g.time;
   watchSpeed(); resetDyn();
   if (G.bg !== lastBg) buildGround();
   else if (treesVer !== modelsVer || sceneryV !== G.sceneryVer) buildTrees();
@@ -428,9 +467,13 @@ R3D.render = (g, ox, oy, vw, vh) => {
   // your people
   const near = (p, r) => g.zombies.some(z => z.hp > 0 && Math.abs(z.x - p.x) < r && Math.abs(z.y - p.y) < r);
   const sm = s => s.chief ? (MODELS.elite ? 'elite' : 'hero') : 'soldier';
-  for (const s of g.soldiers) if (s.hp > 0 && inView(s.x, s.y) && (!g.sprites3d || MODELS[sm(s)]) && !charModel(s, sm(s), s.x, s.y, s.ang, s.chief ? CHAR_H.hero : CHAR_H.soldier, false, near(s, 300))) person(s.x, s.y, s.ang, s.walk, s.chief ? 48 : 42, s.chief ? '#dfe3ea' : s.home && s.home.ob ? '#a08058' : '#4c6b3a', s.chief ? '#2a2a30' : '#e0b48a', true);
-  const L = g.lt; if (L && L.hp > 0 && MODELS.lt && inView(L.x, L.y)) charModel(L, 'lt', L.x, L.y, L.ang, CHAR_H.hero, false, near(L, 280));
-  const h = g.hero; if ((!g.sprites3d || MODELS.hero) && !h.dead && !charModel(h, 'hero', h.x, h.y, h.ang, CHAR_H.hero, h.hitT > 0, near(h, 280))) person(h.x, h.y, h.ang, h.walk, 48, h.hitT > 0 ? '#ffffff' : '#3a3c44', '#c8202c', true);
+  for (const s of g.soldiers) if (s.hp > 0 && inView(s.x, s.y) && !(MODELS[sm(s)] && charModel(s, sm(s), s.x, s.y, s.ang, s.chief ? CHAR_H.hero : CHAR_H.soldier, false, near(s, 300)))) trooper(s.x, s.y, s.ang, s.walk, s.chief ? 80 : 68, roleLook(s), firing(s), moved(s));
+  for (const s of []) if (!charModel(s, sm(s), s.x, s.y, s.ang, s.chief ? CHAR_H.hero : CHAR_H.soldier, false, near(s, 300))) person(s.x, s.y, s.ang, s.walk, s.chief ? 48 : 42, s.chief ? '#dfe3ea' : s.home && s.home.ob ? '#a08058' : '#4c6b3a', s.chief ? '#2a2a30' : '#e0b48a', true);
+  const L = g.lt; if (L && L.hp > 0 && inView(L.x, L.y) && !(MODELS.lt && charModel(L, 'lt', L.x, L.y, L.ang, CHAR_H.hero, false, near(L, 280)))) trooper(L.x, L.y, L.ang, L.walk, 76, 'lt', firing(L), moved(L));
+  for (const t of g.trenches || []) for (const m of t.men) if (m.hp > 0 && inView(m.x, m.y)) trooper(m.x, m.y, m.ang, 0, 62, 'teal', firing(m), false);
+  for (const c of [g.car, ...(g.bcars || [])]) if (c && c.crew) for (const q of c.crew) if (q.out && inView(q.x, q.y)) trooper(q.x, q.y, q.ang, q.walk, q.hero ? 80 : 66, q.hero ? 'commander' : 'grey', firing(q), moved(q));
+  const h0 = g.hero; if (!h0.dead && !(MODELS.hero && charModel(h0, 'hero', h0.x, h0.y, h0.ang, CHAR_H.hero, h0.hitT > 0, near(h0, 280)))) trooper(h0.x, h0.y, h0.ang, h0.walk, 82, h0.hitT > 0 && Math.sin(gNow * 40) > 0 ? 'elite' : 'commander', firing(h0), moved(h0));
+  const h = g.hero; if (false && !charModel(h, 'hero', h.x, h.y, h.ang, CHAR_H.hero, h.hitT > 0, near(h, 280))) person(h.x, h.y, h.ang, h.walk, 48, h.hitT > 0 ? '#ffffff' : '#3a3c44', '#c8202c', true);
   // coins
   const cm = dyn('coin', 1500);
   for (const c of g.coins_) if (inView(c.x, c.y)) if (cm) cm.add(c.x, c.y, 16, g.time * 4 + c.x); else P.coin.add(c.x, 6 + (c.z || 0), c.y, g.time * 4 + c.x, 16, 16, 16, null, 1.2);
