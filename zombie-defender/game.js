@@ -1108,7 +1108,7 @@ function mapCleared() {
   g.won = true; clearRun(); g.banner = { text: 'MAP CLEARED!', t: 0, col: '#7dff6a' }; sfx('build');
   for (let i = 0; i < 20; i++) g.fx.push({ k: 'spark', x: HQ.x + rand(-200, 200), y: HQ.y - 100, vx: rand(-200, 200), vy: rand(-300, -80), t: 0, life: 1 });
   const best = Math.max(save.best || 0, g.wave); save.best = best; save.wins = (save.wins || 0) + 1; persist();
-  setTimeout(() => { if (state !== 'play') return; state = 'won'; $('winText').textContent = 'Region ' + g.region + ' cleared on wave ' + g.wave + '! Travel on to Region ' + (g.region + 1) + ', the ' + THEMES[g.region % THEMES.length].name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) + ': a new place with tougher zombies. Your shelter upgrades come with you.'; show('win'); }, TEST ? 0 : 1600);
+  setTimeout(() => { if (state !== 'play') return; state = 'won'; $('winText').textContent = storyEnd() + 'Region ' + g.region + ' cleared on wave ' + g.wave + '! Travel on to Region ' + (g.region + 1) + ', the ' + THEMES[g.region % THEMES.length].name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) + ': a new place with tougher zombies. Your shelter upgrades come with you.'; show('win'); }, TEST ? 0 : 1600);
 }
 function drawInfection() {
   for (const f of g.infect) {
@@ -1177,7 +1177,7 @@ function startWave() {
     if (c.length) { fresh = c[Math.floor(Math.random() * c.length)]; g.ents.push(fresh); }
   }
   if (fresh) g.entT[fresh] = g.time;
-  for (const a of AREAS) if (!g.areas.has(a.id) && g.wave >= a.wave) { unlockArea(a); break; }
+  for (const a of AREAS) if (!g.areas.has(a.id) && g.wave >= a.wave) { unlockArea(a); tellStory(a.id); break; }
   if (g.wave >= 4 && g.wave % 4 === 0 && shiftRoads()) g.banner = { text: '⚠ THE ROADS HAVE CHANGED ⚠', t: 0, col: '#ff7a3a' };
   // pick this wave's entrances at random: more of them as the waves grow
   const k = g.wave === 1 ? 1 : Math.min(g.ents.length, g.wave < 4 ? 1 + (Math.random() < 0.5) : g.wave < 8 ? 2 : 2 + (Math.random() < 0.5));
@@ -2829,6 +2829,7 @@ function spawnKing(x, y) {
   g.kingSpawned = true; const z = spawnZombie('boss', { x, y });
   if (!z) return; const m = 6 + 2 * rk(); Object.assign(z, { giant: true, hp: z.hp * m, max: z.max * m, w: 175, r: 56, dmg: z.dmg * 2, sp: 30, slamT: 5, callT: 8 });
   g.banner = { text: '☠ THE MUTANT KING RISES ☠', t: 0, col: '#ff4a6a', sub: 'KILL IT TO CLEAR THE REGION' }; g.shake = 0.6; sfx('boom');
+  if (g.region === 4) tellStory('king4'); else if (g.region === 1) tellStory('king');
 }
 function updateKing(dt) {
   for (const z of g.zombies) {
@@ -4166,10 +4167,57 @@ setInterval(() => { if (state === 'play') saveRun(); }, 20000);
 // ---------- screens ----------
 const $ = id => document.getElementById(id);
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); $('pauseBtn').style.display = id ? 'none' : (state === 'play' ? 'block' : 'none'); }
-function play() { audioInit(); clearRun(); newGame(); state = 'play'; show(null); $('pauseBtn').style.display = 'block'; if (g.region > 1) offerPerks(); }
+function play() { audioInit(); clearRun(); newGame(); state = 'play'; show(null); $('pauseBtn').style.display = 'block'; if (g.region > 1) offerPerks(); storyRegion(); }
 function pause() { if (state !== 'play') return; state = 'pause'; show('pause'); saveRun(); }
 function resume() { state = 'play'; show(null); $('pauseBtn').style.display = 'block'; }
 function soundLabel() { $('soundBtn').textContent = 'Sound: ' + (save.sound ? 'On' : 'Off'); }
+// ---------- story: short scenes that pause the battle; tap moves on, Skip closes; each one plays once ----------
+const STORY_ON = !TEST || /[?&]story\b/.test(location.search);
+const LT_ = 'Lieutenant (radio)', CO_ = 'Commander';
+const STORY = {
+  r1: { title: 'The Last Gate', lines: [['', 'When the cities fell, one gate held. You are the Commander who kept it shut.'], ['', 'The dead don\'t wander. They march, because something under the nests is calling them.'], ['', 'One camp can\'t stop that. A chain of bases can. Build the chain, burn the nests, and kill what\'s calling.'], [LT_, 'Two guns and a broken wall, Commander. That\'s all that\'s left.'], [CO_, 'Then that\'s where we start.']] },
+  r2: { title: 'Dust Desert', lines: [['', 'The dead run here. Survivors are trapped beyond the dunes, and walls are their only chance.'], [LT_, 'They\'re fast, Commander. Really fast.'], [CO_, 'Then we build faster.']] },
+  r3: { title: 'Frozen North', lines: [['', 'The cold didn\'t kill them. It hardened them.'], [LT_, 'Old maps show a lab under the ice. Command thinks it all began there.'], [CO_, 'Then the ice has kept it waiting for us.']] },
+  r4: { title: 'Dead Wasteland', lines: [['', 'This is where the first nest opened. The ground itself is poison.'], [LT_, 'If the first King is anywhere, it\'s here.'], [CO_, 'Good. No more marching.']] },
+  loop: { title: 'The Call Returns', lines: [[LT_, 'The valley is calling again, Commander.'], [CO_, 'Then we answer. Same as last time.']] },
+  west: { title: 'West Fields', lines: [[LT_, 'Those farms fed the whole valley.'], [CO_, 'They will again. Build there.']] },
+  east: { title: 'East Ridge', lines: [[LT_, 'From the ridge we\'d see every horde coming.'], [CO_, 'Good. I\'m tired of surprises.']] },
+  north: { title: 'North Woods', lines: [[LT_, 'The last squad we sent in never came back.'], [CO_, 'Then we build where they fell.']] },
+  far: { title: 'Far North', lines: [[LT_, 'No base out there. Only nests.'], [CO_, 'It\'s not for building. It\'s for burning.']] },
+  king: { title: 'The Mutant King', lines: [[LT_, 'Commander... the nest is moving.'], [CO_, 'So that\'s what\'s been calling them. Hold the gate!']] },
+  king4: { title: 'The First King', lines: [[LT_, 'That\'s him, Commander. The first King.'], [CO_, 'Then this ends where it began.']] },
+};
+const STORY_END = ['The valley is free. But another call answers from the desert.', 'The dunes are safe behind your walls. The trail leads north, under the ice.', 'The lab is ash. Its records name one place: where the first nest opened.', 'They called it the last gate. You made it the first.'];
+const storyEnd = () => !STORY_ON ? '' : (g.region <= 4 ? STORY_END[g.region - 1] : 'Another King falls. The gate still holds.') + ' ';
+let tale = null;
+// id: which scene; key: what to remember it by (so it plays once)
+function tellStory(id, key = id, again) {
+  if (!STORY_ON || tale || !STORY[id] || (g && (g.won || g.over)) || (!again && save.story && save.story[key])) return;
+  save.story = Object.assign({}, save.story, { [key]: 1 }); persist();
+  tale = { S: STORY[id], i: 0, back: state, at: Date.now() }; state = 'story'; if (g) { g.joy = null; g.keys = {}; }
+  drawTale();
+}
+const storyRegion = again => { const r = (g && g.region) || 1; tellStory(r <= 4 ? 'r' + r : 'loop', 'r' + r, again); };
+function drawTale() {
+  let el = $('story');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'story';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9;display:none;flex-direction:column;align-items:center;justify-content:flex-end;padding:16px 16px max(28px,env(safe-area-inset-bottom));background:linear-gradient(rgba(8,10,14,.35),rgba(8,10,14,.88));cursor:pointer';
+    el.innerHTML = '<div style="width:100%;max-width:440px;background:#11161c;border:2px solid #ffcc33;border-radius:16px;padding:16px 18px;text-align:left;box-shadow:0 10px 30px rgba(0,0,0,.6)"><div id="stTitle" style="color:#ffcc33;font-weight:900;font-size:14px;letter-spacing:1px;text-transform:uppercase"></div><div id="stWho" style="font-weight:800;font-size:15px;margin-top:10px"></div><div id="stText" style="font-size:19px;line-height:1.4;margin-top:4px;min-height:80px;color:#eef2f5"></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><button id="stSkip" style="border:0;border-radius:10px;background:#36414d;color:#eef2f5;font-weight:700;font-size:15px;padding:11px 18px;min-height:44px">Skip</button><span style="color:#9aa6b2;font-size:14px">Tap to continue</span></div></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', () => { if (tale && Date.now() - tale.at > 350) nextTale(); });
+    $('stSkip').addEventListener('click', e => { e.stopPropagation(); endTale(); });
+  }
+  const [who, text] = tale.S.lines[tale.i];
+  el.style.display = 'flex'; $('stTitle').textContent = tale.S.title;
+  $('stWho').textContent = who; $('stWho').style.display = who ? '' : 'none'; $('stWho').style.color = who === CO_ ? '#ff7a6a' : '#3fd0ff';
+  $('stText').textContent = text; $('stText').style.fontStyle = who ? 'normal' : 'italic';
+}
+function nextTale() { if (!tale) return; tale.at = Date.now(); if (++tale.i >= tale.S.lines.length) endTale(); else drawTale(); }
+function endTale() { if (!tale) return; state = tale.back; tale = null; $('story').style.display = 'none'; }
+window.addEventListener('keydown', e => { if (tale && !e.repeat) { if (e.key === 'Escape') endTale(); else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nextTale(); } } });
+{ const b = document.createElement('button'); b.className = 'btn alt'; b.id = 'storyBtn'; b.style.minWidth = '140px'; b.textContent = 'Story'; b.onclick = () => { save.story = {}; storyRegion(true); }; if (STORY_ON) $('helpBtn').after(b); }
+
 let newArm = 0;
 $('playBtn').onclick = () => { if (runInfo() && Date.now() - newArm > 4000) { newArm = Date.now(); $('playBtn').textContent = 'Tap again: replace saved game'; setTimeout(() => { $('playBtn').textContent = 'New game'; }, 4000); return; } newArm = 0; $('playBtn').textContent = 'New game'; play(); };
 function contLabel() { const D = runInfo(), b = $('contBtn'); if (!b) return; b.style.display = D ? '' : 'none'; if (D) b.textContent = '▶ Continue · ' + (D.region > 1 ? 'Region ' + D.region + ' · ' : '') + 'Wave ' + D.wave; }
@@ -4221,7 +4269,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, placeFort, FORTS, addOrder, planArea, cancelOrders, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
 })();
