@@ -1,5 +1,5 @@
 // Caches everything on first visit so the game runs with no internet.
-const CACHE = 'lastgate-v92';
+const CACHE = 'lastgate-v93';
 const FILES = [
   "./",
   "index.html",
@@ -21,6 +21,14 @@ const FILES = [
   "models/tower_missile.glb",
   "models/tree.glb",
   "models/wall.glb",
+  "models/zombie_boss.glb",
+  "models/zombie_brute.glb",
+  "models/zombie_exploder.glb",
+  "models/zombie_king.glb",
+  "models/zombie_runner.glb",
+  "models/zombie_spitter.glb",
+  "models/zombie_walker.glb",
+  "models/zombie_wrecker.glb",
   "manifest.webmanifest",
   "icon-192.png",
   "icon-512.png",

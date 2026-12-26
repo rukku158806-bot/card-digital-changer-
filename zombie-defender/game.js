@@ -3566,7 +3566,8 @@ function groundLayer(pads, R) {
   for (const p of pads) if (p.kind === 'expand') { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 6; ctx.setLineDash([22, 14]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.fillStyle = 'rgba(125,255,106,0.08)'; ctx.fillRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.restore(); }
   for (const p of pads) if (p.kind === 'site') { const B = obBox(p.x, p.y, BASE_W, BASE_H); ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 7; ctx.setLineDash([26, 16]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(B.x0, B.y0, BASE_W, BASE_H); ctx.fillStyle = 'rgba(125,255,106,0.07)'; ctx.fillRect(B.x0, B.y0, BASE_W, BASE_H); ctx.restore(); }
   for (const p of pads) drawPad(p);
-  for (const c of g.corpses) drawCorpse(c);
+  const body3d = n => window.R3D && R3D.ok && R3D.has && R3D.has(n);     // these fall over as 3D models instead
+  for (const c of g.corpses) if (!body3d('zombie_' + c.type)) drawCorpse(c);
   if (!R) for (const c of g.coins_) floorCoin(c.x, c.y, c.z);
   // green rings under your people
   if (!g.hero.dead) ring(g.hero.x, g.hero.y, 26, 'rgba(90,255,90,A)');

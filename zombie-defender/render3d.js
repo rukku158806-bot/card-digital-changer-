@@ -268,7 +268,7 @@ function inst(key, name) {
     const mats = [];
     obj.traverse(o => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone(); (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.emissive) mats.push(m); }); } });
     let head = null; obj.traverse(o => { if (!head && /^head/i.test(o.name) && !o.isBone) head = o; });
-    I = { name, M, holder, mats, head, h0: head ? head.rotation.y : 0, mixer: M.clips.length ? new T.AnimationMixer(obj) : null, acts: {}, cur: null, lx: null, lz: null };
+    I = { name, M, holder, mats, head, h0: head ? head.rotation.y : 0, mixer: M.clips.length ? new T.AnimationMixer(obj) : null, acts: {}, cur: null, lx: null, lz: null, n: instN++ };
     scene.add(holder); live.set(key, I);
   }
   I.seen = frameNo; return I;
@@ -285,15 +285,18 @@ function play(I, want, fallback) {
   if (I.cur && I.acts[I.cur]) I.acts[I.cur].fadeOut(0.18);
   I.cur = clip.name;
 }
-function drop(key, I) { scene.remove(I.holder); I.mats.forEach(m => m.dispose()); live.delete(key); }
+function drop(key, I) { scene.remove(I.holder); I.holder.traverse(o => { if (o.isSkinnedMesh && o.skeleton.dispose) o.skeleton.dispose(); }); I.mats.forEach(m => m.dispose()); live.delete(key); }
 function place(I, x, z, ang, height, hit) {
   const s = height / I.M.h;
   I.holder.position.set(x, 0, z); I.holder.scale.setScalar(s);
   if (ang != null) I.holder.rotation.y = Math.PI / 2 - ang;
   const e = hit ? 0.55 : 0; for (const m of I.mats) m.emissive.setScalar(e);
-  const moved = I.lx != null && Math.hypot(x - I.lx, z - I.lz) > 0.4; I.lx = x; I.lz = z; return moved;
+  // moving = faster than 10 units a second of game time (not per frame: slow zombies and 120 Hz screens would flicker)
+  if (I.lx == null || gNow < I.lt) { I.lx = x; I.lz = z; I.lt = gNow; I.mv = true; }
+  else if (gNow - I.lt >= 0.12) { I.mv = Math.hypot(x - I.lx, z - I.lz) / (gNow - I.lt) > 10; I.lx = x; I.lz = z; I.lt = gNow; }
+  return I.mv;
 }
-let animated = 0;
+let animated = 0, instN = 0;
 // a zombie, soldier or hero drawn with its model; false = no model, use the stand-in
 function charModel(key, name, x, z, ang, height, hit, shooting, runs) {
   if (!MODELS[name] || animated >= MAX_ANIMATED) return false;
@@ -319,10 +322,12 @@ function sweep() {
   const now = performance.now(), dt = Math.min(0.05, lastT ? (now - lastT) / 1000 : 0); lastT = now;
   for (const [key, I] of live) {
     if (I.seen !== frameNo) {
-      if (!I.dead && key.hp != null && key.hp <= 0 && I.M.clips.some(c => CLIP.death.test(c.name))) { I.dead = true; I.dieT = 1.4; play(I, 'death'); for (const m of I.mats) m.emissive.setScalar(0); }
-      if (I.dead && (I.dieT -= dt) > 0) { I.seen = frameNo; } else { drop(key, I); continue; }
+      if (!I.dead && key.hp != null && key.hp <= 0 && I.M.clips.some(c => CLIP.death.test(c.name))) { I.dead = true; I.dieT = 2.2; play(I, 'death'); for (const m of I.mats) m.emissive.setScalar(0); }
+      if (I.dead && (I.dieT -= dt) > 0) { I.seen = frameNo; if (I.dieT < 0.5) I.holder.position.y = -(1 - I.dieT / 0.5) * 0.4 * I.M.h * I.holder.scale.y; }   // lies there, then sinks away
+      else { drop(key, I); continue; }
     }
-    if (I.mixer) I.mixer.update(dt);
+    // phones: each model animates every other frame, half of them at a time
+    if (I.mixer) { I.adt = (I.adt || 0) + dt; if (quality < 1 || I.dead || (I.n + frameNo) & 1) { I.mixer.update(I.adt); I.adt = 0; } }
   }
   animated = 0; frameNo++;
 }
