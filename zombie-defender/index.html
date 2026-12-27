@@ -60,6 +60,16 @@
   .info-desc { padding:2px 14px 8px; color:var(--muted); font-size:13px; }
   .acts { display:flex; gap:10px; padding:6px 14px 16px; }
   .acts .btn { min-width:0; flex:1; font-size:16px; padding:12px 10px; }
+  #menu .row .btn { min-width:0 !important; font-size:15px; padding:12px 14px; }
+  #help { justify-content:flex-start; background:#0c1015; padding:max(18px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom)); }
+  .help-body { flex:1; min-height:0; width:100%; max-width:480px; overflow-y:auto; touch-action:pan-y; overscroll-behavior:contain; text-align:left; }
+  .help-body p { max-width:none; margin:0 0 10px; font-size:15px; line-height:1.45; color:#c3ccd5; }
+  .help-body b { color:var(--text); }
+  .help-start { padding:14px 14px 4px; margin-bottom:10px; background:#1c242d; border-radius:12px; }
+  .help-body details { border-bottom:1px solid var(--line); }
+  .help-body summary { padding:14px 4px; font-size:16px; font-weight:700; cursor:pointer; touch-action:pan-y; }
+  .help-body details p { padding:0 4px; }
+  .cards, #levels { touch-action:pan-y; }
 </style>
 </head>
 <body>
@@ -73,45 +83,101 @@
   <button class="btn" id="playBtn">New game</button>
   <p id="bestText" style="color:var(--gold);font-weight:800"></p>
   <div class="row"><button class="btn alt" id="soundBtn" style="min-width:140px">Sound: On</button><button class="btn alt" id="helpBtn" style="min-width:140px">How to play</button></div>
-  <button class="btn alt" id="viewBtn" style="min-width:140px" onclick="location.href='index3d.html'">🧊 3D view (beta)</button>
   <div class="credit">Works offline</div>
 </div>
 
 <div class="screen" id="help">
   <h2>How to play</h2>
-  <p>🕹️ Touch anywhere and drag to walk. You shoot the closest zombie by yourself.</p>
-  <p>🧟 Roads wind in from all around the map and fork as they go. Each wave the horde comes in at random entrances (watch the red ⚠ markers and flashing arrows) and every zombie picks its own way at each fork. More entrances open as the waves grow, and from wave 3 and wave 5 a new gate comes under attack. They pour through any broken wall or open gate and go for your HQ. If it falls, it's game over. Your base starts in ruins, so rebuild the walls fast.</p>
-  <p>🪙 Every zombie drops gold coins. Walk near them and they fly to you.</p>
-  <p>🏗️ Stand on the glowing pad and your coins fly into it. When it's paid, the building pops up and the next pad appears: gun towers, a barricade for the gate, a squad of soldiers, a weapon table, laser and missile towers, an electric gate, and then upgrades.</p>
-  <p>💥 Watch for orange exploders (they blow up walls and gates, so shoot them early and the blast hits the horde instead) and yellow spitters that hit your walls with acid from range. The ×1/×2 button speeds the game up.</p>
-  <p>🚙 Patrol car: when every part of the main base is built (the 🚙 button counts it, e.g. 🔒 21/30), a fast armed jeep arrives free. It has a roof gun and a crew of a ★ Patrol Hero and two soldiers. Tap 🚙, then tap anywhere on the map: it drives out through the nearest gate and patrols around that spot while the crew jump out and fight beside it. Tap 🚙 again to send it somewhere else, or tap inside the base to call it home. It parks on the P spot, where it and its crew heal. When badly hurt it comes back by itself; if it is destroyed it is rebuilt after 30 seconds. Every home base gets its own patrol car too: when the base is finished, its hero and its 🚙 car (with two soldiers) arrive together. That car parks on the base's P spot and drives out by itself to clear zombies near the base, then comes home.</p>
-  <p>🏠 Shelter unlocks: restore the <b>Hangar</b> for the gunship, the <b>Command Room</b> for the main base forward bases (one per ★, after the south expansion) and the <b>Motor Pool</b> for the patrol car. Home bases and their cars do not need them.</p>
-  <p>🎯 War units: the main base now builds Sniper Nests (long range, they pick off the toughest zombie), a Mortar Team (shells the thickest crowd from far away), a Dog Kennel (3 dogs hunt runners, exploders and spitters, and work in the dark) and Searchlights.</p>
-  <p>🏗 Fortify: once the squad is built, tap 🏗 FORTIFY to build your defence line. ⛏ Trench (up to 4): 3 riflemen in cover across a road, zombies slow crossing. ➰ Barbed Wire (up to 8): across a road, catches, slows and cuts zombies but wears down. 🛡 Pillbox (up to 3): a concrete machine gun nest that is very hard to break. 🗼 Watchtower (up to 3): towers and trenches near it shoot 20% further, and it lights up the night. Pick one, walk to the spot and tap PLACE HERE (✕ gives your coins back). Time slows while the menu is open.</p>
-  <p>🎖 The LT's war chest: coins near him fly to him (● shown over his head, up to 400; the rest goes to you). When a base is swarmed he spends it on ✈ air support and the 🚁 gunship, and sends the 🚙 patrol car to the fight, then home when it is quiet. Between fights he repairs the HQ, gates, walls and towers in every base and picks up loose coins. 🎯 Sniper Nest is a new FORTIFY item: a raised sandbag nest with a marksman.</p>
-  <p>🎖 Second in command: once every soldier is trained (squad upgraded to +2 Soldiers four times and the second barracks built), a lieutenant (🎖 LT) steps out of the bunker. In 🏗 FORTIFY, tap 🎖 ORDER on a row and tap the spots, or tap 🎖 FORTIFY AN AREA and tap one place: he plans wire further out on each road, trenches behind it, plus a watchtower and a pillbox, and you pay as the jobs are ordered. He walks out, builds each one (blue outlines show jobs waiting), repairs worn wire, damaged pillboxes, watchtowers and sniper nests, and lays torn wire again. When a base, building or the defence line is attacked he drops his jobs and goes to defend it (🎖 LT ⚔), then gets back to work. He fights back, falls back to the HQ to patch up when hurt, and returns 25 s after going down. Cancel all waiting jobs from the menu to get the coins back.</p>
-  <p>🌙 Night attacks: every 3rd wave from wave 6 comes at night. Towers and soldiers can only shoot zombies your lights show: searchlights swing to the nearest pack, and your hero, HQ, towers, car and gunship light up around them.</p>
-  <p>⛈ Weather: from wave 3 a storm can roll in for a wave: thunderstorm (lightning hits the horde), sandstorm (towers see less far), blizzard (everyone slower) or toxic rain (eats at your walls).</p>
-  <p>☠ Mutant King: when the 20th nest falls, a giant boss crawls out. It slams the ground and calls runners. Kill it to clear the region.</p>
-  <p>🌍 New regions: each region you reach, pick 1 of 3 veteran perks (Supply Drop, Firepower, Thick Walls, Hero Training, Bounty, Fortified HQ, Heavy Vehicles). Perks stack for the rest of the run and you start with more coins. But zombies get +30% health, +20% more per wave and 5% faster each region, tough types come sooner, and each place has a twist: Desert = sand runners, Frozen North = frost-hardened, Wasteland = toxic exploders and faster purple spread, then Swarm.</p>
-  <p>⏳ Time slows to a quarter while you pick a spot for the gunship or plan a patrol route.</p>
-  <p>🚙 Patrol route: tap 🚙, tap up to 6 checkpoints on the ground or the big map, then ✔ GO. With 3 or more you can pick 🔁 LOOP (1→2→3→1) or ↔ BACK &amp; FORTH (1→2→3→2→1). The car stops at each checkpoint to look around while its crew jumps out, stops to fight anything it meets, then drives on. One checkpoint = guard that spot. When badly hurt it goes home, fixes up and goes back to its route. Tap the base first to call it home for good.</p>
-  <p>🚁 Gunship (needs the Hangar): tap 🚁 (● 150), pick 🛡 GUARD or 💥 ATTACK, then tap the map. GUARD circles that spot and shoots only zombies that come near it. ATTACK pounds the exact spot you tapped with rockets, which is good for a nest or a big group. Tap 🚁 again while it flies to send it somewhere else. When its fuel runs out it flies home to its own H helipad inside the main base (between the front towers and the HQ, then at the back once you expand the base south), and refuels for 25 seconds. Towers and forward bases can't be built on the pad.</p>
-  <p>💾 Saving: your game saves itself at the start of every wave, every 20 seconds, and when you pause, quit or leave the app. On the menu tap ▶ Continue to pick up where you left off (it works across the 2D and 3D views). New game asks you to tap it twice before replacing the save.</p>
-  <p>🗺 Mini map: the small map in the top-left shows the whole map: you (green), the main base (white), home bases (gold), forward bases (blue), nests and purple ground, zombies (red), and the car and gunship. Tap it for a big map. While 🚁 or 🚙 is waiting for a target, you can tap the big map to send it anywhere, even far away.</p>
-  <p>🗺 You start in a basic camp of sandbags and fences. The rest of the map is hidden in fog and opens up area by area: West Fields at wave 3, East Ridge at wave 5, North Woods at wave 7 and the Far North at wave 10. Each new area has a ☣ zombie nest and room for a forward base. Nests keep sending out zombies and spread infection. Every wave the purple ground shrinks if you fought it back (shot the nest or killed zombies on it) and spreads further each wave you leave it alone. Zombies standing on it run 40% faster and take 30% less damage, towers standing in it rot, and you can't build there. Every nest you destroy grows back somewhere new, far from where it was: destroy 20 nests to clear the region, then travel to the next region: a new place with tougher zombies, keeping your shelter upgrades. Each region looks different (Green Valley, Dust Desert, Frozen North, Dead Wasteland, then round again) with its own roads and plants, and the home base sites are in new spots.</p>
-  <p>🏰 West Fields, East Ridge and North Woods each have a big glowing base site. Pay on its pad to found a new home base there, with its own HQ, strong walls, four gates, gun pads and a squad. Every wave sends zombies at each home base too, and nest zombies in that area go for it. If a base's HQ falls you lose that base until you rebuild it on its pad; only losing your first HQ ends the game.</p>
-  <p>🔗 Each home base you found gets 2 forward bases of its own (its pad is inside the base), on top of the main base's 3. Set a forward base down close to a home base and they merge into one bigger walled base, with more soldiers and new gun pads. A yellow outline shows the merged base before you place it.</p>
-  <p>⭐ Once a home base and its squad are fully built, its own hero arrives (gold ring). Heroes are much tougher than soldiers, shoot harder and faster, and repair their base all the way to full.</p>
-  <p>🔧 When no zombies are close, soldiers patch up their own base: walls, gates, towers and the HQ, up to 70%. Half of each forward and home base squad runs to help the main base when it is attacked and their own base is quiet, then goes back. Stand next to anything damaged and your hero repairs it all the way.</p>
-  <p>🏠 Shelter: tap the house button to look inside your HQ. Restore its ruined floors with coins: Workshop (towers +20% damage), Bunk Room (soldiers +50% health), Hydro Farm (bonus coins every wave) and Kitchen (HQ +150 health). Each floor can then be upgraded to ★★ and ★★★: its bonus stacks per star, and the room gets more survivors and nicer furnishings. Each restored floor adds a storey to your HQ tower. The battle waits while you're inside.</p>
-  <p>🏰 Forward bases: once you have expanded the main base to the south you can build up to 3. Buy one from the pad in your base, walk to where you want it (the outline turns green where it fits, usually across a road) and tap PLACE HERE. Its walls and four gates go up straight away. Build the Supply Posts that link it to your main base to power it, then add two machine guns, a cannon and a 4-soldier Forward Squad. Powered outposts rebuild their own walls and gates between waves; if zombies wreck a post, that outpost's guns go dark until you repair it. Once its guns and squad are in, an Upgrade Base pad appears in the middle: Each upgrade also makes the base bigger (it shifts to whichever side has room) and adds a new gun slot. ★★ gives steel walls, electric gates, +25% gun damage and a Tesla slot; ★★★ gives spiked walls, much tougher gates, +50% gun damage, a Missile slot and 2 more soldiers. Any tower in the way ends up inside and joins the base.</p>
-  <p>🔗 Linking: once a base has all its Supply Posts built and is upgraded to ★★, stand inside it and tap 🔗 CONNECT BASES. The game pauses. ① Tap a blue arrow on your base: the side the corridor leaves from. ② Tap a gold 🔗 ring: the gate it joins. Tap the same ring again to try the other way round, or drag from an arrow to a ring. The green strip shows exactly where the walls will go. Then tap BUILD. Every link makes the whole connected network harder to break into: walls and gates of the main base, the linked bases and the corridors get +25% strength per link, up to double. A linked base also gets 2 extra soldiers, its soldiers hit 30% harder, and its towers do 25% more damage and reach 15% further.</p>
-  <p>✥ Moving towers: stand next to any tower and tap MOVE TOWER, walk to a new spot and tap PLACE HERE (✕ puts it back). Towers can't go on roads or walls. A tower moved into a forward base runs on that base's power.</p>
-  <p>✈ From wave 2, tap the red plane button to call an airstrike on the thickest part of the horde. It costs coins (a bit more each time) and needs 25 seconds to reload.</p>
-  <p>🧱 Zombies can smash your walls and gates, and purple wreckers go straight for your towers. Rebuild anything they break on the pad that appears. Upgrade to Steel Walls, then Spiked Walls that hurt whoever hits them. Your soldiers run to whichever wall is under attack. Hire more with the +2 Soldiers pad, and later Expand Base into a south yard with a second barracks. The bigger your base, the bigger the hordes: from wave 10, every 5th wave is a massive horde. Every 4 waves the roads shift: one caves in and a new one opens.</p>
-  <p>💣 Once your base is walled up, stone platforms beside the roads unlock as the horde starts using them. Build machine guns or cannons where the roads fork and cross to stop the horde before it reaches your walls.</p>
-  <p>🔫 Stand at the weapon table to buy a better gun. You heal inside your walls. Gates repair themselves between waves; if one is smashed, a pad lets you rebuild it.</p>
+  <div class="help-body">
+    <div class="help-start">
+      <p><b>Move:</b> touch anywhere and drag. You shoot the closest zombie by yourself.</p>
+      <p><b>Collect:</b> zombies drop gold coins. Walk near them and they fly to you.</p>
+      <p><b>Build:</b> stand on a glowing pad and your coins pay for it. Then the next pad appears.</p>
+      <p><b>Survive:</b> if your first HQ falls, it's game over. Rebuild broken walls fast and keep supplies coming in.</p>
+      <p><b>Win:</b> destroy 20 ☣ nests, then kill the Mutant King.</p>
+    </div>
+    <details><summary>🎖 Your first base, step by step</summary>
+      <p><b>1. Alone:</b> build two guns, the front walls and the north gate.</p>
+      <p><b>2. The LT</b> arrives when the north gate is up. He fights beside you and fixes what breaks.</p>
+      <p><b>3. The squad:</b> build the barracks, then tap 🏠 and fix the Bunk Room. It's cheap and makes soldiers tougher.</p>
+      <p><b>4. Sergeant Stone</b>, your first hero, joins when the walls and weapon table are done. He guards the base, your squad hits 15% harder while he stands, and the LT starts taking building orders.</p>
+      <p><b>5. The map opens</b> from the next wave.</p>
+    </details>
+    <details><summary>🧟 Waves and zombies</summary>
+      <p>Red ⚠ markers show where the next wave comes in. More entrances open as waves grow, and new gates come under attack from waves 3 and 5.</p>
+      <p><b>Orange exploders</b> blow up walls and gates, so shoot them early. <b>Yellow spitters</b> hit walls from range. <b>Purple wreckers</b> go for your towers.</p>
+      <p><b>Big hordes:</b> from wave 10, every 5th wave is massive. Every 4 waves one road caves in and a new one opens.</p>
+      <p><b>Night:</b> every 3rd wave from wave 6. Towers and soldiers only shoot zombies your lights show.</p>
+      <p><b>Storms</b> can roll in from wave 3. Lightning hits the horde, sandstorms cut tower range, blizzards slow everyone and toxic rain eats your walls.</p>
+    </details>
+    <details><summary>🧱 Base, walls and towers</summary>
+      <p>Anything zombies break gets a pad to rebuild it. Upgrade to Steel Walls, then Spiked Walls that hurt whoever hits them. Expand Base opens a south yard.</p>
+      <p>You heal inside your walls. Stand next to anything damaged to repair it. Gates fix themselves between waves unless they were smashed.</p>
+      <p><b>Better gun:</b> stand at the weapon table.</p>
+      <p><b>Move a tower:</b> stand next to it, tap MOVE TOWER, walk, then tap PLACE HERE. ✕ puts it back. Towers can't go on roads or walls.</p>
+      <p><b>Road platforms</b> unlock once your base is walled up. Put guns there to stop the horde early.</p>
+      <p><b>War units:</b> Sniper Nests pick off the toughest zombie, the Mortar Team shells crowds, the Dog Kennel's 3 dogs hunt runners, exploders and spitters, and Searchlights light the night.</p>
+    </details>
+    <details><summary>🏠 Shelter upgrades</summary>
+      <p>Tap 🏠 to look inside your HQ and restore floors with coins. The battle waits while you're inside. Each floor goes up to ★★★ and its bonus stacks.</p>
+      <p><b>Unlocks:</b> Hangar = gunship. Motor Pool = patrol car. Command Room = main base forward bases, one per ★.</p>
+      <p><b>Bonuses:</b> Workshop = towers +20% damage. Bunk Room = soldiers +50% health. Kitchen = HQ +150 health. Hydro Farm = coins every wave.</p>
+    </details>
+    <details><summary>✈ Airstrike, gunship and patrol car</summary>
+      <p><b>✈ Airstrike</b> (from wave 2) hits the thickest part of the horde. The price rises a little each time, and it reloads in 25 seconds.</p>
+      <p><b>🚁 Gunship</b> (● 150): tap 🚁, pick 🛡 GUARD or 💥 ATTACK, then tap the map. GUARD circles a spot. ATTACK rockets the exact spot you tapped. Tap 🚁 again to move it. It flies home to refuel for 25 seconds.</p>
+      <p><b>🚙 Patrol car:</b> tap 🚙, tap up to 6 checkpoints, then ✔ GO. One checkpoint guards that spot. With 3 or more, choose LOOP or BACK &amp; FORTH. Tap inside the base to call it home. If it's destroyed it is rebuilt after 30 seconds.</p>
+      <p>Time slows down while you pick a spot.</p>
+    </details>
+    <details><summary>☣ Missions: nests and supplies</summary>
+      <p>Tap the <b>☣ counter</b> at the top to plan a mission. The LT plans them himself unless you switch that off.</p>
+      <p><b>Attack a nest:</b> choose who leads, then tap a nest on the map. The LT takes half the squad and leaves the rest at home. If you lead, everyone comes with you.</p>
+      <p><b>📦 Supplies:</b> your squad and vehicles use some every wave. At zero, soldiers can't heal and hit 30% weaker.</p>
+      <p><b>Get more</b> from parachute drops outside the walls, 🔍 ruins (stand still to search), destroyed nests and the Hydro Farm. Orange squares on the map show where.</p>
+    </details>
+    <details><summary>🛡 Military gear</summary>
+      <p>HQ stars unlock it. The LT runs it, and you can tap any vehicle to give your own orders.</p>
+      <p><b>Motor Pool:</b> ★★ APC, which carries the LT's team on missions. ★★★ Tank.</p>
+      <p><b>Armory:</b> ★ Artillery. ★★ EMP, which freezes the horde. ★★★ Mech. Each ★ also gives the squad +10% damage.</p>
+      <p><b>Hangar:</b> ★★ Drone. ★★★ an extra supply drop each wave.</p>
+      <p><b>Radar Room:</b> ★ shows where the next wave comes from. ★★ a supply drop every wave. ★★★ longer breaks.</p>
+    </details>
+    <details><summary>👥 Managing your soldiers</summary>
+      <p><b>The LT does it for you.</b> He picks each soldier's role and sends them where they're needed. You can take over any time.</p>
+      <p><b>Quick orders:</b> tap the LT on the battlefield and choose Follow me, Hold, Fall back, or LT decides.</p>
+      <p><b>Sergeant Stone</b> protects the base, even when you take the squad out. The LT calls him and half the squad to whichever gate is about to be hit. To send Stone out with the squad, tap the LT and switch him over.</p>
+      <p><b>Roles:</b> tap 🏠, open the Bunk Room and tap MANAGE THE SQUAD. Tap a soldier to make him a Rifleman, Medic, Engineer or Heavy. The LT won't change soldiers you set yourself.</p>
+      <p><b>Ranks:</b> soldiers earn a ★ after surviving 2, 5 and 9 waves. Each ★ adds 12% health and damage. Going down costs a ★.</p>
+      <p><b>Other bases:</b> on the same page, tap a soldier and then 📍 to send him to another base.</p>
+    </details>
+    <details><summary>🏗 Fortify and your lieutenant</summary>
+      <p>Once the squad is built, tap 🏗, pick an item, walk to the spot and tap PLACE HERE. ✕ gives your coins back.</p>
+      <p><b>⛏ Trench</b> (up to 4): 3 riflemen across a road. <b>➰ Barbed Wire</b> (up to 8): slows and cuts zombies, but wears down. <b>🛡 Pillbox</b> (up to 3): a very tough machine gun. <b>🗼 Watchtower</b> (up to 3): nearby towers and trenches shoot 20% further. <b>🎯 Sniper Nest:</b> a marksman behind sandbags.</p>
+      <p><b>🎖 The LT</b> takes orders once your first base is finished. In the 🏗 menu, tap ORDER to give him jobs, or FORTIFY AN AREA and he plans it himself. You pay as jobs are ordered, and cancelling waiting jobs refunds them.</p>
+      <p>He also repairs your bases and drops his work to defend them. Coins near him fill his war chest (up to 400), which he spends on air support. If he goes down he's back in 25 seconds.</p>
+    </details>
+    <details><summary>🗺 Map, nests and the Mutant King</summary>
+      <p>Tap the small map for the big one. While 🚁 or 🚙 waits for a target, tap the big map to send it anywhere.</p>
+      <p><b>New areas:</b> West Fields opens when your first base is finished, or at wave 6 at the latest. East Ridge follows 1 wave later, the North Woods (above your base) 2 waves later, and the Far North 4 waves later. Locked areas are under fog, and you can't walk into them yet.</p>
+      <p><b>☣ Nests</b> keep sending zombies and spread purple ground. Zombies on it are 40% faster and take 30% less damage, towers in it rot, and you can't build there. Fight on it or shoot the nest to shrink it.</p>
+      <p><b>To clear the region,</b> destroy 20 nests. Each one grows back somewhere else. After the 20th, the <b>Mutant King</b> crawls out. Kill him to win.</p>
+    </details>
+    <details><summary>🏰 More bases</summary>
+      <p><b>Home bases:</b> West Fields, East Ridge and North Woods each have a big glowing site. Pay to found a base with its own HQ, walls and squad. Finish it and it gets its own hero and patrol car. If its HQ falls, rebuild it on its pad.</p>
+      <p><b>Forward bases:</b> the main base can have 3 once it's expanded south and the Command Room is restored. Each home base can have 2. Buy one, walk to a spot where the outline turns green, and tap PLACE HERE.</p>
+      <p><b>Power:</b> build the Supply Posts that link it to the main base. If a post is wrecked, that base's guns go dark until you repair it.</p>
+      <p><b>Upgrades:</b> ★★ gives steel walls, electric gates, +25% gun damage and a Tesla slot. ★★★ gives spiked walls, +50% gun damage, a Missile slot and 2 more soldiers.</p>
+      <p><b>Merge:</b> place a forward base close to a home base and they become one bigger base. A yellow outline shows it first.</p>
+      <p><b>🔗 Link:</b> stand in a ★★ base with all its posts built and tap CONNECT BASES. Tap a blue arrow, then a gold ring, then BUILD. Each link makes the whole network's walls and gates 25% stronger, up to double.</p>
+    </details>
+    <details><summary>🌍 New regions</summary>
+      <p>In each new region, pick 1 of 3 veteran perks. Perks stack for the rest of the run, and you keep your shelter upgrades.</p>
+      <p>Zombies get tougher each time: +30% health, +20% more per wave and 5% faster. The Dust Desert has sand runners, the Frozen North has frost-hardened zombies, and the Dead Wasteland has toxic exploders.</p>
+    </details>
+    <details><summary>💾 Saving</summary>
+      <p>The game saves itself every wave, every 20 seconds, and when you pause or leave. Tap ▶ Continue on the menu to carry on. New game asks for a second tap before it replaces your save.</p>
+    </details>
+  </div>
   <button class="btn" id="helpBack">Got it</button>
 </div>
 

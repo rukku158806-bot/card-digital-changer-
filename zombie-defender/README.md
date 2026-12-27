@@ -1,6 +1,6 @@
 # Last Gate Defender
 
-Offline zombie-wave defense game for phones (portrait). Start with one hero, earn coins, recruit up to 6 soldiers, build and upgrade 4 turrets, repair the wall, throw grenades, and survive every wave. Levels get harder and end with a boss. Progress is saved on the device.
+Offline zombie survival game for phones (portrait). Start alone in a ruined camp, build your base, and win each region by destroying 20 nests and killing the Mutant King. Keep supplies coming in, or the squad gets weaker. The LT runs the squad, the building orders and the missions unless you take over; Sergeant Stone guards the base. Progress is saved on the device.
 
 ## Play on your phone
 1. Host this folder on any static host (for example GitHub Pages: repo Settings → Pages → deploy from this branch, then open `/zombie-defender/`).
@@ -10,8 +10,12 @@ Offline zombie-wave defense game for phones (portrait). Start with one hero, ear
 You can also copy the folder to the phone and open `index.html`. The game runs that way, but it won't install as an app.
 
 ## Controls
-- Drag anywhere: move the hero (everyone shoots automatically)
-- Bottom bar: Recruit · Turret/Upgrade · Power · Repair · Grenade
+- Drag anywhere: walk (you shoot by yourself)
+- Stand on a glowing pad to build
+- Tap the LT for squad orders, a vehicle for its orders, the nest counter for missions, and the house for your HQ
+
+## Vehicles, towers and buildings
+They are drawn from 3D models by `tools/army_sprites/render.py`. Change a model in `vehicles.js`, run the script, and the pictures in `art/` are made again.
 
 ## Credits
 Art by Kenney (www.kenney.nl), CC0. Sounds are generated in code.
