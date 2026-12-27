@@ -1409,7 +1409,7 @@ function updateZombies(dt) {
       z.ang = attack.x != null ? Math.atan2(attack.y - z.y, attack.x - z.x) : z.wall ? Math.atan2(SEC[z.wall].y + 15 - z.y, SEC[z.wall].x + SEC[z.wall].w / 2 - z.x) : z.gate ? Math.atan2(GATES[z.gate].y + 15 - z.y, GATES[z.gate].x + 15 - z.x) : z.ang;
       if (z.atkT <= 0) {
         z.atkT = 0.6;
-        const dmg = z.dmg * 0.6;
+        const dmg = z.dmg * 0.6 * soften(attack, z.wall, z.gate);
         if (attack === h) { h.hp -= dmg; h.hitT = 0.15; if (h.hp <= 0) heroDown(); }
         else if (z.gate && attack === g.gates[z.gate]) { attack.hp -= dmg; attack.hitT = 0.12; spikes(z); if (attack.hp <= 0) gateBroken(z.gate); }
         else if (z.wall && attack === g.wallHp[z.wall]) { attack.hp -= dmg; attack.hitT = 0.12; spikes(z); if (attack.hp <= 0) wallBroken(z.wall); }
@@ -1612,6 +1612,7 @@ function ltRoles() {
   for (const s of todo.reverse()) { const r = ['medic', 'eng', 'heavy'].find(k => want[k] > 0) || 'rifle', c = card(s.i); if (r !== 'rifle') want[r]--; if (c.role !== r) { c.role = r; refit(s); } }
 }
 function squadWave() {   // a new wave starts: everyone still standing has survived one more
+  if (ltOn()) g.lt.chest = Math.min(LT_CHEST, (g.lt.chest || 0) + 30 + 5 * g.wave);   // what the LT gets for the defence line each wave
   for (const s of g.soldiers) if (isMain(s) && s.hp > 0) { const c = card(s.i), a = stars(c); c.xp++; if (stars(c) > a) { refit(s); s.hp = s.max; g.texts.push({ x: s.x, y: s.y - 80, text: c.n + ' ' + '★'.repeat(stars(c)), t: 0 }); } }
 }
 function squadDown(s) {   // going down costs a star
@@ -1630,6 +1631,7 @@ const patientFor = s => { let b = null, bf = 0.7; for (const u of [g.hero, ...g.
 function gateCalls(dt) {
   if ((g.callT = (g.callT || 0) - dt) > 0) return; g.callT = 0.8;
   const stone = stoneOf(), L = g.lt, home = L && L.hp > 0 && !(g.op && g.op.lead === 'lt'), hs = hotSpot();
+  g.calm = !hs || hs.n < 4;
   if (squadOrd() !== 'auto' || (!home && !stone)) { g.gatePost = null; return; }
   const far = hs ? Math.hypot(Math.max(0, C.x0 - hs.x, hs.x - C.x1), Math.max(0, C.y0 - hs.y, hs.y - C.y1)) : 1e9;
   if (!hs || hs.n < 3 || far > 420) { if (g.gatePost && (g.gatePost.quiet = (g.gatePost.quiet || 0) + 1) > 5) g.gatePost = null; return; }
@@ -1683,7 +1685,8 @@ function updateSoldiers(dt) {
     let op = !B && inOp(s) ? g.op : null; if (op && s.hp < s.max * 0.25) { op.team = op.team.filter(i => i !== s.i); s.rest = true; op = null; }
     const post = M && !op && card(s.i).post ? obOf(card(s.i).post) : null; if (M && card(s.i).post && !obOf(card(s.i).post)) card(s.i).post = null;
     const back = ord === 'back' || s.rest, sick = M && role === ROLES.medic && ord === 'auto' && !back ? patientFor(s) : null;
-    const th = B ? fwdThreat(s) : op || post || ord !== 'auto' || back || sick ? null : s.chief ? stoneThreat(s) : threatFor(s);
+    const work = s.i === STONE_ID && !op && !back ? stoneWork(s) : null, close = work && nearestZombie(s, 220);
+    const th = work && !close ? null : B ? fwdThreat(s) : op || post || ord !== 'auto' || back || sick ? null : s.chief ? stoneThreat(s) : threatFor(s);
     if (th) s.job = null;
     if (op) {   // on a mission: stay with the leader, then spread out around the nest
       const k = s.i * 2.399, q = opLeader(), far = Math.hypot(op.tgt.x - s.x, op.tgt.y - s.y);
@@ -1712,6 +1715,10 @@ function updateSoldiers(dt) {
         [px, py] = netPoint(th) || [th.x, th.y]; px += ox * 0.6; py += oy * 0.6;
         if (dist(s, th) < 150) { px = s.x; py = s.y; }
       }
+    } else if (work) {   // third in command: builds and repairs the defence line
+      px = work.x; py = work.y;
+      if (Math.hypot(px - s.x, py - s.y) < 30) { px = s.x; py = s.y; s.bt = (s.bt || 0) + dt; if (Math.random() < dt * 8) g.fx.push({ k: 'spark', x: s.x + rand(-20, 20), y: s.y - 20, vx: rand(-80, 80), vy: rand(-160, -60), t: 0, life: 0.4 }); if (s.bt >= work.t) { s.work = null; s.bt = 0; finishJob(work, '★'); } }
+      else if ((work.age = (work.age || 0) + dt) > 60) { s.work = null; if (work.o) { g.orders = g.orders.filter(q => q !== work.o); refundOrder(work.o); (g.badSpots = g.badSpots || []).push({ x: work.o.x, y: work.o.y }); } }
     } else if (!B && g.gatePost && (s.chief || s.i % 2 === 0)) {   // called to a gate: be there before the horde is
       const k = s.i * 2.399, q = g.gatePost; px = clamp(q.x + (s.chief ? 0 : Math.cos(k) * 58), C.x0 + 45, C.x1 - 45); py = clamp(q.y + (s.chief ? 0 : Math.sin(k) * 34), C.y0 + 60, C.y1 - 40); s.job = null;
     } else if (B && s.k % 2 === 0 && (help = mainTrouble(s)) && !nearBases(help.x, help.y, 0) && !g.zombies.some(z => z.hp > 0 && z.type !== 'nest' && z.x > B.x0 - 500 && z.x < B.x1 + 500 && z.y > B.y0 - 500 && z.y < B.y1 + 500)) {
@@ -1827,7 +1834,7 @@ function updateStructs(dt) {
     if (s.type === 'watch') { s.aim = (s.aim || 0) + dt * 0.4; continue; }
     const bz = towerBoost(s), T = bz > 1 ? boostedT(s.type) : TOWER[s.type], range = (T.range + 15 * (s.lvl - 1)) * (bz > 1 ? 1.15 : 1) * (wx('sand') ? 0.75 : 1) * watchBoost(s);
     const z = s.type === 'sniper' ? toughest(s, range) : s.type === 'mortar' ? crowd(s, range) : nearestZombie(s, range);
-    s.cd -= dt; s.beam = null;
+    s.cd -= dt * (1 + 0.5 * linkPow(s)); s.beam = null;
     s.kick = Math.max(0, (s.kick || 0) - dt * 9);
     s.spinV = Math.max(0, (s.spinV || 0) - dt * 14); s.spin = (s.spin || 0) + s.spinV * dt;
     if (s.aim == null) s.aim = -Math.PI / 2;
@@ -2270,7 +2277,7 @@ function drawStrikeBtn() {
 }
 // an exploder reaches its target: a big blast that tears into walls, gates, towers and anyone near
 function explode(z, target) {
-  const dmg = 90 + g.wave * 12;
+  const dmg = (90 + g.wave * 12) * soften(target, z.wall, z.gate);
   if (target === g.hero) { g.hero.hp -= 40; if (g.hero.hp <= 0) heroDown(); }
   else if (z.gate && target === g.gates[z.gate]) { target.hp -= dmg; if (target.hp <= 0) gateBroken(z.gate); }
   else if (z.wall && target === g.wallHp[z.wall]) { target.hp -= dmg; if (target.hp <= 0) wallBroken(z.wall); }
@@ -2285,7 +2292,7 @@ function updateGlobs(dt) {
     if (b.t >= b.dur && !b.done) {
       b.done = true; g.fx.push({ k: 'acid', x: b.tx, y: b.ty, t: 0, life: 0.6 });
       const tgt = b.wall ? g.wallHp[b.wall] : b.gate ? g.gates[b.gate] : null;
-      if (tgt && tgt.hp > 0) { tgt.hp -= b.dmg; tgt.hitT = 0.12; if (tgt.hp <= 0) { if (b.wall) wallBroken(b.wall); else gateBroken(b.gate); } }
+      if (tgt && tgt.hp > 0) { tgt.hp -= b.dmg * soften(tgt, b.wall, b.gate); tgt.hitT = 0.12; if (tgt.hp <= 0) { if (b.wall) wallBroken(b.wall); else gateBroken(b.gate); } }
     }
   }
   g.globs = g.globs.filter(b => !b.done);
@@ -2502,11 +2509,11 @@ function updateTrenches(dt) {
     for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && !z.giant && Math.abs(z.x - t.x) < 140 && Math.abs(z.y - t.y) < 140 && inTrench(t, z.x, z.y)) z.slow = Math.max(z.slow || 0, 0.3);
     for (const m of t.men) {
       if (m.hp <= 0) { if ((m.rt -= dt) <= 0) { m.hp = trMax(); g.texts.push({ x: m.x, y: m.y - 50, text: '+1 rifleman', t: 0 }); } continue; }
-      for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && Math.abs(z.x - m.x) < 28 + z.r && Math.abs(z.y - m.y) < 28 + z.r) m.hp -= (z.dmg || 8) * 0.45 * dt;   // cover: they take less
+      for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && Math.abs(z.x - m.x) < 28 + z.r && Math.abs(z.y - m.y) < 28 + z.r) m.hp -= (z.dmg || 8) * 0.45 * soften(t) * dt;   // cover: they take less
       if (m.hp <= 0) { m.rt = 20; continue; }
       if (g.zombies.length === 0) m.hp = Math.min(trMax(), m.hp + trMax() * 0.2 * dt);
       const z = nearestZombie(m, 320 * watchBoost(m)); m.cd -= dt;
-      if (z) { m.ang = Math.atan2(z.y - m.y, z.x - m.x); if (m.cd <= 0) { m.cd = 0.5; shoot(null, m.x + Math.cos(m.ang) * 16, m.y - 18, z, (2.6 + g.wave * 0.6) * (1 + 0.15 * perk('fire')), '#ffe08a'); } }
+      if (z) { m.ang = Math.atan2(z.y - m.y, z.x - m.x); if (m.cd <= 0) { m.cd = 0.5; shoot(null, m.x + Math.cos(m.ang) * 16, m.y - 18, z, (2.6 + g.wave * 0.6) * (1 + 0.5 * linkPow(t)) * (1 + 0.15 * perk('fire')), '#ffe08a'); } }
     }
   }
 }
@@ -2525,6 +2532,54 @@ function drawTrenchMen(cs) {
     for (const m of t.men) if (m.hp > 0) upright(m.y, cs, () => { if (cs === 1) drawChar('soldier4', m.x, m.y + 4, 38, 0, m.ang, false, { u: m }); if (m.hp < trMax()) bar(m.x, m.y - 52, 28, 4, m.hp / trMax(), '#5bea4a'); });
   }
 }
+// ---------- linked forts: trenches, wire, pillboxes, watchtowers and sniper nests close to each other or to a base link up,
+// and so do bases joined by a corridor. Everything in the link takes less damage, shoots faster and patches itself up ----------
+const LINK_R = 340, LINK_CAP = 0.6;
+let FN = { g: null, t: 0, node: new Map(), base: {}, lines: [] };
+const gapTo = (b, x, y) => Math.hypot(Math.max(0, b.x0 - x, x - b.x1), Math.max(0, b.y0 - y, y - b.y1));
+const baseBoxes = () => [{ id: 'main', x0: C.x0, y0: C.y0, x1: C.x1, y1: g.expanded ? EXP_Y1 : C.y1 }, ...g.obs.filter(o => o.on !== false).map(o => ({ id: o.id, x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1, o }))];
+const isFort = s => s.kind === 'tower' && s.fort && !s.broken && !s.carried;
+function fortNodes() {
+  return [...(g.trenches || []).map(o => ({ o, k: 'trench', x: o.x, y: o.y })), ...(g.wires || []).map(o => ({ o, k: 'wire', x: o.x, y: o.y })), ...g.structs.filter(isFort).map(o => ({ o, k: o.type, x: o.x, y: o.y }))];
+}
+function updateFortNet(dt) {
+  if (FN.g === g && (FN.t -= dt) > 0) return;
+  const was = FN.g === g ? FN.base.main || 0 : null, F = fortNodes(), B = baseBoxes(), N = F.length, par = [...F, ...B].map((q, i) => i), lines = [], E = [];
+  const find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+  B.forEach((b, i) => { if (b.o && b.o.link) { const j = B.findIndex(q => q.id === (b.o.link.to ? b.o.link.to.id : 'main')); if (j >= 0) par[find(N + i)] = find(N + j); } });
+  for (let i = 0; i < N; i++) {
+    for (let j = i + 1; j < N; j++) { const d = Math.hypot(F[i].x - F[j].x, F[i].y - F[j].y); if (d <= LINK_R) E.push([d, i, j]); }
+    B.forEach((b, j) => { const d = gapTo(b, F[i].x, F[i].y); if (d <= LINK_R) E.push([d, i, N + j]); });
+  }
+  for (const [, i, j] of E.sort((a, b) => a[0] - b[0])) { const a = find(i), b = find(j); if (a === b) continue; par[a] = b; const q = j < N ? F[j] : { x: clamp(F[i].x, B[j - N].x0, B[j - N].x1), y: clamp(F[i].y, B[j - N].y0, B[j - N].y1) }; lines.push({ x0: F[i].x, y0: F[i].y, x1: q.x, y1: q.y, i, b: j >= N }); }
+  const grp = {}; par.forEach((q, i) => { const r = grp[find(i)] = grp[find(i)] || { f: 0, b: 0 }; if (i < N) r.f++; else r.b++; });
+  const pow = i => { const r = grp[find(i)]; return r.f + r.b < 2 ? 0 : Math.min(LINK_CAP, 0.08 * (r.b ? r.f : r.f - 1) + 0.1 * Math.max(0, r.b - 1)); };
+  FN = { g, t: 1, node: new Map(F.map((q, i) => [q.o, pow(i)])), base: {}, lines }; B.forEach((b, i) => { FN.base[b.id] = pow(N + i); });
+  const seen = new Set(); for (const l of lines) { l.p = pow(l.i); const r = find(l.i); l.lab = l.p > 0 && (l.b || !seen.has(r)); seen.add(r); }
+  for (const q of F) { const p = FN.node.get(q.o); if (p && q.o.max && q.o.hp > 0) q.o.hp = Math.min(q.o.max, q.o.hp + q.o.max * 0.01); }
+  const now = FN.base.main || 0; if (was != null && now > was + 0.01) g.texts.push({ x: HQ.x, y: HQ.y - 150, text: '🔗 Defences linked: +' + Math.round(now * 100) + '% strength', t: -0.5 });
+}
+// how strong the link is around something that is being hit
+function linkPow(a, wall, gate) {
+  if (!a || FN.g !== g) return 0; const at = id => FN.base[id || 'main'] || 0;
+  if (FN.node.has(a)) return FN.node.get(a);
+  if (a === g.hq) return at('main');
+  if (wall && a === g.wallHp[wall]) return at(SEC[wall] && SEC[wall].ob);
+  if (gate && a === g.gates[gate]) return at(GATES[gate] && GATES[gate].ob);
+  if (a.kind === 'tower' || a.kind === 'bhq') return a.ob ? at(a.ob) : a.x > C.x0 && a.x < C.x1 && a.y > C.y0 && a.y < EXP_Y1 ? at('main') : 0;
+  return 0;
+}
+const soften = (a, wall, gate) => 1 / (1 + linkPow(a, wall, gate));
+function drawFortLinks() {
+  if (FN.g !== g || !FN.lines.length) return;
+  ctx.save(); ctx.lineCap = 'round';
+  for (const l of FN.lines) { if (!l.p) continue;
+    ctx.setLineDash([]); ctx.strokeStyle = 'rgba(40,28,14,0.55)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(l.x0, l.y0); ctx.lineTo(l.x1, l.y1); ctx.stroke();
+    ctx.setLineDash([14, 12]); ctx.lineDashOffset = -g.time * 14; ctx.strokeStyle = 'rgba(255,210,74,0.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(l.x0, l.y0); ctx.lineTo(l.x1, l.y1); ctx.stroke(); }
+  ctx.setLineDash([]); ctx.textAlign = 'center'; ctx.font = '900 16px system-ui'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.fillStyle = '#ffd24a';
+  for (const l of FN.lines) if (l.lab) { const t = '🔗 +' + Math.round(l.p * 100) + '%', x = (l.x0 + l.x1) / 2, y = (l.y0 + l.y1) / 2 - 8; ctx.strokeText(t, x, y); ctx.fillText(t, x, y); }
+  ctx.restore();
+}
 // ---------- fortifications: a build menu for the defence line outside the walls ----------
 const FORTS = {
   trench: { ic: '⛏', name: 'Trench', txt: '3 riflemen in cover across a road; zombies slow crossing', base: 80, step: 40, max: 4, n: () => (g.trenches || []).length },
@@ -2534,13 +2589,15 @@ const FORTS = {
   sniper: { ic: '🎯', name: 'Sniper Nest', txt: 'Raised nest: a marksman picks off tough zombies far out', base: 150, step: 50, max: 4, n: () => g.structs.filter(s => s.type === 'sniper' && s.fort).length },
 };
 const TWR = k => k === 'pill' || k === 'watch' || k === 'sniper';
+const fortMax = k => FORTS[k].max + Math.min(6, g.obs.length);   // every extra base lets you build one more of each
 const fortCost = k => FORTS[k].base + FORTS[k].step * FORTS[k].n();
 const fortBtn = () => ({ x: W - 44, y: H - 398, r: 27 });
 const fortOpen = () => g.done.has('squad');
 const FR = 102, NF = () => Object.keys(FORTS).length;
 const fortRows = () => Object.keys(FORTS).map((k, i) => ({ k, x: 30, y: 196 + i * FR, w: W - 60, h: 92 }));
 const ordBtnOf = r => ({ x: r.x + r.w - 76, y: r.y + r.h - 30, w: 130, h: 40 });
-const areaRow = () => ({ x: 30, y: 196 + NF() * FR, w: W - 60, h: 60 });
+const areaRow = () => ({ x: 30, y: 196 + NF() * FR, w: 232, h: 60 });
+const autoRow = () => ({ x: 272, y: 196 + NF() * FR, w: W - 302, h: 60 });
 function drawFortBtn() {
   if (!fortOpen() || g.carry || g.ordAim) return; const b = fortBtn();
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 3, 0, 6.283); ctx.fill();
@@ -2552,19 +2609,20 @@ function drawFortBtn() {
 function drawFortMenu() {
   if (!g.fortMenu) return;
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H); ctx.textBaseline = 'middle';
-  ctx.textAlign = 'center'; ctx.fillStyle = '#ffd24a'; ctx.font = '900 28px system-ui'; ctx.fillText('🏗 FORTIFY', W / 2, 150); ctx.fillStyle = '#ddd'; ctx.font = '700 15px system-ui'; ctx.fillText('Pick one, then walk to where it goes and tap PLACE HERE', W / 2, 182);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#ffd24a'; ctx.font = '900 28px system-ui'; ctx.fillText('🏗 FORTIFY', W / 2 + 62, 150); ctx.fillStyle = '#ddd'; ctx.font = '700 15px system-ui'; const lp = Math.round((FN.base.main || 0) * 100); if (lp) ctx.fillStyle = '#ffd24a'; ctx.fillText(lp ? '🔗 Linked defences: +' + lp + '% strength' : '🔗 Forts close together get stronger', W / 2 + 62, 182);
   for (const r of fortRows()) {
-    const F = FORTS[r.k], n = F.n(), full = n >= F.max, c = fortCost(r.k), can = !full && g.coins >= c;
+    const F = FORTS[r.k], n = F.n(), full = n >= fortMax(r.k), c = fortCost(r.k), can = !full && g.coins >= c;
     ctx.fillStyle = can ? '#2a2f38' : 'rgba(42,47,56,0.6)'; rr(ctx, r.x, r.y, r.w, r.h, 16); ctx.fill(); ctx.strokeStyle = can ? '#ffd24a' : '#555'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.textAlign = 'center'; ctx.font = '44px system-ui'; ctx.fillText(F.ic, r.x + 46, r.y + r.h / 2);
-    ctx.textAlign = 'left'; ctx.fillStyle = '#ffd24a'; ctx.font = '900 21px system-ui'; ctx.fillText(F.name + '  ' + n + '/' + F.max, r.x + 90, r.y + 30);
+    ctx.textAlign = 'center'; ctx.font = '44px system-ui'; ctx.fillStyle = '#ffd24a'; ctx.fillText(F.ic, r.x + 46, r.y + r.h / 2);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ffd24a'; ctx.font = '900 21px system-ui'; ctx.fillText(F.name + '  ' + n + '/' + fortMax(r.k), r.x + 90, r.y + 30);
     ctx.fillStyle = '#ddd'; ctx.font = '700 13px system-ui'; wrapText(F.txt, r.x + 90, r.y + 56, r.w - (ltOn() ? 250 : 110), 17);
     ctx.textAlign = 'right'; ctx.fillStyle = full ? '#7dff6a' : can ? '#ffe680' : '#ff7a6a'; ctx.font = '900 18px system-ui'; ctx.fillText(full ? 'MAX' : '● ' + c, r.x + r.w - 16, r.y + 30);
     if (ltOn() && !fortFull(r.k)) { const b = ordBtnOf(r); ctx.fillStyle = '#2a6ab0'; rr(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 10); ctx.fill(); ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 15px system-ui'; ctx.fillText('🎖 ORDER', b.x, b.y + 1); }
     if (pending(r.k)) { ctx.textAlign = 'left'; ctx.fillStyle = '#7fe8ff'; ctx.font = '800 13px system-ui'; ctx.fillText(pending(r.k) + ' ordered', r.x + 90, r.y + r.h - 12); }
   }
-  if (ltOn()) { const a = areaRow(); ctx.fillStyle = '#1f4a7a'; rr(ctx, a.x, a.y, a.w, a.h, 14); ctx.fill(); ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 18px system-ui'; ctx.fillText('🎖 FORTIFY AN AREA: tap it, he plans it all', a.x + a.w / 2, a.y + a.h / 2);
-    if ((g.orders || []).length) { ctx.fillStyle = '#ff9a7a'; ctx.font = '800 14px system-ui'; ctx.fillText(g.orders.length + ' jobs waiting · tap here to cancel them all (coins back)', W / 2, a.y + a.h + 22); } }
+  if (ltOn()) { const a = areaRow(); ctx.fillStyle = '#1f4a7a'; rr(ctx, a.x, a.y, a.w, a.h, 14); ctx.fill(); ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 17px system-ui'; ctx.fillText('🎖 FORTIFY AN AREA', a.x + a.w / 2, a.y + a.h / 2 - 10); ctx.font = '600 13px system-ui'; ctx.fillText('Tap a place, he plans it', a.x + a.w / 2, a.y + a.h / 2 + 13);
+    const u = autoRow(); ctx.fillStyle = g.fortOwn ? '#3a4048' : '#1f5a34'; rr(ctx, u.x, u.y, u.w, u.h, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 17px system-ui'; ctx.fillText(g.fortOwn ? '✋ You plan the forts' : '🎖 LT builds by himself', u.x + u.w / 2, u.y + u.h / 2 - 10); ctx.font = '600 13px system-ui'; ctx.fillText(g.fortOwn ? 'Tap to let the LT do it' : 'War chest: ● ' + Math.floor(g.lt.chest || 0), u.x + u.w / 2, u.y + u.h / 2 + 13);
+    if ((g.orders || []).length) { ctx.fillStyle = '#ff9a7a'; ctx.font = '800 14px system-ui'; ctx.textAlign = 'center'; ctx.fillText(g.orders.length + ' jobs waiting · tap here to cancel them all (coins back)', W / 2, a.y + a.h + 22); } }
   if (!ltOn()) { ctx.textAlign = 'center'; ctx.fillStyle = '#ffd24a'; ctx.font = '800 15px system-ui'; ctx.fillText('🎖 Finish your first base and the LT takes building orders (' + basicsLeft() + ' to go)', W / 2, 196 + NF() * FR + 6); }
   const cl = { x: W / 2, y: 196 + NF() * FR + (ltOn() ? 132 : 40) }; ctx.textAlign = 'center'; ctx.fillStyle = '#6a6f78'; rr(ctx, cl.x - 90, cl.y - 26, 180, 52, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 20px system-ui'; ctx.fillText('CLOSE', cl.x, cl.y + 1);
   ctx.restore(); ctx.textBaseline = 'alphabetic';
@@ -2575,9 +2633,10 @@ function fortTap(p) {
   if (!g.fortMenu) return false;
   const r = fortRows().find(q => p.x > q.x && p.x < q.x + q.w && p.y > q.y && p.y < q.y + q.h);
   if (r && ltOn() && !fortFull(r.k)) { const b = ordBtnOf(r); if (Math.abs(p.x - b.x) < b.w / 2 + 6 && Math.abs(p.y - b.y) < b.h / 2 + 6) { g.ordAim = r.k; g.fortMenu = false; sfx('pay'); return true; } }
-  if (ltOn()) { const a = areaRow(); if (p.x > a.x && p.x < a.x + a.w && p.y > a.y && p.y < a.y + a.h) { g.ordAim = 'area'; g.fortMenu = false; sfx('pay'); return true; }
+  if (ltOn()) { const a = areaRow(), u = autoRow(); if (p.x > u.x && p.x < u.x + u.w && p.y > u.y && p.y < u.y + u.h) { g.fortOwn = !g.fortOwn; sfx('pay'); return true; }
+    if (p.x > a.x && p.x < a.x + a.w && p.y > a.y && p.y < a.y + a.h) { g.ordAim = 'area'; g.fortMenu = false; sfx('pay'); return true; }
     if ((g.orders || []).length && p.y > a.y + a.h && p.y < a.y + a.h + 40) { cancelOrders(); return true; } }
-  if (r) { const F = FORTS[r.k], c = fortCost(r.k); if (F.n() >= F.max || g.coins < c) { sfx('deny'); return true; }
+  if (r) { const F = FORTS[r.k], c = fortCost(r.k); if (F.n() >= fortMax(r.k) || g.coins < c) { sfx('deny'); return true; }
     g.coins -= c; g.carry = { kind: r.k, cost: c }; g.fortMenu = false; sfx('pay');
     g.banner = { text: F.ic + ' PLACE THE ' + F.name.toUpperCase(), t: 0, col: '#7dff6a', sub: r.k === 'trench' || r.k === 'wire' ? 'WALK OUT TO A ROAD, THEN TAP PLACE HERE' : 'WALK TO THE SPOT, THEN TAP PLACE HERE' }; return true; }
   g.fortMenu = false; return true;
@@ -2591,7 +2650,7 @@ function placeFort(k, x, y, cost) {
 const fortSpotOk = (k, x, y) => k === 'trench' ? trenchOk(x, y) : k === 'wire' ? wireOk(x, y) : towerSpotOk(x, y);
 // ---------- second in command: give him spots or a whole area; he walks out, builds, and keeps the line repaired ----------
 const pending = k => (g.orders || []).filter(o => o.k === k).length;
-const fortFull = k => FORTS[k].n() + pending(k) >= FORTS[k].max;
+const fortFull = k => FORTS[k].n() + pending(k) >= fortMax(k);
 const ltOn = () => !!g.lt && !!g.ltCmd;   // takes orders, keeps a war chest and calls support
 const ltMax = () => 120 + 15 * g.wave;
 function ltArrive() { const h = HQ; g.lt = { chest: 0, x: h.x, y: h.y + 20, hp: ltMax(), st: 'idle', cd: 0, walk: 0, ang: 1.57, rt: 0, bt: 0, noLight: false }; g.orders = g.orders || []; g.wireSpots = g.wireSpots || [];
@@ -2610,42 +2669,88 @@ function updateArrivals() {
     B.stone = 1; const m = soldierMax() * 6;
     g.soldiers.push({ i: STONE_ID, chief: true, name: 'SGT STONE', home: { x: HQ.x + 80, y: HQ.y + 60 }, x: 900, y: C.y0 + 90, hp: m, max: m, cd: 0, ang: 1.57, walk: 0, respawnT: 0, skin: 'hero' });
     g.fx.push({ k: 'pillar', x: 900, y: C.y0 + 90, t: 0, life: 1.1 });
-    g.banner = { text: '⭐ SERGEANT STONE JOINS ⭐', t: 0, col: '#ffd24a', sub: 'HE GUARDS THE BASE · YOUR SQUAD HITS 15% HARDER' }; sfx('build');
+    g.banner = { text: '⭐ SERGEANT STONE JOINS ⭐', t: 0, col: '#ffd24a', sub: 'THIRD IN COMMAND: GUARDS, BUILDS AND REPAIRS' }; sfx('build');
     if (g.region === 1) tellStory('stone'); return;
   }
   if (!g.ltCmd && g.lt && basicsDone()) { g.ltCmd = true; g.lt.chest = Math.max(g.lt.chest || 0, 150); g.texts.push({ x: g.lt.x, y: g.lt.y - 90, text: '🎖 Ready for orders: tap 🏗', t: 0 }); }
 }
-function addOrder(k, x, y, silent) {
+// pay: { keep } = the war chest pays first, then your coins, leaving you at least `keep`
+function refundOrder(o) { const ch = o.ch || 0; if (ch && g.lt) g.lt.chest = (g.lt.chest || 0) + ch; g.coins += o.cost - (g.lt ? ch : 0); }
+function addOrder(k, x, y, silent, pay) {
   const F = FORTS[k], c = fortCost(k) + F.step * pending(k);
   if (fortFull(k)) { if (!silent) { sfx('deny'); g.texts.push({ x, y: y - 50, text: F.name + ': max reached', t: 0 }); } return false; }
   if (!fortSpotOk(k, x, y) || (g.orders || []).some(o => Math.hypot(o.x - x, o.y - y) < (TWR(o.k) || TWR(k) ? 100 : 150))) { if (!silent) { sfx('deny'); g.texts.push({ x, y: y - 50, text: "Can't build there", t: 0 }); } return false; }
-  if (g.coins < c) { if (!silent) { sfx('deny'); g.texts.push({ x, y: y - 50, text: 'Not enough coins', t: 0 }); } return false; }
-  g.coins -= c; g.orders.push({ k, x: Math.round(x), y: Math.round(y), cost: c }); if (!silent) { sfx('pay'); g.fx.push({ k: 'pillar', x, y, t: 0, life: 0.5 }); } return true;
+  const ch = pay && g.lt ? Math.min(c, Math.floor(g.lt.chest || 0)) : 0;
+  if (g.coins < c - ch + (pay && c > ch ? pay.keep : 0)) { if (pay) pay.poor = true; if (!silent) { sfx('deny'); g.texts.push({ x, y: y - 50, text: 'Not enough coins', t: 0 }); } return false; }
+  if (ch) g.lt.chest -= ch; g.coins -= c - ch; g.orders.push({ k, x: Math.round(x), y: Math.round(y), cost: c, ch }); if (!silent) { sfx('pay'); g.fx.push({ k: 'pillar', x, y, t: 0, life: 0.5 }); } return true;
 }
 // "fortify this area": wire further out on each road, a trench behind it, a watchtower and a pillbox beside the road
 function planArea(cx, cy) {
-  const R = 460, picks = [];
+  const R = 460, picks = [], pay = { keep: 0 };
   for (let r = 0; r < chevrons.length; r++) { if (!edgeOn(EDGES[r])) continue; for (const c of chevrons[r]) { if (Math.hypot(c.x - cx, c.y - cy) > R || safeAt(c.x, c.y, 140)) continue; if (picks.every(p => Math.hypot(p.x - c.x, p.y - c.y) > 300)) picks.push(c); } }
   picks.sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
   let n = 0;
   for (const c of picks.slice(0, 3)) {
     const out = Math.hypot(c.x + Math.cos(c.a) * 10 - HQ.x, c.y + Math.sin(c.a) * 10 - HQ.y) > Math.hypot(c.x - HQ.x, c.y - HQ.y) ? 1 : -1;   // which way leads away from home
-    if (addOrder('wire', c.x + Math.cos(c.a) * 160 * out, c.y + Math.sin(c.a) * 160 * out, true)) n++;
-    if (addOrder('trench', c.x, c.y, true)) n++;
+    if (addOrder('wire', c.x + Math.cos(c.a) * 160 * out, c.y + Math.sin(c.a) * 160 * out, true, pay)) n++;
+    if (addOrder('trench', c.x, c.y, true, pay)) n++;
   }
   const c0 = picks[0] || { x: cx, y: cy, a: 0 };
-  for (const [k, side] of [['watch', 1], ['pill', -1], ['sniper', 1]]) for (const d of k === 'sniper' ? [300, 360, 240] : [150, 200, 250, 110]) { const px = c0.x - Math.sin(c0.a) * d * side, py = c0.y + Math.cos(c0.a) * d * side; if (addOrder(k, px, py, true)) { n++; break; } }
-  g.texts.push({ x: cx, y: cy - 60, text: n ? '🎖 ' + n + ' jobs planned' : '🎖 Nothing to build here', t: 0 }); sfx(n ? 'build' : 'deny');
+  for (const [k, side] of [['watch', 1], ['pill', -1], ['sniper', 1]]) for (const d of k === 'sniper' ? [300, 360, 240] : [150, 200, 250, 110]) { const px = c0.x - Math.sin(c0.a) * d * side, py = c0.y + Math.cos(c0.a) * d * side; if (addOrder(k, px, py, true, pay)) { n++; break; } }
+  g.texts.push({ x: cx, y: cy - 60, text: n ? '🎖 ' + n + ' jobs planned' + (pay.poor ? ', the rest needs more coins' : '') : pay.poor ? '🎖 Not enough coins' : '🎖 Nothing to build here', t: 0 }); sfx(n ? 'build' : 'deny');
   g.fx.push({ k: 'pillar', x: cx, y: cy, t: 0, life: 0.8 });
 }
-function cancelOrders() { for (const o of g.orders || []) g.coins += o.cost; g.orders = []; if (g.lt && g.lt.job && g.lt.job.o) g.lt.job = null; sfx('pay'); }
-// the zombie threatening something of yours that is closest to him
-function ltThreat(L) {
+function cancelOrders() { for (const o of g.orders || []) refundOrder(o); g.orders = []; if (g.lt && g.lt.job && g.lt.job.o) g.lt.job = null; g.fortT = 20; sfx('pay'); }
+// left to himself the LT plans the defence line: every road the horde uses gets wire and a trench first, then a watchtower
+// and a pillbox, then a sniper nest. He builds close to the bases so it all links up. The war chest pays; he only uses your coins above 300.
+const FORT_PLAN = [['trench', 'wire'], ['pill', 'watch'], ['sniper']];
+const helperUp = () => { const s = stoneOf(); return s && s.hp > 0 && !g.stoneGo ? s : null; };
+const ltAway = () => !g.lt || g.lt.hp <= 0 || g.lt.st === 'heal' || !!(g.op && g.op.lead === 'lt');
+function updateForts(dt) {
+  if (g.fortOwn || !ltOn() || !fortOpen() || (g.fortT = (g.fortT || 0) - dt) > 0) return; g.fortT = 3;
+  if (g.orders.length >= 2 || (ltAway() && !helperUp()) || g.hq.hp < g.hq.max * 0.5) return;
+  const B = baseBoxes(), F = [...fortNodes(), ...g.orders], c = [], bad = g.badSpots || [];
+  for (let r = 0; r < chevrons.length; r++) { if (!edgeOn(EDGES[r])) continue;
+    for (const p of chevrons[r]) { const d = Math.min(...B.map(b => gapTo(b, p.x, p.y))), used = g.openEdges.has(r); if (d < 170 || d > 330 || !openAt(p.x, p.y) || safeAt(p.x, p.y, 140) || (!used && gapTo(B[0], p.x, p.y) === d)) continue; c.push({ x: p.x, y: p.y, a: p.a, v: d - (g.hotEdges.has(r) ? 400 : used ? 200 : 0) + 0.2 * Math.hypot(p.x - HQ.x, p.y - HQ.y) }); } }
+  const spots = []; for (const p of c.sort((a, b) => a.v - b.v)) if (spots.length < 8 && spots.every(q => Math.hypot(p.x - q.x, p.y - q.y) > 380)) spots.push(p);
+  for (const kinds of FORT_PLAN) for (const p of spots) for (const k of kinds) {
+    if (fortFull(k) || F.some(q => q.k === k && Math.hypot(q.x - p.x, q.y - p.y) < 300)) continue;
+    const out = Math.hypot(p.x + Math.cos(p.a) * 10 - HQ.x, p.y + Math.sin(p.a) * 10 - HQ.y) > Math.hypot(p.x - HQ.x, p.y - HQ.y) ? 1 : -1, at = [];
+    if (k === 'trench') at.push([p.x, p.y]); else if (k === 'wire') for (const d of [160, 200, 150]) at.push([p.x + Math.cos(p.a) * d * out, p.y + Math.sin(p.a) * d * out]);
+    else for (const d of k === 'sniper' ? [230, 270, 310] : [150, 190, 230, 120]) for (const sd of k === 'pill' ? [-1, 1] : [1, -1]) at.push([p.x - Math.sin(p.a) * d * sd, p.y + Math.cos(p.a) * d * sd]);
+    for (const [x, y] of at) { if (bad.some(q => Math.hypot(q.x - x, q.y - y) < 60)) continue; const pay = { keep: 300 };
+      if (addOrder(k, x, y, true, pay)) { const who = ltAway() ? helperUp() : g.lt; if (!g.fortSaid) { g.fortSaid = true; g.banner = { text: '🎖 THE LT IS FORTIFYING', t: 0, col: '#ffd24a', sub: 'HIS WAR CHEST PAYS · TURN IT OFF IN 🏗' }; } g.texts.push({ x: who.x, y: who.y - 95, text: '🎖 ' + FORTS[k].ic + ' ' + FORTS[k].name + ' next', t: 0 }); return; }
+      if (pay.poor) return; }   // save up for it
+  }
+}
+// ---------- third in command: Sergeant Stone builds and repairs near the main base, and runs things when the LT is down or away ----------
+function stoneWork(s) {
+  const L = g.lt;
+  if (!ltOn() || g.stoneGo || s.rest || squadOrd() !== 'auto' || !g.calm) return s.work = null;
+  const w = s.work, box = baseBoxes()[0], R = ltAway() ? 1500 : 700, mine = (x, y) => gapTo(box, x, y) < R, his = L && L.job;
+  if (w && (w.o ? g.orders.includes(w.o) && !(his && his.o === w.o) : w.fix ? w.fix.hp > 0 && w.fix.hp < w.fix.max * 0.95 : w.tower.broken || w.tower.hp < w.tower.max * 0.95)) return w;
+  s.work = null; s.bt = 0; let b = null, bd = 1e9;
+  for (const o of g.orders) { if ((his && his.o === o) || !mine(o.x, o.y)) continue; const d = dist(s, o); if (d < bd) { bd = d; b = { o, x: o.x, y: o.y, t: 3 }; } }
+  if (!b) for (const q of g.wires || []) if (q.hp < q.max * 0.6 && mine(q.x, q.y) && !(his && his.fix === q)) { b = { fix: q, x: q.x, y: q.y + 30, t: 2 }; break; }
+  if (!b) for (const q of g.structs) if (q.kind === 'tower' && q.fort && !q.carried && (q.broken || q.hp < q.max * 0.6) && mine(q.x, q.y) && !(his && his.tower === q)) { b = { tower: q, x: q.x, y: q.y + 50, t: q.broken ? 5 : 2 }; break; }
+  if (b && b.o) g.texts.push({ x: s.x, y: s.y - 105, text: '★ I\'ll build the ' + FORTS[b.o.k].name.toLowerCase(), t: 0 });
+  return s.work = b;
+}
+// a finished building or repair job, whoever did it
+function finishJob(j, ic) {
+  if (j.o) { g.orders = g.orders.filter(o => o !== j.o); if (fortSpotOk(j.o.k, j.o.x, j.o.y)) { placeFort(j.o.k, j.o.x, j.o.y, j.o.cost); g.texts.push({ x: j.o.x, y: j.o.y - 70, text: ic + ' ' + FORTS[j.o.k].name + ' done', t: 0 }); FN.t = 0; } else { refundOrder(j.o); (g.badSpots = g.badSpots || []).push({ x: j.o.x, y: j.o.y }); g.texts.push({ x: j.o.x, y: j.o.y - 70, text: 'Spot blocked: coins back', t: 0 }); } }
+  else if (j.fix) { j.fix.hp = j.fix.max; g.texts.push({ x: j.fix.x, y: j.fix.y - 50, text: '🔧 Wire fixed', t: 0 }); }
+  else if (j.tower) { Object.assign(j.tower, { broken: false, hp: j.tower.max, pop: j.tower.broken ? 0 : j.tower.pop }); g.texts.push({ x: j.tower.x, y: j.tower.y - 140, text: '🔧 Repaired', t: 0 }); }
+  else if (j.hq || j.gate || j.wall) { const o = j.hq ? g.hq : j.gate || j.wall; o.hp = o.max; g.texts.push({ x: j.x, y: j.y - 80, text: '🔧 ' + (j.hq ? 'HQ' : j.gate ? 'Gate' : 'Wall') + ' repaired', t: 0 }); }
+  sfx('build');
+}
+// the zombie threatening something of yours that is closest to him, within R
+function ltThreat(L, R = 2200) {
   const boxes = [{ x0: C.x0, y0: C.y0, x1: C.x1, y1: C.y1 }, ...g.obs.map(o => ({ x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1 }))];
   for (const s of g.structs) if (!s.broken && (s.kind === 'tower' || s.kind === 'bhq')) { const b = boxes.find(b => s.x > b.x0 && s.x < b.x1 && s.y > b.y0 && s.y < b.y1); if (!b) boxes.push({ x0: s.x - 1, y0: s.y - 1, x1: s.x + 1, y1: s.y + 1 }); }
   for (const t of g.trenches || []) boxes.push({ x0: t.x - 100, y0: t.y - 30, x1: t.x + 100, y1: t.y + 30 });
   for (const w of g.wires || []) boxes.push({ x0: w.x - 90, y0: w.y - 30, x1: w.x + 90, y1: w.y + 30 });
-  let best = null, bd = 2200;
+  let best = null, bd = R;
   for (const z of g.zombies) {
     if (z.hp <= 0 || z.type === 'nest') continue;
     if (!boxes.some(b => Math.hypot(Math.max(0, b.x0 - z.x, z.x - b.x1), Math.max(0, b.y0 - z.y, z.y - b.y1)) < 220)) continue;
@@ -2655,7 +2760,8 @@ function ltThreat(L) {
 }
 // what he does next: orders first, then repairs, then back to the HQ
 function ltNextJob(L) {
-  if (g.orders.length) { let b = null, bd = 1e9; for (const o of g.orders) { const d = Math.hypot(o.x - L.x, o.y - L.y); if (d < bd) { bd = d; b = o; } } return { o: b, x: b.x, y: b.y, t: 3 }; }
+  const st = stoneOf(), his = st && st.work;   // Stone's jobs are his
+  if (g.orders.some(o => !(his && his.o === o))) { let b = null, bd = 1e9; for (const o of g.orders) { if (his && his.o === o) continue; const d = Math.hypot(o.x - L.x, o.y - L.y); if (d < bd) { bd = d; b = o; } } return { o: b, x: b.x, y: b.y, t: 3 }; }
   const w = (g.wires || []).find(w => w.hp < w.max * 0.6); if (w) return { fix: w, x: w.x, y: w.y + 30, t: 2 };
   const s = g.structs.find(s => s.kind === 'tower' && (s.type === 'pill' || s.type === 'watch' || s.type === 'sniper') && !s.carried && (s.broken || s.hp < s.max * 0.6)); if (s) return { tower: s, x: s.x, y: s.y + 50, t: s.broken ? 5 : 2 };
   // then anything of yours that is badly hurt, in any base: the HQ, gates, walls, towers, base HQs
@@ -2675,8 +2781,8 @@ function ltNextJob(L) {
   for (const p of g.wireSpots) if (!fortFull('wire') && g.coins >= fortCost('wire') + 20 && wireOk(p.x, p.y)) { g.wireSpots = g.wireSpots.filter(q => q !== p); if (addOrder('wire', p.x, p.y, true)) return ltNextJob(L); }
   return null;
 }
-// the LT keeps a war chest from the coins he picks up (up to 400; the rest goes to you)
-const LT_CHEST = 400;
+// the LT keeps a war chest from the coins he picks up (up to 600; the rest goes to you)
+const LT_CHEST = 600;
 function ltBank(v) { const L = g.lt, k = Math.min(v, Math.max(0, LT_CHEST - (L.chest || 0))); L.chest = (L.chest || 0) + k; g.coins += v - k; sfx('coin'); }
 // the busiest place where zombies are at one of your bases: { x, y, n }
 function hotSpot() {
@@ -2687,15 +2793,15 @@ function hotSpot() {
   return best;
 }
 // from his war chest he calls the planes, scrambles the gunship and sends the patrol car where the fight is
-function ltSupport(L, dt) {
+function ltSupport(L, dt, who = 'LT') {
   if ((L.supT = (L.supT || 0) - dt) > 0) return; L.supT = 1;
   const hs = hotSpot(); if (!hs) { const c = g.car; if (c && c.ltSent && c.st !== 'wreck' && (c.quiet = (c.quiet || 0) + 1) > 15) { c.ltSent = false; carHomeCmd(c); } return; }
   if (g.car) g.car.quiet = 0;
   const say = (t, sub) => { g.banner = { text: t, t: 0, col: '#ffd24a', sub }; };
-  if (hs.n >= 12 && g.wave >= 2 && (g.strikeT || 0) <= 0 && L.chest >= strikeCost()) { const c0 = g.coins; g.coins = strikeCost(); if (airstrike()) { L.chest -= strikeCost() - 50; say('🎖 LT CALLS AIR SUPPORT ✈', 'PAID FROM HIS WAR CHEST'); } g.coins = c0; return; }
+  if (hs.n >= 12 && g.wave >= 2 && (g.strikeT || 0) <= 0 && L.chest >= strikeCost()) { const c0 = g.coins; g.coins = strikeCost(); if (airstrike()) { L.chest -= strikeCost() - 50; say((who === 'LT' ? '🎖 ' : '★ ') + who + ' CALLS AIR SUPPORT ✈', 'PAID FROM HIS WAR CHEST'); } g.coins = c0; return; }
   if (hs.n >= 6 && roomOn('hangar') && L.chest >= HELI_COST) { const h = g.heli; if (!h || (h.st === 'pad' && h.cd <= 0)) {
     const H = g.heli || (g.heli = Object.assign({ st: 'pad', fuel: heliFuel(), cd: 0, ang: -1.57, spin: 0, rk: 0, gun: 0 }, heliPad()));
-    L.chest -= HELI_COST; H.fuel = heliFuel(); H.mode = 'def'; H.st = 'fly'; H.tx = hs.x; H.ty = hs.y; H.orb = 0; g.fx.push({ k: 'pillar', x: hs.x, y: hs.y, t: 0, life: 0.8 }); say('🎖 LT SCRAMBLES THE GUNSHIP 🚁', 'IT GUARDS THE BASE UNDER ATTACK'); return; } }
+    L.chest -= HELI_COST; H.fuel = heliFuel(); H.mode = 'def'; H.st = 'fly'; H.tx = hs.x; H.ty = hs.y; H.orb = 0; g.fx.push({ k: 'pillar', x: hs.x, y: hs.y, t: 0, life: 0.8 }); say((who === 'LT' ? '🎖 ' : '★ ') + who + ' SCRAMBLES THE GUNSHIP 🚁', 'IT GUARDS THE BASE UNDER ATTACK'); return; } }
   const c = g.car; if (c && c.st !== 'wreck' && c.hp > carMax() * 0.4 && (!c.route || c.ltSent) && hs.n >= 4 && (!c.ltSent || Math.hypot(c.tx - hs.x, c.ty - hs.y) > 300)) {
     c.route = [[hs.x, hs.y]]; c.rmode = 'loop'; c.ri = 0; c.rd = 1; c.resume = true; c.st = 'run'; c.tx = hs.x; c.ty = hs.y; c.path = carRoute(c, hs.x, hs.y); c.ltSent = true; c.quiet = 0;
     g.texts.push({ x: L.x, y: L.y - 90, text: '🎖 Patrol car, move up!', t: 0 }); }
@@ -2703,17 +2809,21 @@ function ltSupport(L, dt) {
 function updateLt(dt) {
   updateArrivals();
   const L = g.lt; if (!L) return;
+  if (ltOn() && (L.hp <= 0 || riding(L)) && helperUp()) ltSupport(L, dt, 'STONE');   // Stone has the radio while the LT is down or away
   if (L.hp <= 0) { if ((L.rt -= dt) <= 0) Object.assign(L, { hp: ltMax(), x: HQ.x - 60, y: HQ.y + 60, st: 'idle', job: null }); return; }
   if (riding(L)) return;
   for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && Math.abs(z.x - L.x) < 26 + z.r && Math.abs(z.y - L.y) < 26 + z.r) L.hp -= (z.dmg || 8) * dt;
-  if (L.hp <= 0) { L.rt = 25; L.job = null; L.st = 'idle'; g.texts.push({ x: L.x, y: L.y - 60, text: '🎖 Lieutenant down! Back in 25s', t: 0 }); sfx('lose'); return; }
+  if (L.hp <= 0) { L.rt = 25; L.job = null; L.st = 'idle'; g.texts.push({ x: L.x, y: L.y - 60, text: '🎖 Lieutenant down! Back in 25s' + (helperUp() && ltOn() ? ' · Stone takes over' : ''), t: 0 }); sfx('lose'); return; }
   // fight back
   L.cd -= dt; const z = nearestZombie(L, 300);
   if (z && L.cd <= 0) { L.cd = 0.3; L.ang = Math.atan2(z.y - L.y, z.x - L.x); shoot(L, L.x + Math.cos(L.ang) * 16, L.y - 30, z, (5 + g.wave * 0.8) * (ltOn() ? 1 : 0.5) * (1 + 0.15 * perk('fire')), '#ffd24a'); }
   if (L.st !== 'heal' && ltOn()) ltSupport(L, dt);
   if (g.op && g.op.lead === 'lt') { ltMove(L, dt); return; }
   // defend first: any base, building or part of the defence line under attack pulls him off his jobs
-  if (L.st !== 'heal' && (L.dT = (L.dT || 0) - dt) <= 0) { L.dT = 0.5; L.def = ltThreat(L); }
+  if (L.st !== 'heal' && (L.dT = (L.dT || 0) - dt) <= 0) { L.dT = 0.5;
+    // with building to do he only stops for danger right on top of him, unless the base is really in trouble
+    const busy = ltOn() && ((L.job && L.job.o) || g.orders.length > (stoneOf() && stoneOf().work && stoneOf().work.o ? 1 : 0)), bad = g.hq.hp < g.hq.max * 0.5 || g.zombies.filter(z => z.hp > 0 && z.type !== 'nest' && inside(z)).length >= 4;
+    L.def = ltThreat(L, busy && !bad ? 170 : 2200); }
   if (L.st !== 'heal' && L.def && L.def.hp > 0) {
     const t = L.def, d = Math.hypot(t.x - L.x, t.y - L.y); L.st = 'defend';
     if (d > 190) { const mv = walkTo(L, t.x, t.y, 210, dt, 14); if (mv != null) { L.walk += dt * 9; if (!z) L.ang = mv; } }
@@ -2724,6 +2834,7 @@ function updateLt(dt) {
   if (L.st === 'heal') { tx = HQ.x - 60; ty = HQ.y + 60; if (Math.hypot(tx - L.x, ty - L.y) < 20) { L.hp = Math.min(ltMax(), L.hp + ltMax() * 0.15 * dt); if (L.hp >= ltMax() * 0.95) L.st = 'idle'; } }
   else {
     if (L.job && L.job.o && !g.orders.includes(L.job.o)) L.job = null;
+    if (L.job && L.job.o) { if ((L.job.age = (L.job.age || 0) + dt) > 60) { const o = L.job.o; g.orders = g.orders.filter(q => q !== o); refundOrder(o); (g.badSpots = g.badSpots || []).push({ x: o.x, y: o.y }); g.texts.push({ x: L.x, y: L.y - 90, text: '🎖 Can\'t get there: coins back', t: 0 }); L.job = null; } }
     if (L.job && L.job.coin && (L.job.coin.got || L.job.coin.fly)) L.job = null;
     if (!L.job && (L.think = (L.think || 0) - dt) <= 0) { L.think = 0.5; L.job = ltNextJob(L); L.bt = 0; }
     if (L.job) { tx = L.job.x; ty = L.job.y; } else if (!ltOn() && !g.hero.dead) { tx = g.hero.x - 55; ty = g.hero.y + 35; if (Math.hypot(tx - L.x, ty - L.y) < 60) { tx = L.x; ty = L.y; } } else { tx = HQ.x - 60; ty = HQ.y + 60; }
@@ -2732,12 +2843,8 @@ function updateLt(dt) {
       if (Math.random() < dt * 8) g.fx.push({ k: 'spark', x: L.x + rand(-20, 20), y: L.y - 20, vx: rand(-80, 80), vy: rand(-160, -60), t: 0, life: 0.4 });
       if (L.bt >= L.job.t) {
         const j = L.job; L.job = null; L.st = 'idle';
-        if (j.o) { g.orders = g.orders.filter(o => o !== j.o); if (fortSpotOk(j.o.k, j.o.x, j.o.y)) { placeFort(j.o.k, j.o.x, j.o.y, j.o.cost); g.texts.push({ x: j.o.x, y: j.o.y - 70, text: '🎖 ' + FORTS[j.o.k].name + ' done', t: 0 }); } else { g.coins += j.o.cost; g.texts.push({ x: j.o.x, y: j.o.y - 70, text: 'Spot blocked: coins back', t: 0 }); } }
-        else if (j.fix) { j.fix.hp = j.fix.max; g.texts.push({ x: j.fix.x, y: j.fix.y - 50, text: '🔧 Wire fixed', t: 0 }); }
-        else if (j.tower) { Object.assign(j.tower, { broken: false, hp: j.tower.max, pop: j.tower.broken ? 0 : j.tower.pop }); g.texts.push({ x: j.tower.x, y: j.tower.y - 140, text: '🔧 Repaired', t: 0 }); }
-        else if (j.hq || j.gate || j.wall) { const o = j.hq ? g.hq : j.gate || j.wall; o.hp = o.max; g.texts.push({ x: j.x, y: j.y - 80, text: '🔧 ' + (j.hq ? 'HQ' : j.gate ? 'Gate' : 'Wall') + ' repaired', t: 0 }); }
-        else if (j.coin) { L.job = null; L.st = 'idle'; return; }
-        sfx('build');
+        if (j.coin) return;
+        finishJob(j, '🎖');
       }
       return;
     }
@@ -2796,7 +2903,7 @@ function updateWires(dt) {
     if (z.hp <= 0 || z.type === 'nest' || Math.abs(z.x - w.x) > 120 || Math.abs(z.y - w.y) > 120) continue;
     const dx = z.x - w.x, dy = z.y - w.y, u = dx * Math.cos(w.a) + dy * Math.sin(w.a), v = -dx * Math.sin(w.a) + dy * Math.cos(w.a);
     if (Math.abs(u) > WIRE_LEN / 2 + 10 || Math.abs(v) > 26) continue;
-    z.slow = Math.max(z.slow || 0, 0.3); hurtZombie(z, (2 + g.wave * 0.4) * dt); w.hp -= (z.dmg || 8) * (z.type === 'brute' || z.giant ? 1.2 : 0.25) * dt;
+    z.slow = Math.max(z.slow || 0, 0.3); hurtZombie(z, (2 + g.wave * 0.4) * dt); w.hp -= (z.dmg || 8) * (z.type === 'brute' || z.giant ? 1.2 : 0.25) * soften(w) * dt;
   }
   if (g.wires && g.wires.some(w => w.hp <= 0)) { for (const w of g.wires) if (w.hp <= 0) { g.texts.push({ x: w.x, y: w.y - 40, text: 'Wire torn down', t: 0 }); (g.wireSpots = g.wireSpots || []).push({ x: w.x, y: w.y }); } g.wires = g.wires.filter(w => w.hp > 0); }
 }
@@ -3010,7 +3117,7 @@ function drawKingBar() {
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x - 4, y - 4, w + 8, 26, 8); ctx.fill(); ctx.fillStyle = '#b02a4a'; rr(ctx, x, y, w * z.hp / z.max, 18, 6); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☠ MUTANT KING', W / 2, y + 9); ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
-function updateWar(dt) { updateLt(dt); updateTrenches(dt); updateWires(dt); updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
+function updateWar(dt) { updateFortNet(dt); updateLt(dt); updateForts(dt); updateTrenches(dt); updateWires(dt); updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
 // ---------- main update ----------
 function update(dt) {
   g.time += dt;
@@ -3750,6 +3857,7 @@ function groundLayer(pads, R) {
   drawCarGround();
   drawTrenchGround();
   drawWires();
+  drawFortLinks();
   drawOrders();
   for (const p of pads) if (p.kind === 'expand') { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 6; ctx.setLineDash([22, 14]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.fillStyle = 'rgba(125,255,106,0.08)'; ctx.fillRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.restore(); }
   for (const p of pads) if (p.kind === 'site') { const B = obBox(p.x, p.y, BASE_W, BASE_H); ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 7; ctx.setLineDash([26, 16]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(B.x0, B.y0, BASE_W, BASE_H); ctx.fillStyle = 'rgba(125,255,106,0.07)'; ctx.fillRect(B.x0, B.y0, BASE_W, BASE_H); ctx.restore(); }
@@ -4718,7 +4826,7 @@ const STORY = {
   r1: { title: 'The Last Gate', lines: [['', 'When the cities fell, one gate held. You are the Commander who kept it shut.'], ['', 'Your squad is gone. The bunker is a ruin. There is only you.'], ['', 'The dead don\'t wander. They march, because something out there is calling them.'], [CO_, 'One gun and one gate. Then that\'s where I start.']] },
   lt: { title: 'A Knock at the Gate', lines: [[LT_, 'A shut gate means somebody\'s alive in there. Lieutenant reporting, Commander.'], [CO_, 'I thought everyone was gone.'], [LT_, 'So did I, until I heard your guns. One camp can\'t stop them. A chain of bases can.'], [CO_, 'Two of us isn\'t a chain.'], [LT_, 'Then we need soldiers. Build them a barracks and I\'ll bring them in.']] },
   squad: { title: 'The Squad', lines: [[LT_, 'Three survivors, Commander. They can hold a rifle.'], [CO_, 'That\'s a squad. Put them on the wall.'], [LT_, 'They\'re sleeping in rubble down in the bunker. Tap the house and fix the Bunk Room. It\'s cheap.'], [LT_, 'I\'ll run them for you, Commander. If you want to give the orders yourself, just tap me.']] },
-  stone: { title: 'Sergeant Stone', lines: [[ST_, 'Walls closed, gate shut, soldiers fed. Nobody else out there managed that.'], [CO_, 'And who are you?'], [ST_, 'Sergeant Stone. Last of my company. I\'ve been alone a long time.'], [CO_, 'Not any more. Can you hold this base?'], [ST_, 'Nothing gets past me.'], [LT_, 'I\'ll call the gates for him and the squad, Commander. Give me the building orders too, and we can open the map.']] },
+  stone: { title: 'Sergeant Stone', lines: [[ST_, 'Walls closed, gate shut, soldiers fed. Nobody else out there managed that.'], [CO_, 'And who are you?'], [ST_, 'Sergeant Stone. Last of my company. I\'ve been alone a long time.'], [CO_, 'Not any more. Can you hold this base?'], [ST_, 'Nothing gets past me.'], [LT_, 'Then you\'re third in command, Sergeant. If I go down, you run it.'], [LT_, 'I\'ll call the gates for him and the squad, Commander. Give me the building orders too, and we can open the map.']] },
   r2: { title: 'Dust Desert', lines: [['', 'The dead run here. Survivors are trapped beyond the dunes, and walls are their only chance.'], [LT_, 'They\'re fast, Commander. Really fast.'], [CO_, 'Then we build faster.']] },
   r3: { title: 'Frozen North', lines: [['', 'The cold didn\'t kill them. It hardened them.'], [LT_, 'Old maps show a lab under the ice. Command thinks it all began there.'], [CO_, 'Then the ice has kept it waiting for us.']] },
   r4: { title: 'Dead Wasteland', lines: [['', 'This is where the first nest opened. The ground itself is poison.'], [LT_, 'If the first King is anywhere, it\'s here.'], [CO_, 'Good. No more marching.']] },
@@ -4814,7 +4922,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, placeFort, FORTS, addOrder, planArea, cancelOrders, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, ltArrive, updateArrivals, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   sup, supUse, supplyDrop, startOp, endOp, UNITS, missRows, missBtn, missPill, empFire, nearestNest, fitMen, hotSpot, basicsDone, setUnitOrder, restoreRoomFree(id, l) { g.shelter[id] = l; }, card, stars, setRole, setOrder, ltRoles, rosterMen, rosterLayout, squadRoomBtn, shelterLayout, squadBtn, get shSquad() { return shSquad; }, stoneBtn, BASICS, basicsLeft, stoneOf, loadRun, areaHint, get shTab() { return shTab; }, set shTab(v) { shTab = v; },
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
