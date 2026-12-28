@@ -457,17 +457,7 @@ function buildLink(o, plan) {
   }
   linkDoors();
 }
-// ---------- doors: where forts or soldiers stand outside a corridor, its wall gets a door. Your people walk through, zombies can't ----------
-const DOOR_R = 320;
 function sideOf(o, x, y) { const [t] = linkParam(o, x, y), a = linkPoint(o, t); return [x - a[0], y - a[1]]; }
-function addDoor(o, x, y) {
-  let best = null, bd = 1e9; const v = sideOf(o, x, y);
-  for (const q of SECTIONS) { if (q.ob !== o.id || !q.link || Math.max(q.w, q.h) < 90) continue; const mx = q.x + q.w / 2, my = q.y + q.h / 2, u = sideOf(o, mx, my); if (u[0] * v[0] + u[1] * v[1] <= 0 && Math.hypot(v[0], v[1]) > 5) continue; const d = Math.hypot(mx - x, my - y); if (d < bd) { bd = d; best = q; } }
-  if (!best || best.door) return false;
-  const cx = best.x + best.w / 2, cy = best.y + best.h / 2, w = sideOf(o, cx, cy);
-  if (SECTIONS.some(q => q.ob === o.id && q.door && Math.hypot(q.x + q.w / 2 - cx, q.y + q.h / 2 - cy) < 230 && (u => u[0] * w[0] + u[1] * w[1] > 0)(sideOf(o, q.x + q.w / 2, q.y + q.h / 2)))) return false;   // one close by on this side already
-  best.door = true; NAV.kt = -1; g.fx.push({ k: 'dust', x: cx, y: cy + 10, t: 0, life: 0.7 }); return true;
-}
 // ---------- checkpoints: where a road runs through a corridor, both walls get a military checkpoint right on the road ----------
 function cutChecks(o) {
   let made = 0;
@@ -568,33 +558,15 @@ function fixLinkIds() {
 function linkDoors() {
   fixLinkIds();
   for (const o of g.obs) if (o.link && cutChecks(o) && !o.cpSaid) { o.cpSaid = true; const q = SECTIONS.find(q => q.ob === o.id && q.cp); g.texts.push({ x: q.x + q.w / 2, y: q.y - 90, text: '🚧 Checkpoint on the road', t: -1 }); }
-  for (const o of g.obs) {
-    if (!o.link) continue; let n = 0;
-    for (const f of fortNodes()) { const [, d] = linkParam(o, f.x, f.y); if (d < DOOR_R && addDoor(o, f.x, f.y)) n++; }
-    // every corridor has at least one pair
-    if (!SECTIONS.some(q => q.ob === o.id && q.door)) { const m = o.link.len / 2, a = linkPoint(o, m - 10), b = linkPoint(o, m + 10), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * 90, ny = (b[0] - a[0]) / L * 90; for (const k of [1, -1]) if (addDoor(o, a[0] + nx * k, a[1] + ny * k)) n++; }
-    if (n && !o.doorSaid) { o.doorSaid = true; const q = SECTIONS.find(q => q.ob === o.id && q.door); g.texts.push({ x: q.x + q.w / 2, y: q.y - 70, text: '🚪 Doors open for your people', t: -1 }); }
-  }
+  // no gates anywhere else: doors from older saves become plain wall again
+  for (const q of SECTIONS) if (q.door && !q.cp) { delete q.door; q.op = 0; NAV.kt = -1; }
+  // trees and rocks don't stand in a corridor or through its walls
+  const n = scenery.length, L = g.obs.filter(o => o.link); if (L.length) scenery = scenery.filter(t => !L.some(o => linkParam(o, t.x, t.y)[1] < LINK_D + 38)); if (scenery.length !== n) sceneryVer++;
 }
-// doors slide open when one of yours is close
+// checkpoint barriers lift when one of yours is close
 function updateDoors(dt) {
   const U = SECTIONS.some(q => q.door) ? [g.hero.dead ? null : g.hero, g.lt && g.lt.hp > 0 ? g.lt : null, ...g.soldiers.filter(s => s.hp > 0), ...(g.dogs || []).filter(d => d.hp > 0), g.car, ...(g.bcars || []), ...(g.folk || []).flatMap(f => f.st === 'walk' ? f.men : [])].filter(Boolean) : [];
   for (const q of SECTIONS) if (q.door) { const x = q.x + q.w / 2, y = q.y + q.h / 2, hz = q.w >= q.h, r = q.cp ? (hz ? q.w : q.h) / 2 : 80, on = U.some(u => Math.abs(u.x - x) < (hz ? r : q.cp ? 60 : 80) && Math.abs(u.y - y) < (hz ? q.cp ? 60 : 80 : r)); q.op = clamp((q.op || 0) + (on ? 1 : -1) * dt * 4, 0, 1); }
-}
-const DOOR_W = 74;
-function drawDoor(q, lvl) {
-  const o = q.op || 0, hz = q.w >= q.h, cx = q.x + q.w / 2, cy = q.y + q.h / 2, lamp = o > 0.5 ? '#6dff6a' : '#ff5a3a';
-  ctx.save();
-  if (hz) {
-    const b = q.y + q.h, h = 46, x0 = cx - DOOR_W / 2; ctx.fillStyle = '#3a3630'; ctx.fillRect(x0, q.y + 2, DOOR_W, q.h - 2);
-    for (const k of [0, 1]) { const w = DOOR_W / 2 * (1 - o * 0.85), x = k ? x0 + DOOR_W - w : x0; ctx.fillStyle = '#5d6672'; ctx.fillRect(x, b - h, w, h); ctx.fillStyle = '#7d8894'; ctx.fillRect(x, b - h, w, 6); ctx.save(); ctx.beginPath(); ctx.rect(x, b - 26, w, 9); ctx.clip(); for (let i = -2; i < 6; i++) { ctx.fillStyle = i % 2 ? '#1c1c1c' : '#ffc02e'; ctx.beginPath(); ctx.moveTo(x + i * 12, b - 17); ctx.lineTo(x + i * 12 + 12, b - 17); ctx.lineTo(x + i * 12 + 21, b - 26); ctx.lineTo(x + i * 12 + 9, b - 26); ctx.fill(); } ctx.restore(); ctx.strokeStyle = '#1c1a18'; ctx.lineWidth = 2; ctx.strokeRect(x, b - h, w, h); }
-    for (const x of [x0 - 7, x0 + DOOR_W - 3]) { ctx.fillStyle = '#39424e'; ctx.fillRect(x, b - h - 10, 10, h + 10); ctx.strokeStyle = '#1c1a18'; ctx.strokeRect(x, b - h - 10, 10, h + 10); ctx.fillStyle = lamp; ctx.beginPath(); ctx.arc(x + 5, b - h - 10, 4.5, 0, 6.283); ctx.fill(); }
-  } else {
-    const y0 = cy - DOOR_W / 2; ctx.fillStyle = '#3a3630'; ctx.fillRect(q.x, y0, q.w, DOOR_W);
-    for (const k of [0, 1]) { const h = DOOR_W / 2 * (1 - o * 0.85), y = k ? y0 + DOOR_W - h : y0; ctx.fillStyle = '#5d6672'; ctx.fillRect(q.x + 5, y - 24, q.w - 10, h + 12); ctx.fillStyle = '#ffc02e'; ctx.fillRect(q.x + q.w / 2 - 3, y - 22, 6, h + 8); ctx.strokeStyle = '#1c1a18'; ctx.lineWidth = 2; ctx.strokeRect(q.x + 5, y - 24, q.w - 10, h + 12); }
-    for (const y of [y0 - 6, y0 + DOOR_W - 4]) { ctx.fillStyle = '#39424e'; ctx.fillRect(q.x - 1, y - 40, q.w + 2, 46); ctx.strokeStyle = '#1c1a18'; ctx.strokeRect(q.x - 1, y - 40, q.w + 2, 46); ctx.fillStyle = lamp; ctx.beginPath(); ctx.arc(cx, y - 42, 4.5, 0, 6.283); ctx.fill(); }
-  }
-  ctx.restore();
 }
 function linkParam(o, x, y) {
   const P = o.link.lp; let best = 1e9, bp = 0, acc = 0;
@@ -735,14 +707,17 @@ function drawPick() {
   for (let i = 0; i < pl.pts.length - 1; i++) { const R = legRect(pl.pts[i], pl.pts[i + 1], LINK_D); ctx.fillRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0); ctx.strokeRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0); }
   ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6 * u; ctx.setLineDash([22 * u, 12 * u]); ctx.lineDashOffset = g.time * 60; ctx.beginPath(); pl.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); ctx.setLineDash([]);
   const pulse = 1 + 0.12 * Math.sin(g.time * 6), label = (t, x, y, col) => { ctx.font = '900 ' + Math.round(15 * u) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 5 * u; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y); };
-  // where doors will go: beside your forts and soldiers outside the corridor
+  // where checkpoints will go: each road crossing the corridor, on both walls
   const drs = [];
-  for (const f of fortNodes()) {
-    let bd = DOOR_R, bp = null;
-    for (let i = 0; i < pl.pts.length - 1; i++) { const [ax, ay] = pl.pts[i], [bx, by] = pl.pts[i + 1], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 90) continue; const t = clamp(((f.x - ax) * dx + (f.y - ay) * dy) / (L * L), 0.1, 0.9), cx = ax + dx * t, cy = ay + dy * t, d = Math.hypot(f.x - cx, f.y - cy), sg = Math.sign((f.x - cx) * -dy + (f.y - cy) * dx) || 1; if (d < bd) { bd = d; bp = [cx - dy / L * LINK_D * sg, cy + dx / L * LINK_D * sg, i * sg + (sg < 0 ? -0.5 : 0.5)]; } }
-    if (bp && !drs.some(q => q[2] === bp[2] && Math.hypot(q[0] - bp[0], q[1] - bp[1]) < 230)) drs.push(bp);
+  for (let i = 0; i < pl.pts.length - 1; i++) {
+    const [ax, ay] = pl.pts[i], [bx, by] = pl.pts[i + 1], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 120) continue;
+    for (const e of EDGES) if (edgeOn(e)) for (let j = 0; j < e.pts.length - 1; j++) for (const sd of [1, -1]) {
+      const ox = ax - dy / L * LINK_D * sd, oy = ay + dx / L * LINK_D * sd, [px, py] = e.pts[j], ex = e.pts[j + 1][0] - px, ey = e.pts[j + 1][1] - py, D = dx * ey - dy * ex, E = Math.hypot(ex, ey) || 1; if (Math.abs(D) / L / E < 0.45) continue;
+      const t = ((px - ox) * ey - (py - oy) * ex) / D, v = ((px - ox) * dy - (py - oy) * dx) / D; if (t < 0 || t > 1 || v < 0 || v > 1) continue;
+      const x = ox + dx * t, y = oy + dy * t; if (!zoneAt(x, y) && !drs.some(q => Math.hypot(q[0] - x, q[1] - y) < 100)) drs.push([x, y]);
+    }
   }
-  for (const [x, y] of drs) { ctx.fillStyle = '#20262e'; ctx.strokeStyle = '#7dff6a'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.arc(x, y, 17 * u, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.font = Math.round(19 * u) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🚪', x, y + u); }
+  for (const [x, y] of drs) { ctx.fillStyle = '#20262e'; ctx.strokeStyle = '#7dff6a'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.arc(x, y, 17 * u, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.font = Math.round(19 * u) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🚧', x, y + u); }
   // step 1: blue arrows on this base's sides
   const ARW = { N: -1.571, S: 1.571, W: 3.1416, E: 0 };
   for (const [k, [x, y]] of pickSides(P)) { const on = k === P.k, r = (on ? 30 : 24) * u;
@@ -3082,9 +3057,9 @@ function stoneWork(s) {
 // a finished building or repair job, whoever did it
 function drawBrace(q, n) {
   if (q.x > g.cam.x + viewW() + 60 || q.x + q.w < g.cam.x - 60 || q.y > g.cam.y + viewHh() + 60 || q.y + q.h < g.cam.y - 60) return;
-  const hz = q.w >= q.h, L = hz ? q.w : q.h, k = Math.max(2, Math.round(L / 60)), gap = q.door ? DOOR_W / 2 + 14 : 0;
+  const hz = q.w >= q.h, L = hz ? q.w : q.h, k = Math.max(2, Math.round(L / 60));
   ctx.save(); ctx.strokeStyle = '#4a3a20'; ctx.lineWidth = 1.5;
-  for (let i = 0; i < k; i++) { const p = (i + 0.5) / k * L; if (Math.abs(p - L / 2) < gap) continue; for (let r = 0; r < n; r++) { const x = hz ? q.x + p + (r % 2) * 6 : q.x + q.w + 6, y = hz ? q.y + q.h + 6 - r * 7 : q.y + p + 8 - r * 7; ctx.fillStyle = r % 2 ? '#d2b77e' : '#bfa269'; ctx.beginPath(); ctx.ellipse(x, y, 13, 6, 0, 0, 6.283); ctx.fill(); ctx.stroke(); } }
+  for (let i = 0; i < k; i++) { const p = (i + 0.5) / k * L; for (let r = 0; r < n; r++) { const x = hz ? q.x + p + (r % 2) * 6 : q.x + q.w + 6, y = hz ? q.y + q.h + 6 - r * 7 : q.y + p + 8 - r * 7; ctx.fillStyle = r % 2 ? '#d2b77e' : '#bfa269'; ctx.beginPath(); ctx.ellipse(x, y, 13, 6, 0, 0, 6.283); ctx.fill(); ctx.stroke(); } }
   ctx.restore();
 }
 // paid from the LT's chest, never your coins. With an empty chest they do it by hand: free, but slower
@@ -3832,10 +3807,7 @@ function wallItems(items) {
     const up = g.walls.has(q.id), rise = up ? easeBack((g.wallPop[q.id] || 0) / 0.5) : 0, hp = g.wallHp[q.id], shake = hp && hp.hitT > 0 ? Math.sin(g.time * 60) * 2 : 0;
     const lvl = q.ob ? Math.max(g.wallLvl, (obOf(q.ob) || { lvl: 1 }).lvl) : g.wallLvl, block = (x, y, w, d) => items.push({ y: y + d, d: () => up ? wallBlock(x + shake, y, w, d, rise, lvl) : drawRubble(x, y, w, d) });
     if (q.cp) checkItems(items, q, up);
-    else if (q.door && up) {   // wall, door, wall
-      if (q.w >= q.h) { const g0 = (q.w - DOOR_W) / 2; block(q.x, q.y, g0, q.h); block(q.x + q.w - g0, q.y, g0, q.h); items.push({ y: q.y + q.h + 0.5, d: () => drawDoor(q, lvl) }); }
-      else { const g0 = (q.h - DOOR_W) / 2; block(q.x, q.y, q.w, g0); block(q.x, q.y + q.h - g0, q.w, g0); items.push({ y: q.y + q.h / 2 + DOOR_W / 2, d: () => drawDoor(q, lvl) }); }
-    } else secBlocks(q, block);
+    else secBlocks(q, block);
     const br = up && !q.cp && (g.brace || {})[q.id]; if (br) items.push({ y: q.y + q.h + 1, d: () => drawBrace(q, br) });
   }
 }
@@ -5369,7 +5341,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, placeFort, FORTS, addOrder, planArea, cancelOrders, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, updateNests, nestLvl, spawnNests, linkDoors, addDoor, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, updateNests, nestLvl, spawnNests, linkDoors, trees: () => scenery, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   sup, supUse, supplyDrop, startOp, endOp, UNITS, missRows, missBtn, missPill, empFire, nearestNest, fitMen, hotSpot, basicsDone, setUnitOrder, restoreRoomFree(id, l) { g.shelter[id] = l; }, card, stars, setRole, setOrder, ltRoles, rosterMen, rosterLayout, squadRoomBtn, shelterLayout, squadBtn, get shSquad() { return shSquad; }, stoneBtn, BASICS, basicsLeft, stoneOf, loadRun, areaHint, get shTab() { return shTab; }, set shTab(v) { shTab = v; },
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
