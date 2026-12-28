@@ -3027,7 +3027,7 @@ const gapTo = (b, x, y) => Math.hypot(Math.max(0, b.x0 - x, x - b.x1), Math.max(
 const baseBoxes = () => [{ id: 'main', x0: C.x0, y0: C.y0, x1: C.x1, y1: g.expanded ? EXP_Y1 : C.y1 }, ...g.obs.filter(o => o.on !== false).map(o => ({ id: o.id, x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1, o }))];
 const isFort = s => s.kind === 'tower' && s.fort && !s.broken && !s.carried;
 function fortNodes() {
-  return [...(g.trenches || []).map(o => ({ o, k: 'trench', x: o.x, y: o.y })), ...(g.wires || []).map(o => ({ o, k: 'wire', x: o.x, y: o.y })), ...g.structs.filter(isFort).map(o => ({ o, k: o.type, x: o.x, y: o.y }))];
+  return [...(g.trenches || []).map(o => ({ o, k: 'trench', x: o.x, y: o.y })), ...(g.wires || []).map(o => ({ o, k: 'wire', x: o.x, y: o.y })), ...g.structs.filter(s => isFort(s) && s.type !== 'light').map(o => ({ o, k: o.type, x: o.x, y: o.y }))];
 }
 function updateFortNet(dt) {
   if (FN.g === g && (FN.t -= dt) > 0) return;
@@ -3044,7 +3044,7 @@ function updateFortNet(dt) {
   FN = { g, t: 1, node: new Map(F.map((q, i) => [q.o, pow(i)])), base: {}, lines }; B.forEach((b, i) => { FN.base[b.id] = pow(N + i); });
   const seen = new Set(); for (const l of lines) { l.p = pow(l.i); const r = find(l.i); l.lab = l.p > 0 && (l.b || !seen.has(r)); seen.add(r); }
   for (const q of F) { const p = FN.node.get(q.o); if (p && q.o.max && q.o.hp > 0) q.o.hp = Math.min(q.o.max, q.o.hp + q.o.max * 0.01); }
-  linkDoors();
+  linkDoors(); digClean();
   const now = FN.base.main || 0; if (was != null && now > was + 0.01) g.texts.push({ x: HQ.x, y: HQ.y - 150, text: '🔗 Defences linked: +' + Math.round(now * 100) + '% strength', t: -0.5 });
 }
 // how strong the link is around something that is being hit
@@ -3068,6 +3068,135 @@ function drawFortLinks() {
   for (const l of FN.lines) if (l.lab) { const t = '🔗 +' + Math.round(l.p * 100) + '%', x = (l.x0 + l.x1) / 2, y = (l.y0 + l.y1) / 2 - 8; ctx.strokeText(t, x, y); ctx.fillText(t, x, y); }
   ctx.restore();
 }
+// ---------- the defence planner: ditches, wire fence and searchlights, as many as you can pay for ----------
+// tap a base and it goes all the way round it, or draw your own line. The battle waits while you plan.
+const DIG = {
+  ditch: { ic: '⛏', name: 'Ditch', cost: 15, off: 165, txt: 'No soldiers. Zombies slow down climbing through. It never breaks' },
+  fence: { ic: '➰', name: 'Wire fence', cost: 15, off: 90, txt: 'Slows and cuts zombies. It wears down, and is put back between waves' },
+  light: { ic: '🔦', name: 'Searchlight', cost: 90, off: 75, txt: 'Finds zombies in the dark for every gun around it' },
+};
+const DIG_LEN = 100;
+const digTiles = () => Object.keys(DIG).map((k, i) => { const w = (W - 60 - 16) / 3; return { k, x: 30 + i * (w + 8), y: 200, w, h: 74 }; });
+const digMade = k => k === 'light' ? g.structs.filter(s => s.type === 'light' && s.fort).length : (g[k] || []).length;
+const digBtns = () => ({ undo: { x: 54, y: H - 56, w: 80, h: 56 }, build: { x: W / 2, y: H - 56, w: 210, h: 56 }, clear: { x: W - 54, y: H - 56, w: 80, h: 56 }, close: { x: W - 40, y: H - 172, w: 52, h: 48 },
+  ditch: { x: 38, y: H - 236, w: 56, h: 46 }, fence: { x: 100, y: H - 236, w: 56, h: 46 }, light: { x: 162, y: H - 236, w: 56, h: 46 }, view: { x: 238, y: H - 236, w: 72, h: 46 }, out: { x: W - 88, y: H - 236, w: 48, h: 46 }, in: { x: W - 34, y: H - 236, w: 48, h: 46 } });
+function openDig(k) { g.fortMenu = false; g.joy = null; g.dig = { k, items: [], n: 0, z0: ZOOM, view: 'near' }; sfx('pay'); }
+function closeDig() { if (g.dig) ZOOM = g.dig.z0; g.dig = null; snapCam(); }
+// can a piece lie here? Not inside a base, a corridor, or on top of a tower
+function digFree(x, y) {
+  if (x < MX0 + 40 || x > MX1 - 40 || y < MY0 + 40 || y > MY1 - 40) return false;
+  const inB = b => x > b.x0 - 34 && x < b.x1 + 34 && y > b.y0 - 34 && y < b.y1 + 34; return !inB(baseBox(null)) && !g.obs.some(inB) && !links().some(c => c.link.rects.some(r => x > r.x0 - 22 && x < r.x1 + 22 && y > r.y0 - 22 && y < r.y1 + 22));
+}
+const digSame = (q, k, x, y, a) => q.k === k && Math.hypot(q.x - x, q.y - y) < 62 && Math.abs(Math.sin(q.a - a)) < 0.6;
+function digPiece(k, ax, ay, bx, by, grp) {
+  const P = g.dig, x = Math.round((ax + bx) / 2), y = Math.round((ay + by) / 2), a = Math.atan2(by - ay, bx - ax);
+  if (!openAt(x, y) || !digFree(x, y) || g.structs.some(s => !s.carried && Math.hypot(s.x - x, s.y - y) < 48) || P.items.some(q => digSame(q, k, x, y, a)) || (g[k] || []).some(q => digSame(Object.assign({ k }, q), k, x, y, a))) return false;
+  P.items.push({ k, x, y, a, l: Math.hypot(bx - ax, by - ay) + 8, grp }); return true;
+}
+function digLine(k, ax, ay, bx, by, grp) { const L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(L / DIG_LEN)); let c = 0; for (let i = 0; i < n; i++) if (digPiece(k, ax + (bx - ax) * i / n, ay + (by - ay) * i / n, ax + (bx - ax) * (i + 1) / n, ay + (by - ay) * (i + 1) / n, grp)) c++; return c; }
+function digLight(x, y, grp) { x = Math.round(x); y = Math.round(y); if (!towerSpotOk(x, y) || !digFree(x, y) || g.dig.items.some(q => q.k === 'light' && Math.hypot(q.x - x, q.y - y) < 90)) return false; g.dig.items.push({ k: 'light', x, y, a: 0, grp }); return true; }
+// tap a base: all the way round. Tap it again to take that ring off the plan
+function digRound(q) {
+  const P = g.dig, k = P.k, id = k + (q ? q.id : 'main'), had = P.items.length; P.items = P.items.filter(i => i.grp !== id); if (P.items.length < had) { sfx('pay'); return; }
+  const b = baseBox(q), d = DIG[k].off, x0 = b.x0 - d, x1 = b.x1 + d, y0 = b.y0 - d, y1 = b.y1 + d; let n = 0;
+  if (k === 'light') { for (const [x, y, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) for (const [ox, oy] of [[0, 0], [90, 0], [0, 90], [180, 0], [0, 180], [-60, -60]]) if (digLight(x + ox * sx, y + oy * sy, id)) { n++; break; } }
+  else for (const [ax, ay, bx, by] of [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]]) n += digLine(k, ax, ay, bx, by, id);
+  if (n) sfx('build'); else { sfx('deny'); P.msg = { t: g.time, s: 'It already has one all the way round' }; }
+}
+const digCost = () => g.dig.items.reduce((a, q) => a + DIG[q.k].cost, 0);
+function digZoom(z, x, y) { const wx = g.cam.x + x / ZOOM, wy = g.cam.y + y / ZOOM; ZOOM = clamp(z, 0.05, 1); g.cam.x = wx - x / ZOOM; g.cam.y = wy - y / ZOOM; g.dig.view = 'free'; }
+function digCam(dt) {
+  const P = g.dig; if (P.view === 'free') return; let x0, x1, y0, y1;
+  if (P.view === 'all') { const B = [baseBox(null), ...g.obs]; x0 = Math.min(...B.map(b => b.x0)) - 240; x1 = Math.max(...B.map(b => b.x1)) + 240; y0 = Math.min(...B.map(b => b.y0)) - 240; y1 = Math.max(...B.map(b => b.y1)) + 240; }
+  else { const q = [null, ...g.obs].sort((a, b) => gapTo(baseBox(a), g.hero.x, g.hero.y) - gapTo(baseBox(b), g.hero.x, g.hero.y))[0], b = baseBox(q); x0 = b.x0 - 260; x1 = b.x1 + 260; y0 = b.y0 - 260; y1 = b.y1 + 260; }
+  const h = pickBot() - PICK_TOP, k = Math.min(1, dt * 7); ZOOM += (clamp(Math.min(W / (x1 - x0), h / (y1 - y0)), 0.05, 0.8) - ZOOM) * k;
+  g.cam.x += ((x0 + x1) / 2 - W / 2 / ZOOM - g.cam.x) * k; g.cam.y += ((y0 + y1) / 2 - (PICK_TOP + h / 2) / ZOOM - g.cam.y) * k;
+}
+function digDown(p) {
+  const P = g.dig, B = digBtns(), hit = Object.keys(B).find(k => inBox(p, B[k])), mid = (PICK_TOP + pickBot()) / 2;
+  if (hit === 'close') { closeDig(); sfx('pay'); return; }
+  if (DIG[hit]) { P.k = hit; sfx('pay'); return; }
+  if (hit === 'view') { P.view = P.view === 'all' ? 'near' : 'all'; sfx('pay'); return; }
+  if (hit === 'in' || hit === 'out') { digZoom(hit === 'in' ? ZOOM * 1.35 : ZOOM / 1.35, W / 2, mid); return; }
+  if (hit === 'clear') { P.items = []; sfx('pay'); return; }
+  if (hit === 'undo') { const l = P.items[P.items.length - 1]; if (l) P.items = P.items.filter(q => q.grp !== l.grp); sfx('pay'); return; }
+  if (hit === 'build') { digBuild(); return; }
+  if (p.y > pickBot()) return;
+  P.down = { x: p.x, y: p.y, moved: false, wx: g.cam.x + p.x / ZOOM, wy: g.cam.y + p.y / ZOOM, grp: 'line' + ++P.n };
+}
+// drawing: every 100 steps of the finger's path becomes a piece
+function digMove(p) {
+  const P = g.dig, D = P.down; if (!D || D.stop) return; if (!D.moved && Math.hypot(p.x - D.x, p.y - D.y) < 10) return; D.moved = true; if (P.k === 'light') return;
+  const x = g.cam.x + p.x / ZOOM, y = g.cam.y + Math.min(p.y, pickBot()) / ZOOM; for (let i = 0; i < 40; i++) { const d = Math.hypot(x - D.wx, y - D.wy); if (d < DIG_LEN) break; const nx = D.wx + (x - D.wx) / d * DIG_LEN, ny = D.wy + (y - D.wy) / d * DIG_LEN; digPiece(P.k, D.wx, D.wy, nx, ny, D.grp); D.wx = nx; D.wy = ny; }
+}
+function digUp(p) {
+  const P = g.dig, D = P.down; P.down = null; if (!D || D.moved || D.stop) return; const x = g.cam.x + p.x / ZOOM, y = g.cam.y + p.y / ZOOM, m = 24 / ZOOM;
+  const q = [null, ...g.obs].find(o => { const b = baseBox(o); return x > b.x0 - Math.min(m, 40) && x < b.x1 + Math.min(m, 40) && y > b.y0 - Math.min(m, 40) && y < b.y1 + Math.min(m, 40); });
+  if (q !== undefined) { digRound(q); return; }
+  if (P.k === 'light') { const at = P.items.find(i => i.k === 'light' && Math.hypot(i.x - x, i.y - y) < m); if (at) { P.items = P.items.filter(i => i !== at); sfx('pay'); } else if (digLight(x, y, D.grp)) sfx('build'); else { sfx('deny'); P.msg = { t: g.time, s: "A light can't stand there (road or tower in the way)" }; } }
+  else P.msg = { t: g.time, s: 'Tap a base, or drag to draw a line' };
+}
+function digBuild() {
+  const P = g.dig, c = digCost(); if (!P.items.length) { P.msg = { t: g.time, s: 'Tap a base or draw a line first' }; sfx('deny'); return; }
+  if (g.coins < c) { P.msg = { t: g.time, s: 'You need ● ' + c }; sfx('deny'); return; }
+  g.coins -= c; const n = {}, m = 220 + 35 * g.wave;
+  for (const q of P.items) {
+    n[q.k] = (n[q.k] || 0) + 1; if (g.fx.length < 260) g.fx.push({ k: 'dust', x: q.x, y: q.y, t: 0, life: 0.8 });
+    if (q.k === 'light') { const o = obAt(q.x, q.y); addStruct({ kind: 'tower', type: 'light', x: q.x, y: q.y, base: DIG.light.cost, hp: 220, max: 220, fort: true, ob: o ? o.id : null }); }
+    else (g[q.k] = g[q.k] || []).push(q.k === 'fence' ? { x: q.x, y: q.y, a: q.a, l: q.l, hp: m, max: m } : { x: q.x, y: q.y, a: q.a, l: q.l });
+  }
+  closeDig(); g.banner = { text: '🏗 DEFENCES BUILT', t: 0, col: '#7dff6a', sub: Object.keys(n).map(k => n[k] + ' ' + (k === 'light' ? 'SEARCHLIGHT' + (n[k] > 1 ? 'S' : '') : k === 'fence' ? 'FENCE PIECES' : 'DITCH PIECES')).join(' · ') }; sfx('build'); buzz(40);
+}
+let digTick = 0;
+function updateDigs(dt) {
+  const D = g.ditch || [], F = g.fence || []; if (!D.length && !F.length) return; digTick = (digTick + 1) % 3;
+  for (let i = digTick; i < g.zombies.length; i += 3) {   // a third of the horde each frame
+    const z = g.zombies[i]; if (z.hp <= 0 || z.type === 'nest') continue;
+    const on = q => { const dx = z.x - q.x, dy = z.y - q.y; if (dx > 75 || dx < -75 || dy > 75 || dy < -75) return false; const c = Math.cos(q.a), n = Math.sin(q.a); return Math.abs(dx * c + dy * n) < q.l / 2 + 6 && Math.abs(-dx * n + dy * c) < 26; };
+    for (const q of D) if (on(q)) { z.slow = Math.max(z.slow || 0, 0.35); break; }
+    for (const q of F) if (q.hp > 0 && on(q)) { z.slow = Math.max(z.slow || 0, 0.35); hurtZombie(z, (2 + g.wave * 0.4) * dt * 3); q.hp -= (z.dmg || 8) * (z.type === 'brute' || z.giant ? 1.2 : 0.25) * dt * 3; break; }
+  }
+  // torn pieces lie flat and are put back between waves, free
+  if (g.toSpawn === 0 && !g.zombies.some(z => z.type !== 'nest' && !z.fromNest && z.hp > 0)) for (const q of F) if (q.hp < q.max) q.hp = Math.min(q.max, Math.max(1, q.hp) + q.max * 0.12 * dt);
+}
+// a new base or corridor clears the pieces it stands on
+function digClean() { for (const k of ['ditch', 'fence']) if (g[k] && g[k].length) g[k] = g[k].filter(q => digFree(q.x, q.y)); }
+function drawDigPiece(k, q, plan) {
+  if (q.x < g.cam.x - 90 || q.x > g.cam.x + viewW() + 90 || q.y < g.cam.y - 90 || q.y > g.cam.y + viewHh() + 90) return;
+  const h = (q.l || 108) / 2; ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.a); if (plan) ctx.globalAlpha = 0.6 + 0.25 * Math.sin(g.time * 5);
+  if (k === 'ditch') { ctx.fillStyle = '#8a6a42'; rr(ctx, -h - 3, -21, 2 * h + 6, 42, 14); ctx.fill(); ctx.fillStyle = '#4a3420'; rr(ctx, -h, -14, 2 * h, 28, 10); ctx.fill(); ctx.fillStyle = '#2e2013'; rr(ctx, -h + 2, -13, 2 * h - 4, 14, 7); ctx.fill(); ctx.fillStyle = '#a5834f'; for (let i = -h + 8; i < h; i += 27) { ctx.beginPath(); ctx.ellipse(i, i % 2 ? 19 : -19, 8, 4, 0, 0, 6.283); ctx.fill(); } }
+  else {
+    const dead = !plan && q.hp <= 0; if (dead) ctx.globalAlpha = 0.4; else if (!plan) ctx.globalAlpha = 0.6 + 0.4 * q.hp / q.max;
+    ctx.fillStyle = '#4e4032'; for (const i of [-h + 5, 0, h - 5]) ctx.fillRect(i - 3, dead ? -4 : -15, 6, dead ? 8 : 30);
+    ctx.strokeStyle = plan ? '#e9f2ff' : '#a9b0b8'; ctx.lineWidth = 2; for (const o of dead ? [0] : [-8, 0, 8]) { ctx.beginPath(); for (let i = -h; i <= h; i += 5) { const y = o + Math.sin(i * 0.36) * 6; i === -h ? ctx.moveTo(i, y) : ctx.lineTo(i, y); } ctx.stroke(); }
+  }
+  if (plan) { ctx.globalAlpha = 0.9; ctx.strokeStyle = '#7dff6a'; ctx.lineWidth = Math.max(3, 2.2 / ZOOM); ctx.beginPath(); ctx.moveTo(-h, 0); ctx.lineTo(h, 0); ctx.stroke(); }
+  ctx.restore();
+}
+function drawDigs() { for (const q of g.ditch || []) drawDigPiece('ditch', q); for (const q of g.fence || []) drawDigPiece('fence', q); }
+function drawDigPlan() {
+  const P = g.dig; if (!P) return; ctx.save(); const u = 0.8 / ZOOM;
+  for (const q of [null, ...g.obs]) { const b = baseBox(q), [x] = baseMid(q), has = P.items.some(i => i.grp === P.k + (q ? q.id : 'main')); ctx.strokeStyle = has ? '#7dff6a' : 'rgba(255,210,74,0.9)'; ctx.lineWidth = 4 * u; ctx.setLineDash([14 * u, 8 * u]); ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); ctx.setLineDash([]);
+    ctx.font = '900 ' + Math.round(15 * u) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 5 * u; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; const y = (b.y0 + b.y1) / 2, t = (has ? '✓ ' : '') + baseTag(q); ctx.strokeText(t, x, y); ctx.fillStyle = has ? '#7dff6a' : '#ffd24a'; ctx.fillText(t, x, y); }
+  for (const q of P.items) if (q.k !== 'light') drawDigPiece(q.k, q, true); else { ctx.fillStyle = 'rgba(255,240,170,0.25)'; ctx.beginPath(); ctx.arc(q.x, q.y, 230, 0, 6.283); ctx.fill(); ctx.fillStyle = '#20262e'; ctx.strokeStyle = '#7dff6a'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.arc(q.x, q.y, 14 * u, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.font = Math.round(16 * u) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🔦', q.x, q.y + u); }
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
+}
+function drawDigHUD() {
+  const P = g.dig, B = digBtns(), D = DIG[P.k], c = digCost(), n = P.items.length, ok = n && g.coins >= c;
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(10,14,20,0.9)'; rr(ctx, 8, H - 206, W - 16, 196, 20); ctx.fill();
+  const line = (t, y, f, col, sz) => { ctx.font = f + ' ' + sz + 'px system-ui'; const k = Math.min(1, (W - 40) / ctx.measureText(t).width); ctx.font = f + ' ' + sz * k + 'px system-ui'; ctx.fillStyle = col; ctx.fillText(t, W / 2, y); };
+  ctx.fillStyle = '#ffd24a'; ctx.font = '900 21px system-ui'; ctx.fillText(D.ic + ' ' + D.name.toUpperCase() + ' · no limit', W / 2 - 22, H - 184);
+  ctx.fillStyle = '#fff'; ctx.font = '800 15px system-ui'; ctx.fillText(P.k === 'light' ? 'Tap a base, or tap any spot' : 'Tap a base: all the way round it', W / 2 - 22, H - 158);
+  if (P.msg && g.time - P.msg.t < 2.5) line(P.msg.s, H - 132, '800', '#ff9a7a', 15); else line(P.k === 'light' ? 'Tap a planned light to remove it' : 'Or drag to draw your own line · two fingers move the map', H - 132, '700', '#9fe8a0', 14);
+  line(D.txt, H - 107, '600', '#bbb', 13);
+  const btn = (r, col, t, f) => { ctx.fillStyle = col; rr(ctx, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = f; ctx.fillText(t, r.x, r.y + 1); }, bl = 'rgba(30,60,110,0.95)';
+  btn(B.undo, 'rgba(60,70,90,0.95)', '↶ Undo', '900 16px system-ui'); btn(B.clear, 'rgba(60,70,90,0.95)', 'Clear', '900 16px system-ui'); btn(B.close, 'rgba(160,50,50,0.95)', '✕', '900 24px system-ui');
+  btn(B.build, ok ? 'rgba(40,150,60,0.96)' : 'rgba(90,90,90,0.9)', 'BUILD  ● ' + c, '900 21px system-ui');
+  for (const k in DIG) { btn(B[k], k === P.k ? '#b8860b' : bl, DIG[k].ic, '25px system-ui'); if (k === P.k) { ctx.strokeStyle = '#ffe680'; ctx.lineWidth = 3; ctx.stroke(); } }
+  btn(B.view, bl, P.view === 'all' ? '🎯 Here' : '🗺 All', '900 15px system-ui'); btn(B.out, bl, '−', '900 28px system-ui'); btn(B.in, bl, '+', '900 28px system-ui');
+  const t = String(Math.round(g.coins)); ctx.font = '900 24px system-ui'; const tw = ctx.measureText(t).width; ctx.fillStyle = 'rgba(10,14,20,0.8)'; rr(ctx, W - tw - 62, 16, tw + 50, 38, 19); ctx.fill(); coinIcon(W - tw - 40, 35, 12); ctx.fillStyle = '#ffe680'; ctx.textAlign = 'right'; ctx.fillText(t, W - 22, 36);
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
+}
 // ---------- fortifications: a build menu for the defence line outside the walls ----------
 const FORTS = {
   trench: { ic: '⛏', name: 'Trench', txt: '3 riflemen in cover across a road; zombies slow crossing', base: 80, step: 40, max: 4, n: () => (g.trenches || []).length },
@@ -3081,11 +3210,11 @@ const fortMax = k => FORTS[k].max + Math.min(6, g.obs.length);   // every extra 
 const fortCost = k => FORTS[k].base + FORTS[k].step * FORTS[k].n();
 const fortBtn = () => ({ x: W - 44, y: H - 398, r: 27 });
 const fortOpen = () => g.done.has('squad');
-const FR = 102, NF = () => Object.keys(FORTS).length;
-const fortRows = () => Object.keys(FORTS).map((k, i) => ({ k, x: 30, y: 196 + i * FR, w: W - 60, h: 92 }));
+const FY = 286, FR = () => clamp(Math.floor((H - FY - 170) / 5), 74, 102), NF = () => Object.keys(FORTS).length;
+const fortRows = () => Object.keys(FORTS).map((k, i) => ({ k, x: 30, y: FY + i * FR(), w: W - 60, h: FR() - 9 }));
 const ordBtnOf = r => ({ x: r.x + r.w - 76, y: r.y + r.h - 30, w: 130, h: 40 });
-const areaRow = () => ({ x: 30, y: 196 + NF() * FR, w: 232, h: 60 });
-const autoRow = () => ({ x: 272, y: 196 + NF() * FR, w: W - 302, h: 60 });
+const areaRow = () => ({ x: 30, y: FY + NF() * FR(), w: 232, h: 60 });
+const autoRow = () => ({ x: 272, y: FY + NF() * FR(), w: W - 302, h: 60 });
 function drawFortBtn() {
   if (!fortOpen() || g.carry || g.ordAim) return; const b = fortBtn();
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 3, 0, 6.283); ctx.fill();
@@ -3098,6 +3227,7 @@ function drawFortMenu() {
   if (!g.fortMenu) return;
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H); ctx.textBaseline = 'middle';
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffd24a'; ctx.font = '900 28px system-ui'; ctx.fillText('🏗 FORTIFY', W / 2 + 62, 150); ctx.fillStyle = '#ddd'; ctx.font = '700 15px system-ui'; const lp = Math.round((FN.base.main || 0) * 100); if (lp) ctx.fillStyle = '#ffd24a'; ctx.fillText(lp ? '🔗 Linked defences: +' + lp + '% strength' : '🔗 Forts close together get stronger', W / 2 + 62, 182);
+  for (const r of digTiles()) { const D = DIG[r.k], n = digMade(r.k); ctx.fillStyle = '#1f3a2a'; rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); ctx.strokeStyle = '#7dff6a'; ctx.lineWidth = 3; ctx.stroke(); ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '26px system-ui'; ctx.fillText(D.ic, r.x + r.w / 2, r.y + 20); ctx.font = '900 15px system-ui'; ctx.fillText(D.name, r.x + r.w / 2, r.y + 43); ctx.fillStyle = '#9fe8a0'; ctx.font = '700 12px system-ui'; ctx.fillText(n ? n + ' built · no limit' : 'no limit', r.x + r.w / 2, r.y + 61); }
   for (const r of fortRows()) {
     const F = FORTS[r.k], n = F.n(), full = n >= fortMax(r.k), c = fortCost(r.k), can = !full && g.coins >= c;
     ctx.fillStyle = can ? '#2a2f38' : 'rgba(42,47,56,0.6)'; rr(ctx, r.x, r.y, r.w, r.h, 16); ctx.fill(); ctx.strokeStyle = can ? '#ffd24a' : '#555'; ctx.lineWidth = 3; ctx.stroke();
@@ -3111,14 +3241,15 @@ function drawFortMenu() {
   if (ltOn()) { const a = areaRow(); ctx.fillStyle = '#1f4a7a'; rr(ctx, a.x, a.y, a.w, a.h, 14); ctx.fill(); ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 17px system-ui'; ctx.fillText('🎖 FORTIFY AN AREA', a.x + a.w / 2, a.y + a.h / 2 - 10); ctx.font = '600 13px system-ui'; ctx.fillText('Tap a place, he plans it', a.x + a.w / 2, a.y + a.h / 2 + 13);
     const u = autoRow(); ctx.fillStyle = g.fortOwn ? '#3a4048' : '#1f5a34'; rr(ctx, u.x, u.y, u.w, u.h, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 17px system-ui'; ctx.fillText(g.fortOwn ? '✋ You plan the forts' : '🎖 LT builds by himself', u.x + u.w / 2, u.y + u.h / 2 - 10); ctx.font = '600 13px system-ui'; ctx.fillText(g.fortOwn ? 'Tap to let the LT do it' : 'War chest: ● ' + Math.floor(g.lt.chest || 0), u.x + u.w / 2, u.y + u.h / 2 + 13);
     if ((g.orders || []).length) { ctx.fillStyle = '#ff9a7a'; ctx.font = '800 14px system-ui'; ctx.textAlign = 'center'; ctx.fillText(g.orders.length + ' jobs waiting · tap here to cancel them all (coins back)', W / 2, a.y + a.h + 22); } }
-  if (!ltOn()) { ctx.textAlign = 'center'; ctx.fillStyle = '#ffd24a'; ctx.font = '800 15px system-ui'; ctx.fillText('🎖 Finish your first base and the LT takes building orders (' + basicsLeft() + ' to go)', W / 2, 196 + NF() * FR + 6); }
-  const cl = { x: W / 2, y: 196 + NF() * FR + (ltOn() ? 132 : 40) }; ctx.textAlign = 'center'; ctx.fillStyle = '#6a6f78'; rr(ctx, cl.x - 90, cl.y - 26, 180, 52, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 20px system-ui'; ctx.fillText('CLOSE', cl.x, cl.y + 1);
+  if (!ltOn()) { ctx.textAlign = 'center'; ctx.fillStyle = '#ffd24a'; ctx.font = '800 15px system-ui'; ctx.fillText('🎖 Finish your first base and the LT takes building orders (' + basicsLeft() + ' to go)', W / 2, FY + NF() * FR() + 6); }
+  const cl = { x: W / 2, y: FY + NF() * FR() + (ltOn() ? 132 : 40) }; ctx.textAlign = 'center'; ctx.fillStyle = '#6a6f78'; rr(ctx, cl.x - 90, cl.y - 26, 180, 52, 14); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 20px system-ui'; ctx.fillText('CLOSE', cl.x, cl.y + 1);
   ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
 function fortTap(p) {
   const b = fortBtn();
   if (fortOpen() && !g.carry && Math.hypot(p.x - b.x, p.y - b.y) < b.r + 8) { g.fortMenu = !g.fortMenu; g.carAim = g.heliAim = false; sfx('pay'); return true; }
   if (!g.fortMenu) return false;
+  const dt_ = digTiles().find(q => p.x > q.x && p.x < q.x + q.w && p.y > q.y && p.y < q.y + q.h); if (dt_) { openDig(dt_.k); return true; }
   const r = fortRows().find(q => p.x > q.x && p.x < q.x + q.w && p.y > q.y && p.y < q.y + q.h);
   if (r && ltOn() && !fortFull(r.k)) { const b = ordBtnOf(r); if (Math.abs(p.x - b.x) < b.w / 2 + 6 && Math.abs(p.y - b.y) < b.h / 2 + 6) { g.ordAim = r.k; g.fortMenu = false; sfx('pay'); return true; } }
   if (ltOn()) { const a = areaRow(), u = autoRow(); if (p.x > u.x && p.x < u.x + u.w && p.y > u.y && p.y < u.y + u.h) { g.fortOwn = !g.fortOwn; sfx('pay'); return true; }
@@ -3663,7 +3794,7 @@ function drawKingBar() {
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x - 4, y - 4, w + 8, 26, 8); ctx.fill(); ctx.fillStyle = '#b02a4a'; rr(ctx, x, y, w * z.hp / z.max, 18, 6); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☠ MUTANT KING', W / 2, y + 9); ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
-function updateWar(dt) { updateDoors(dt); updateChecks(dt); updateFolk(dt); updateAreas(dt); updateFortNet(dt); updateLt(dt); updateForts(dt); updateTrenches(dt); updateWires(dt); updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
+function updateWar(dt) { updateDoors(dt); updateChecks(dt); updateFolk(dt); updateAreas(dt); updateFortNet(dt); updateLt(dt); updateForts(dt); updateTrenches(dt); updateWires(dt); updateDigs(dt); updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
 // ---------- main update ----------
 function update(dt) {
   g.time += dt;
@@ -4405,7 +4536,7 @@ function groundLayer(pads, R) {
   drawHelipad();
   drawCarGround();
   drawTrenchGround();
-  drawWires();
+  drawDigs(); drawWires();
   drawFortLinks();
   drawOrders();
   for (const p of pads) if (p.kind === 'expand') { ctx.save(); ctx.strokeStyle = 'rgba(125,255,106,' + (0.5 + 0.3 * Math.sin(g.time * 4)) + ')'; ctx.lineWidth = 6; ctx.setLineDash([22, 14]); ctx.lineDashOffset = -g.time * 40; ctx.strokeRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.fillStyle = 'rgba(125,255,106,0.08)'; ctx.fillRect(C.x0, C.y1, C.x1 - C.x0, EXP_Y1 - C.y1); ctx.restore(); }
@@ -4488,7 +4619,7 @@ function drawWorld() {
   drawHeli(cs); drawNetSupport(cs);
   if (state !== 'fly') drawFolkMarks();
   drawFog(vx, vy, vw, vh);
-  drawPick(); drawFlyWorld();
+  drawPick(); drawDigPlan(); drawFlyWorld();
   // bars and labels on top
   const h = g.hero;
   if (!h.dead && !fly) bar(h.x, h.y - 80, 56, 7, h.hp / h.max, '#5bea4a');
@@ -4833,6 +4964,7 @@ function drawSquadMenu() {
   ctx.fillStyle = '#ddd'; ctx.font = '700 14px system-ui'; ctx.fillText('Tap anywhere else to close', W / 2, H * 0.5 + (stoneOf() ? 254 : 170)); ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
 function drawHUD(pads) {
+  if (g.dig) { drawDigHUD(); return; }
   if (g.pick) { drawPickHUD(); return; }   // planning a route: nothing else over the map
   drawStrikeBtn();
   drawMissPills();
@@ -5249,6 +5381,7 @@ canvas.addEventListener('pointerdown', e => {
   if (state === 'fly') { if (inBox(toLocal(e), flySkip())) flyEnd(); return; }
   if (state !== 'play') return;
   if (g.pick) { pickTap(toLocal(e)); return; }
+  if (g.dig) { if (!touches.size) digDown(toLocal(e)); return; }
   if (g.squadMenu) { squadTap(toLocal(e)); return; }
   if (g.unitMenu) { unitTap(toLocal(e)); return; }
   if (g.missMenu) { missTap(toLocal(e)); return; }
@@ -5285,6 +5418,12 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointermove', e => {
   if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, toLocal(e));
+  if (state === 'play' && g && g.dig) {
+    const P = g.dig;
+    if (pinch && touches.size === 2) { const [a, b] = [...touches.values()], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; if (P.down && !P.down.stop) { P.items = P.items.filter(q => q.grp !== P.down.grp); P.down.stop = true; } if (P.pin) { g.cam.x -= (x - P.pin.x) / ZOOM; g.cam.y -= (y - P.pin.y) / ZOOM; } P.pin = { x, y }; digZoom(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, x, y); }
+    else if (touches.size === 1) digMove(toLocal(e));
+    return;
+  }
   if (state === 'play' && g && g.pick) {
     const P = g.pick;
     if (pinch && touches.size === 2) { const [a, b] = [...touches.values()], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; if (P.pin) { g.cam.x -= (x - P.pin.x) / ZOOM; g.cam.y -= (y - P.pin.y) / ZOOM; } P.pin = { x, y }; pickZoom(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, x, y); if (P.down) P.down.moved = true; }
@@ -5295,9 +5434,9 @@ canvas.addEventListener('pointermove', e => {
 });
 const endTouch = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; };
 canvas.addEventListener('pointerup', endTouch); canvas.addEventListener('pointercancel', endTouch);
-canvas.addEventListener('wheel', e => { if (state === 'play') { e.preventDefault(); if (g.pick) { const p = toLocal(e); pickZoom(ZOOM * (e.deltaY > 0 ? 0.88 : 1.14), p.x, p.y); return; } setZoom(ZOOM * (e.deltaY > 0 ? 0.92 : 1.08)); } }, { passive: false });
+canvas.addEventListener('wheel', e => { if (state === 'play') { e.preventDefault(); if (g.dig) { const p = toLocal(e); digZoom(ZOOM * (e.deltaY > 0 ? 0.88 : 1.14), p.x, p.y); return; } if (g.pick) { const p = toLocal(e); pickZoom(ZOOM * (e.deltaY > 0 ? 0.88 : 1.14), p.x, p.y); return; } setZoom(ZOOM * (e.deltaY > 0 ? 0.92 : 1.08)); } }, { passive: false });
 canvas.addEventListener('pointermove', e => { if (state === 'play' && g && g.pick && g.pick.drag) pickPoint(toLocal(e), false); });
-canvas.addEventListener('pointerup', e => { const P = g && g.pick; if (!P) return; P.drag = false; P.pin = null; const D = P.down; if (D && !D.moved && touches.size === 0) pickPoint(toLocal(e), true); if (D && touches.size === 1) { const [a] = [...touches.values()]; D.moved = true; D.lx = a.x; D.ly = a.y; } else P.down = null; });
+canvas.addEventListener('pointerup', e => { if (g && g.dig) { g.dig.pin = null; if (!touches.size) digUp(toLocal(e)); return; } const P = g && g.pick; if (!P) return; P.drag = false; P.pin = null; const D = P.down; if (D && !D.moved && touches.size === 0) pickPoint(toLocal(e), true); if (D && touches.size === 1) { const [a] = [...touches.values()]; D.moved = true; D.lx = a.x; D.ly = a.y; } else P.down = null; });
 canvas.addEventListener('pointermove', e => { if (g && g.joy && g.joy.on && g.joy.id === e.pointerId) { const p = toLocal(e); g.joy.x = p.x; g.joy.y = p.y; } });
 // a quick tap (not a drag) that landed on the LT opens his orders
 let tapAt = null;
@@ -5309,7 +5448,7 @@ window.addEventListener('keyup', e => { if (g) g.keys[e.key.length === 1 ? e.key
 
 // ---------- save / load: the whole run is kept on the device and picked up again from the menu ----------
 const RUN_KEY = 'lg_run_v1';
-const RUN_SKIP = new Set(['fx', 'tracers', 'bolts', 'missiles', 'globs', 'texts', 'arcs', 'bombs', 'plane', 'joy', 'keys', 'pick', 'banner', 'carry', 'heliRk', 'salvo', 'heliAim', 'carAim', 'carPlan', 'bigMap', 'perkOffer', 'nightC', 'fortMenu', 'ordAim', 'squadMenu', 'unitMenu', 'missMenu', 'nestAim', 'emp', 'hs', 'nextHot']);
+const RUN_SKIP = new Set(['fx', 'tracers', 'bolts', 'missiles', 'globs', 'texts', 'arcs', 'bombs', 'plane', 'joy', 'keys', 'pick', 'dig', 'banner', 'carry', 'heliRk', 'salvo', 'heliAim', 'carAim', 'carPlan', 'bigMap', 'perkOffer', 'nightC', 'fortMenu', 'ordAim', 'squadMenu', 'unitMenu', 'missMenu', 'nestAim', 'emp', 'hs', 'nextHot']);
 function runStatics() {
   const m = new Map(), r = {}, add = (k, o) => { if (o && typeof o === 'object') { m.set(o, k); r[k] = o; } };
   STEPS_SAVED.forEach((o, i) => add('STEPS' + i, o)); AREAS.forEach((o, i) => add('AREAS' + i, o)); SITES.forEach((o, i) => add('SITES' + i, o)); SPOTS.forEach((o, i) => add('SPOTS' + i, o));
@@ -5379,7 +5518,7 @@ setInterval(() => { if (state === 'play') saveRun(); }, 20000);
 const $ = id => document.getElementById(id);
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); $('pauseBtn').style.display = id ? 'none' : (state === 'play' ? 'block' : 'none'); }
 function play() { audioInit(); clearRun(); newGame(); state = 'play'; show(null); $('pauseBtn').style.display = 'block'; if (g.region > 1) offerPerks(); storyRegion(); }
-function pause() { if (state !== 'play') return; state = 'pause'; show('pause'); saveRun(); }
+function pause() { if (state !== 'play') return; if (g.pick) closePick(); if (g.dig) closeDig(); state = 'pause'; show('pause'); saveRun(); }
 function resume() { state = 'play'; show(null); $('pauseBtn').style.display = 'block'; }
 function soundLabel() { $('soundBtn').textContent = 'Sound: ' + (save.sound ? 'On' : 'Off'); }
 // ---------- the opening: the commander is flown in and dropped at the HQ ----------
@@ -5520,6 +5659,7 @@ function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
   if (g) {
     if (state === 'play' && g.pick) { g.time += dt; pickCam(dt); }
+    else if (state === 'play' && g.dig) { g.time += dt; digCam(dt); }
     else if (state === 'play' && (g.heliAim || g.carAim || g.fortMenu || g.ordAim || g.squadMenu || g.unitMenu || g.missMenu || g.nestAim)) update(dt * 0.25);   // slow motion while you pick where the gunship or car goes
     else if (state === 'play') { update(dt); if (g.fast) update(dt); }
     else if (state === 'fly') flyStep(dt);
@@ -5547,7 +5687,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, placeFort, FORTS, addOrder, planArea, cancelOrders, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, updateNests, nestLvl, spawnNests, links, linkFrom, linkRoutes, joinBase, netGroups, netCount, allJoined, canLink, foundBase, upgradeOutpost, tryMerge, navTo, zoneAt, supportSpot, obValid, obBox, GATES, linkDoors, trees: () => scenery, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, updateNests, nestLvl, spawnNests, links, linkFrom, linkRoutes, joinBase, netGroups, netCount, allJoined, canLink, foundBase, upgradeOutpost, tryMerge, navTo, zoneAt, supportSpot, obValid, obBox, GATES, openDig, digBtns, digCost, linkDoors, trees: () => scenery, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   sup, supUse, supplyDrop, startOp, endOp, UNITS, missRows, missBtn, missPill, empFire, nearestNest, fitMen, hotSpot, basicsDone, setUnitOrder, restoreRoomFree(id, l) { g.shelter[id] = l; }, card, stars, setRole, setOrder, ltRoles, rosterMen, rosterLayout, squadRoomBtn, shelterLayout, squadBtn, get shSquad() { return shSquad; }, stoneBtn, BASICS, basicsLeft, stoneOf, loadRun, areaHint, get shTab() { return shTab; }, set shTab(v) { shTab = v; },
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
