@@ -171,7 +171,7 @@ const obUpCost = o => [0, 450, 900][o.lvl];
 // every link makes the whole connected network harder to break into: +25% walls and gates per link, up to double
 const netMul = () => 1 + 0.25 * Math.min(4, g.obs.filter(o => o.link).length);
 const BRACE_MAX = 3, braceCost = id => 15 * (1 + ((g.brace || {})[id] || 0));   // the LT and Stone reinforce walls: +20% each time, three times
-const wallMax = id => { const q = SEC[id], o = q && q.ob && obOf(q.ob); return Math.round((1 + 0.2 * ((g.brace || {})[id] || 0)) * (1 + 0.25 * perk('walls')) * WALL_HP[g.wallLvl] * (o ? OB_LVL[o.lvl].hp * (o.home ? 1.6 : 1) : 1) * (!o || inNet(o) ? netMul() : 1)); };
+const wallMax = id => { const q = SEC[id], o = q && q.ob && obOf(q.ob); return Math.round((q && q.cp ? 1.5 : 1) * (1 + 0.2 * ((g.brace || {})[id] || 0)) * (1 + 0.25 * perk('walls')) * WALL_HP[g.wallLvl] * (o ? OB_LVL[o.lvl].hp * (o.home ? 1.6 : 1) : 1) * (!o || inNet(o) ? netMul() : 1)); };
 function refreshNet() {
   for (const id of g.walls) { const w = g.wallHp[id]; if (!w) continue; const m = wallMax(id); w.hp = w.hp * m / w.max; w.max = m; }
   const k = netMul();
@@ -433,7 +433,7 @@ function buildLink(o, plan) {
       const A = off[i], B = off[i + 1], horiz = A[1] === B[1], len = Math.abs(horiz ? B[0] - A[0] : B[1] - A[1]), pieces = Math.max(1, Math.round(len / 140)), sx = Math.sign(B[0] - A[0]), sy = Math.sign(B[1] - A[1]);
       for (let k = 0; k < pieces; k++) {
         const a = [A[0] + sx * len * k / pieces, A[1] + sy * len * k / pieces], b = [A[0] + sx * len * (k + 1) / pieces, A[1] + sy * len * (k + 1) / pieces];
-        const q = { id: o.id + 'L' + (n++), side: horiz ? 'top' : 'left', x: Math.min(a[0], b[0]) - t / 2, y: Math.min(a[1], b[1]) - t / 2, w: Math.abs(b[0] - a[0]) + t, h: Math.abs(b[1] - a[1]) + t, fwd: true, ob: o.id, link: true, box: o };
+        const q = { id: o.id + 'K' + (n++), side: horiz ? 'top' : 'left', x: Math.min(a[0], b[0]) - t / 2, y: Math.min(a[1], b[1]) - t / 2, w: Math.abs(b[0] - a[0]) + t, h: Math.abs(b[1] - a[1]) + t, fwd: true, ob: o.id, link: true, box: o };
         SECTIONS.push(q); SEC[q.id] = q; placeSection(q);
       }
     }
@@ -468,12 +468,110 @@ function addDoor(o, x, y) {
   if (SECTIONS.some(q => q.ob === o.id && q.door && Math.hypot(q.x + q.w / 2 - cx, q.y + q.h / 2 - cy) < 230 && (u => u[0] * w[0] + u[1] * w[1] > 0)(sideOf(o, q.x + q.w / 2, q.y + q.h / 2)))) return false;   // one close by on this side already
   best.door = true; NAV.kt = -1; g.fx.push({ k: 'dust', x: cx, y: cy + 10, t: 0, life: 0.7 }); return true;
 }
+// ---------- checkpoints: where a road runs through a corridor, both walls get a military checkpoint right on the road ----------
+function cutChecks(o) {
+  let made = 0;
+  for (const e of EDGES) {
+    if (!edgeOn(e)) continue;
+    for (let i = 0; i < e.pts.length - 1; i++) {
+      const [ax, ay] = e.pts[i], [bx, by] = e.pts[i + 1], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 1) continue;
+      for (const q of SECTIONS.filter(q => q.ob === o.id && q.link && !q.cp)) {
+        if (!SECTIONS.includes(q)) continue;
+        const hz = q.w >= q.h, line = hz ? q.y + q.h / 2 : q.x + q.w / 2, sn = Math.abs(hz ? dy : dx) / L; if (sn < 0.45) continue;   // running alongside, not across
+        const f = (line - (hz ? ay : ax)) / (hz ? dy : dx); if (f < 0 || f > 1) continue;
+        const c = hz ? ax + dx * f : ay + dy * f, a0 = hz ? q.x : q.y, a1 = a0 + (hz ? q.w : q.h); if (c < a0 || c > a1) continue;
+        // all the pieces in this straight run of wall
+        const same = SECTIONS.filter(w => w.ob === o.id && w.link && (w.w >= w.h) === hz && Math.abs((hz ? w.y + w.h / 2 : w.x + w.w / 2) - line) < 2), lo = w => hz ? w.x : w.y, hi = w => lo(w) + (hz ? w.w : w.h);
+        const run = [q]; for (let grew = true; grew;) { grew = false; for (const w of same) if (!run.includes(w) && run.some(r => lo(w) <= hi(r) + 2 && hi(w) >= lo(r) - 2)) { run.push(w); grew = true; } }
+        const A = Math.min(...run.map(lo)), B = Math.max(...run.map(hi)), span = Math.min(clamp(130 / sn, 130, 180), B - A); if (span < 100) continue;
+        let c0 = clamp(c - span / 2, A, B - span), c1 = c0 + span; if (c0 - A < 40) c0 = A; if (B - c1 < 40) c1 = B;
+        if (run.some(w => w.cp && lo(w) < c1 + 30 && hi(w) > c0 - 30)) continue;   // two roads side by side share one
+        let up = 0, hit = 0, nid = Math.max(...SECTIONS.filter(w => w.ob === o.id && w.link).map(w => +w.id.slice(o.id.length + 1) || 0)) + 1;
+        const add = (a, b, cp) => { const n = { id: o.id + 'K' + nid++, side: q.side, x: hz ? a : q.x, y: hz ? q.y : a, w: hz ? b - a : q.w, h: hz ? q.h : b - a, fwd: true, ob: o.id, link: true, box: q.box }; if (cp) n.cp = n.door = true; SECTIONS.push(n); SEC[n.id] = n; placeSection(n); return n; };
+        for (const w of run) {
+          const a = lo(w), b = hi(w); if (b <= c0 + 1 || a >= c1 - 1) continue; hit++;
+          const wall = g.walls.has(w.id), hp = g.wallHp[w.id], fr = hp ? hp.hp / hp.max : 1, lost = g.wallLost.has(w.id), br = (g.brace || {})[w.id]; if (wall) up++;
+          SECTIONS.splice(SECTIONS.indexOf(w), 1); delete SEC[w.id]; g.walls.delete(w.id); delete g.wallHp[w.id]; g.wallLost.delete(w.id); if (g.brace) delete g.brace[w.id];
+          for (const [u, v] of [[a, c0 + 1], [c1 - 1, b]]) if (v - u > 34) { const n = add(u, v); if (br) g.brace[n.id] = br; if (wall) { raiseWall(n.id); g.wallHp[n.id].hp *= fr; g.wallPop[n.id] = 1; } else if (lost) g.wallLost.add(n.id); }
+        }
+        const n = add(c0, c1, true), mx = n.x + n.w / 2, my = n.y + n.h / 2, v = sideOf(o, mx, my), k = Math.hypot(v[0], v[1]) || 1, out = [v[0] / k, v[1] / k];
+        n.o = hz ? [0, Math.sign(out[1]) || 1] : [Math.sign(out[0]) || 1, 0]; if (up) raiseWall(n.id); else if (hit && g.wallLost.size && !g.walls.size) g.wallLost.add(n.id);
+        // two riflemen just inside, one at each end
+        n.men = [-1, 1].map(j => ({ x: hz ? mx + j * (span / 2 - 14) : mx - n.o[0] * 32, y: hz ? my - n.o[1] * 32 : my + j * (span / 2 - 14) + 8, ang: Math.atan2(n.o[1], n.o[0]), cd: rand(0, 0.5) }));
+        NAV.kt = -1; made++;
+      }
+    }
+  }
+  return made;
+}
+function updateChecks(dt) {
+  for (const q of SECTIONS) if (q.cp && g.walls.has(q.id)) for (const m of q.men || []) {
+    m.cd -= dt; const z = nearestZombie(m, 300 * watchBoost(m));
+    if (!z) { const a = Math.atan2(q.o[1], q.o[0]); m.ang = lerpAngle(m.ang, a, dt * 3); continue; }
+    m.ang = Math.atan2(z.y - m.y, z.x - m.x); if (m.cd <= 0) { m.cd = 0.5; m.shotT = g.time; shoot(null, m.x + Math.cos(m.ang) * 16, m.y - 18, z, (2.6 + g.wave * 0.6) * (1 + 0.15 * perk('fire')), '#ffe08a'); }
+  }
+}
+function checkItems(items, q, up) {
+  const hz = q.w >= q.h, L = hz ? q.w : q.h, cx = q.x + q.w / 2, cy = q.y + q.h / 2, [ox, oy] = q.o || [1, 0], o = q.op || 0;
+  const at = (al, out) => hz ? [cx + al, cy + oy * out] : [cx + ox * out, cy + al];
+  // on the road: stop line, STOP and a strip of spikes that drops flat when the barrier opens
+  items.push({ y: -1e9, d: () => {
+    ctx.save(); ctx.translate(cx, cy); if (hz) ctx.rotate(oy > 0 ? Math.PI / 2 : -Math.PI / 2); else if (ox < 0) ctx.rotate(Math.PI);
+    ctx.fillStyle = 'rgba(245,240,225,0.75)'; ctx.fillRect(48, -L / 2 + 14, 9, L - 28);
+    ctx.save(); ctx.translate(78, 0); ctx.rotate(Math.PI / 2); ctx.scale(1, 1.4); ctx.font = '900 25px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('STOP', 0, 0); ctx.restore();
+    ctx.fillStyle = '#2a2d31'; ctx.fillRect(22, -L / 2 + 12, 11, L - 24);
+    if (up && o < 0.5) { ctx.fillStyle = '#c9d0d8'; for (let y = -L / 2 + 16; y < L / 2 - 16; y += 11) { ctx.beginPath(); ctx.moveTo(23, y); ctx.lineTo(36, y + 4); ctx.lineTo(23, y + 8); ctx.fill(); } }
+    ctx.restore(); ctx.textBaseline = 'alphabetic';
+  } });
+  if (!up) { secBlocks(q, (x, y, w, d) => items.push({ y: y + d, d: () => drawRubble(x, y, w, d) })); return; }
+  const hit = g.wallHp[q.id] && g.wallHp[q.id].hitT > 0 ? Math.sin(g.time * 60) * 2 : 0;
+  // sandbags at both ends, on the outside
+  for (const e of [-1, 1]) for (let i = 0; i < 3; i++) { const [x, y] = at(e * (L / 2 + 4 + i * 5), 30 + i * 17); items.push({ y: y + 8, d: () => { ctx.strokeStyle = '#4a3a20'; ctx.lineWidth = 1.5; for (const [bx, by] of [[-9, 0], [9, 0], [0, -9]]) { ctx.fillStyle = by ? '#d2b77e' : '#bfa269'; ctx.beginPath(); ctx.ellipse(x + bx, y + by, 12, 6.5, 0, 0, 6.283); ctx.fill(); ctx.stroke(); } } }); }
+  // guard booth beside the road
+  { const [x, y] = at(-(L / 2 + 38), 46), b = y + 18; items.push({ y: b, d: () => {
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(x - 20, b - 4, 48, 10);
+    ctx.fillStyle = '#59633f'; ctx.fillRect(x - 21, b - 58, 42, 58); ctx.fillStyle = '#454e31'; ctx.fillRect(x + 9, b - 58, 12, 58);
+    ctx.fillStyle = '#17222b'; ctx.fillRect(x - 16, b - 48, 32, 18); ctx.fillStyle = 'rgba(255,214,120,0.75)'; ctx.fillRect(x - 14, b - 46, 28, 14);
+    for (let i = 0; i < 5; i++) { ctx.fillStyle = i % 2 ? '#f2efe6' : '#c8322b'; ctx.fillRect(x - 21 + i * 8.4, b - 9, 8.4, 9); }
+    ctx.strokeStyle = '#1d2114'; ctx.lineWidth = 2; ctx.strokeRect(x - 21, b - 58, 42, 58);
+    ctx.fillStyle = '#6f7a50'; ctx.fillRect(x - 27, b - 70, 54, 14); ctx.strokeRect(x - 27, b - 70, 54, 14);
+    ctx.fillStyle = '#f2efe6'; ctx.font = '900 8px system-ui'; ctx.textAlign = 'center'; ctx.fillText('CHECKPOINT', x, b - 60);
+  } }); }
+  const lamp = o > 0.5 ? '#6dff6a' : '#ff5a3a', post = (x, y, h) => { ctx.fillStyle = '#39424e'; ctx.fillRect(x - 9, y - h, 18, h + 6); ctx.fillStyle = '#ffc02e'; ctx.fillRect(x - 9, y - h + 8, 18, 5); ctx.strokeStyle = '#1c1a18'; ctx.lineWidth = 2; ctx.strokeRect(x - 9, y - h, 18, h + 6); ctx.fillStyle = lamp; ctx.beginPath(); ctx.arc(x, y - h - 4, 5, 0, 6.283); ctx.fill(); };
+  // the striped arm swings up from one end
+  const arm = (x, y, dx, dy) => { const n = 7; ctx.lineCap = 'butt'; ctx.strokeStyle = '#1c1a18'; ctx.lineWidth = 13; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy); ctx.stroke(); for (let i = 0; i < n; i++) { ctx.strokeStyle = i % 2 ? '#f6f2e8' : '#d8332b'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(x + dx * i / n, y + dy * i / n); ctx.lineTo(x + dx * (i + 1) / n, y + dy * (i + 1) / n); ctx.stroke(); } };
+  const th = o * 1.4, R = L - 22;
+  if (hz) {
+    const b = q.y + q.h, x0 = q.x + 9, x1 = q.x + q.w - 9;
+    items.push({ y: b + 0.5, d: () => { ctx.save(); ctx.translate(hit, 0);
+      const w = (x1 - x0) * (1 - o * 0.9); ctx.fillStyle = 'rgba(60,68,78,0.45)'; ctx.fillRect(x0, b - 40, w, 38); ctx.strokeStyle = '#8d98a4'; ctx.lineWidth = 1.5; ctx.beginPath(); for (let i = 0; i <= w; i += 12) { ctx.moveTo(x0 + i, b - 40); ctx.lineTo(x0 + i, b - 2); } for (const h of [40, 21, 2]) { ctx.moveTo(x0, b - h); ctx.lineTo(x0 + w, b - h); } ctx.stroke();
+      post(x0, b, 44); post(x1, b, 34); arm(x0, b - 30, Math.cos(th) * R, -Math.sin(th) * R); ctx.restore(); } });
+  } else {
+    const y0 = q.y + 10, y1 = q.y + q.h - 8;
+    items.push({ y: y0, d: () => { ctx.save(); ctx.translate(hit, 0); post(cx, y0, 44); ctx.restore(); } });
+    items.push({ y: y1, d: () => { ctx.save(); ctx.translate(hit, 0);
+      const h = (y1 - y0) * (1 - o * 0.9); ctx.fillStyle = '#5d6672'; ctx.fillRect(cx - 5, y0 - 18, 10, h + 10); ctx.strokeStyle = '#1c1a18'; ctx.lineWidth = 2; ctx.strokeRect(cx - 5, y0 - 18, 10, h + 10);
+      arm(cx, y0 - 30, 0, Math.cos(th) * R - Math.sin(th) * R * 0.8); post(cx, y1, 34); ctx.restore(); } });
+  }
+  for (const m of q.men || []) items.push({ y: m.y, d: () => drawChar('soldier4', m.x, m.y, 44, 0, m.ang, false, { u: m }) });
+}
+// older saves gave corridor walls the same ids as the base's own left wall (L1, L2): give them their own
+function fixLinkIds() {
+  const old = SECTIONS.filter(q => q.link && /L\d+$/.test(q.id)); if (!old.length) return;
+  for (const q of old) {
+    const was = q.id, up = g.walls.has(was), hp = g.wallHp[was]; q.id = was.replace(/L(\d+)$/, 'K$1'); SEC[q.id] = q;
+    if (up) { g.walls.add(q.id); g.wallHp[q.id] = Object.assign({}, hp); g.wallPop[q.id] = 1; } else if (g.wallLost.has(was)) g.wallLost.add(q.id);
+    if (g.brace && g.brace[was]) g.brace[q.id] = g.brace[was];
+  }
+  for (const q of old) { const was = q.id.replace(/K(\d+)$/, 'L$1'), base = SECTIONS.find(w => w.id === was); if (base) SEC[was] = base; else { delete SEC[was]; g.walls.delete(was); delete g.wallHp[was]; g.wallLost.delete(was); if (g.brace) delete g.brace[was]; } }
+}
 function linkDoors() {
+  fixLinkIds();
+  for (const o of g.obs) if (o.link && cutChecks(o) && !o.cpSaid) { o.cpSaid = true; const q = SECTIONS.find(q => q.ob === o.id && q.cp); g.texts.push({ x: q.x + q.w / 2, y: q.y - 90, text: '🚧 Checkpoint on the road', t: -1 }); }
   for (const o of g.obs) {
     if (!o.link) continue; let n = 0;
     for (const f of fortNodes()) { const [, d] = linkParam(o, f.x, f.y); if (d < DOOR_R && addDoor(o, f.x, f.y)) n++; }
-    // a road crossing the corridor gets one on both sides, and every corridor has at least one pair
-    for (let r = 0; r < chevrons.length; r++) if (edgeOn(EDGES[r])) for (const c of chevrons[r]) { const [t, d] = linkParam(o, c.x, c.y); if (d > LINK_D * 0.6 || t < 160 || t > o.link.len - 160) continue; const p = linkPoint(o, t), dx = Math.cos(c.a) * 110, dy = Math.sin(c.a) * 110; for (const k of [1, -1]) if (addDoor(o, p[0] + dx * k, p[1] + dy * k)) n++; }
+    // every corridor has at least one pair
     if (!SECTIONS.some(q => q.ob === o.id && q.door)) { const m = o.link.len / 2, a = linkPoint(o, m - 10), b = linkPoint(o, m + 10), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * 90, ny = (b[0] - a[0]) / L * 90; for (const k of [1, -1]) if (addDoor(o, a[0] + nx * k, a[1] + ny * k)) n++; }
     if (n && !o.doorSaid) { o.doorSaid = true; const q = SECTIONS.find(q => q.ob === o.id && q.door); g.texts.push({ x: q.x + q.w / 2, y: q.y - 70, text: '🚪 Doors open for your people', t: -1 }); }
   }
@@ -481,7 +579,7 @@ function linkDoors() {
 // doors slide open when one of yours is close
 function updateDoors(dt) {
   const U = SECTIONS.some(q => q.door) ? [g.hero.dead ? null : g.hero, g.lt && g.lt.hp > 0 ? g.lt : null, ...g.soldiers.filter(s => s.hp > 0), ...(g.dogs || []).filter(d => d.hp > 0), g.car, ...(g.bcars || []), ...(g.folk || []).flatMap(f => f.st === 'walk' ? f.men : [])].filter(Boolean) : [];
-  for (const q of SECTIONS) if (q.door) { const x = q.x + q.w / 2, y = q.y + q.h / 2, on = U.some(u => Math.abs(u.x - x) < 80 && Math.abs(u.y - y) < 80); q.op = clamp((q.op || 0) + (on ? 1 : -1) * dt * 4, 0, 1); }
+  for (const q of SECTIONS) if (q.door) { const x = q.x + q.w / 2, y = q.y + q.h / 2, hz = q.w >= q.h, r = q.cp ? (hz ? q.w : q.h) / 2 : 80, on = U.some(u => Math.abs(u.x - x) < (hz ? r : q.cp ? 60 : 80) && Math.abs(u.y - y) < (hz ? q.cp ? 60 : 80 : r)); q.op = clamp((q.op || 0) + (on ? 1 : -1) * dt * 4, 0, 1); }
 }
 const DOOR_W = 74;
 function drawDoor(q, lvl) {
@@ -2941,7 +3039,7 @@ function ltPost() {
   return P[Math.floor(g.time / 25) % P.length];
 }
 function finishJob(j, ic) {
-  if (j.brace) { const w = g.wallHp[j.brace], q = SEC[j.brace]; if (!w || !q) return; payJob(braceCost(j.brace)); g.brace = g.brace || {}; g.brace[j.brace] = (g.brace[j.brace] || 0) + 1; const f = w.hp / w.max; w.max = wallMax(j.brace); w.hp = w.max * Math.min(1, f + 0.2); g.texts.push({ x: q.x + q.w / 2, y: q.y - 55, text: ic + ' ' + (q.link ? 'Connection' : 'Wall') + ' reinforced +' + g.brace[j.brace] * 20 + '%', t: 0 }); sfx('build'); return; }
+  if (j.brace) { const w = g.wallHp[j.brace], q = SEC[j.brace]; if (!w || !q) return; payJob(braceCost(j.brace)); g.brace = g.brace || {}; g.brace[j.brace] = (g.brace[j.brace] || 0) + 1; const f = w.hp / w.max; w.max = wallMax(j.brace); w.hp = w.max * Math.min(1, f + 0.2); g.texts.push({ x: q.x + q.w / 2, y: q.y - 55, text: ic + ' ' + (q.cp ? 'Checkpoint' : q.link ? 'Connection' : 'Wall') + ' reinforced +' + g.brace[j.brace] * 20 + '%', t: 0 }); sfx('build'); return; }
   if (j.o) { g.orders = g.orders.filter(o => o !== j.o); if (fortSpotOk(j.o.k, j.o.x, j.o.y)) { placeFort(j.o.k, j.o.x, j.o.y, j.o.cost); g.texts.push({ x: j.o.x, y: j.o.y - 70, text: ic + ' ' + FORTS[j.o.k].name + ' done', t: 0 }); FN.t = 0; } else { refundOrder(j.o); (g.badSpots = g.badSpots || []).push({ x: j.o.x, y: j.o.y }); g.texts.push({ x: j.o.x, y: j.o.y - 70, text: 'Spot blocked: coins back', t: 0 }); } }
   else if (j.fix) { j.fix.hp = j.fix.max; g.texts.push({ x: j.fix.x, y: j.fix.y - 50, text: '🔧 Wire fixed', t: 0 }); }
   else if (j.tower) { Object.assign(j.tower, { broken: false, hp: j.tower.max, pop: j.tower.broken ? 0 : j.tower.pop }); g.texts.push({ x: j.tower.x, y: j.tower.y - 140, text: '🔧 Repaired', t: 0 }); }
@@ -3323,7 +3421,7 @@ function drawKingBar() {
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x - 4, y - 4, w + 8, 26, 8); ctx.fill(); ctx.fillStyle = '#b02a4a'; rr(ctx, x, y, w * z.hp / z.max, 18, 6); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☠ MUTANT KING', W / 2, y + 9); ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
-function updateWar(dt) { updateDoors(dt); updateFolk(dt); updateAreas(dt); updateFortNet(dt); updateLt(dt); updateForts(dt); updateTrenches(dt); updateWires(dt); updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
+function updateWar(dt) { updateDoors(dt); updateChecks(dt); updateFolk(dt); updateAreas(dt); updateFortNet(dt); updateLt(dt); updateForts(dt); updateTrenches(dt); updateWires(dt); updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
 // ---------- main update ----------
 function update(dt) {
   g.time += dt;
@@ -3664,11 +3762,12 @@ function wallItems(items) {
     if (!secLive(q)) continue;
     const up = g.walls.has(q.id), rise = up ? easeBack((g.wallPop[q.id] || 0) / 0.5) : 0, hp = g.wallHp[q.id], shake = hp && hp.hitT > 0 ? Math.sin(g.time * 60) * 2 : 0;
     const lvl = q.ob ? Math.max(g.wallLvl, (obOf(q.ob) || { lvl: 1 }).lvl) : g.wallLvl, block = (x, y, w, d) => items.push({ y: y + d, d: () => up ? wallBlock(x + shake, y, w, d, rise, lvl) : drawRubble(x, y, w, d) });
-    if (q.door && up) {   // wall, door, wall
+    if (q.cp) checkItems(items, q, up);
+    else if (q.door && up) {   // wall, door, wall
       if (q.w >= q.h) { const g0 = (q.w - DOOR_W) / 2; block(q.x, q.y, g0, q.h); block(q.x + q.w - g0, q.y, g0, q.h); items.push({ y: q.y + q.h + 0.5, d: () => drawDoor(q, lvl) }); }
       else { const g0 = (q.h - DOOR_W) / 2; block(q.x, q.y, q.w, g0); block(q.x, q.y + q.h - g0, q.w, g0); items.push({ y: q.y + q.h / 2 + DOOR_W / 2, d: () => drawDoor(q, lvl) }); }
     } else secBlocks(q, block);
-    const br = up && (g.brace || {})[q.id]; if (br) items.push({ y: q.y + q.h + 1, d: () => drawBrace(q, br) });
+    const br = up && !q.cp && (g.brace || {})[q.id]; if (br) items.push({ y: q.y + q.h + 1, d: () => drawBrace(q, br) });
   }
 }
 function drawGate(gid, ghost) {
