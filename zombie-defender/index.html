@@ -182,7 +182,7 @@
       <p>Zombies get tougher each time: +30% health, +20% more per wave and 5% faster. The Dust Desert has sand runners, the Frozen North has frost-hardened zombies, and the Dead Wasteland has toxic exploders.</p>
     </details>
     <details><summary>💾 Saving</summary>
-      <p>The game saves itself every wave, every 20 seconds, and when you pause or leave. Tap ▶ Continue on the menu to carry on. New game asks for a second tap before it replaces your save.</p>
+      <p>The game saves itself every wave, every 20 seconds, and when you pause or leave. Tap ▶ Continue on the menu to carry on. New game and Restart ask first, then start you from the very beginning: Region 1, no upgrades and the whole story again. From Region 2 on, you can restart just that region instead.</p>
     </details>
   </div>
   <button class="btn" id="helpBack">Got it</button>
@@ -193,6 +193,14 @@
   <button class="btn" id="resumeBtn">Resume</button>
   <button class="btn alt" id="restartBtn">Restart</button>
   <button class="btn alt" id="quitBtn">Main menu</button>
+</div>
+
+<div class="screen" id="fresh">
+  <h2>Start over?</h2>
+  <p id="freshText"></p>
+  <button class="btn" id="freshBtn">Start from the beginning</button>
+  <button class="btn alt" id="regionBtn">Restart this region</button>
+  <button class="btn alt" id="freshBackBtn">Go back</button>
 </div>
 
 <div class="screen" id="win">

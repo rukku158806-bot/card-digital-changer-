@@ -5306,8 +5306,18 @@ function endTale() { if (!tale) return; const f = tale.after; state = tale.back;
 window.addEventListener('keydown', e => { if (fly && !e.repeat && (e.key === 'Escape' || e.key === 'Enter')) { flyEnd(); return; } if (tale && !e.repeat) { const y = e.key === 'Enter' || e.key === ' '; if (y) e.preventDefault(); if (tale.ask) { if (y || e.key === 'Escape') answerTale(y); } else if (e.key === 'Escape') endTale(); else if (y) nextTale(); } });
 { const b = document.createElement('button'); b.className = 'btn alt'; b.id = 'storyBtn'; b.style.minWidth = '140px'; b.textContent = 'Story'; b.onclick = () => { save.story = {}; storyRegion(true); }; if (STORY_ON) $('helpBtn').after(b); }
 
-let newArm = 0;
-$('playBtn').onclick = () => { if (runInfo() && Date.now() - newArm > 4000) { newArm = Date.now(); $('playBtn').textContent = 'Tap again: replace saved game'; setTimeout(() => { $('playBtn').textContent = 'New game'; }, 4000); return; } newArm = 0; $('playBtn').textContent = 'New game'; play(); };
+// starting over: from the very beginning (Region 1, no upgrades, the whole story again), or just this region
+let freshBack = 'menu';
+function freshStart() { save.region = 1; save.perks = {}; save.shelter = {}; save.story = {}; persist(); play(); }
+function askFresh(back) {
+  const D = runInfo(), r = save.region || 1, w = back === 'pause' && g ? g.wave : D ? D.wave : 0;
+  if (back === 'menu' && !D && r === 1) { freshStart(); return; }
+  freshBack = back;
+  $('freshText').textContent = (w ? 'Your game on wave ' + w + ' will be replaced. ' : '') + (r > 1 ? 'From the beginning takes you back to Region 1 without your perks and shelter upgrades.' : 'You start again at wave 1 with the full story.');
+  $('regionBtn').style.display = r > 1 ? '' : 'none'; $('regionBtn').textContent = 'Restart Region ' + r + ', keep upgrades'; show('fresh');
+}
+$('freshBtn').onclick = freshStart; $('regionBtn').onclick = play; $('freshBackBtn').onclick = () => { show(freshBack); if (freshBack === 'menu') menuBest(); };
+$('playBtn').onclick = () => askFresh('menu');
 function contLabel() { const D = runInfo(), b = $('contBtn'); if (!b) return; b.style.display = D ? '' : 'none'; if (D) b.textContent = '▶ Continue · ' + (D.region > 1 ? 'Region ' + D.region + ' · ' : '') + 'Wave ' + D.wave; }
 if ($('contBtn')) $('contBtn').onclick = () => { audioInit(); if (!loadRun()) { contLabel(); return; } state = 'play'; show(null); $('pauseBtn').style.display = 'block'; };
 contLabel();
@@ -5316,7 +5326,7 @@ $('helpBack').onclick = () => show('menu');
 $('soundBtn').onclick = () => { save.sound = !save.sound; persist(); soundLabel(); };
 $('pauseBtn').onclick = pause;
 $('resumeBtn').onclick = resume;
-$('restartBtn').onclick = play;
+$('restartBtn').onclick = () => askFresh('pause');
 $('quitBtn').onclick = () => { saveRun(); state = 'menu'; newGame(); show('menu'); menuBest(); };
 $('retryBtn').onclick = play;
 $('travelBtn').onclick = () => { save.region = g.region + 1; save.shelter = Object.assign({}, g.shelter); save.perks = Object.assign({}, g.perks || {}); persist(); play(); };
