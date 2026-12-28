@@ -1094,13 +1094,48 @@ const areaAt = (x, y) => AREAS.find(a => x >= a.x0 && x < a.x1 && y >= a.y0 && y
 const openAt = (x, y) => g.areas.has(areaAt(x, y).id);
 const boxOpen = b => openAt(b.x0, b.y0) && openAt(b.x1, b.y0) && openAt(b.x0, b.y1) && openAt(b.x1, b.y1);
 // the wave an area opens at: null while West Fields still waits for the basics
-const OPEN_LATEST = 6;
-const OPEN_AFTER = { east: 1, north: 2, far: 4 };   // waves after West Fields
-const openWave = a => a.id === 'west' ? null : g.openW ? g.openW + OPEN_AFTER[a.id] : null;
-const areaReady = a => a.id === 'west' ? g.wave >= 2 && (basicsDone() || g.wave >= OPEN_LATEST) : !!g.openW && g.wave >= openWave(a);
-const areaHint = a => a.id === 'west' ? 'Opens when your base is ready' : g.openW ? 'Opens at wave ' + openWave(a) : 'Opens after West Fields';
+// areas open one after the other: first a hint on the radio, a wave later the LT asks, and you decide
+const nextArea = () => AREAS.find(a => !g.areas.has(a.id)) || null;
+const areaAsked = a => !!(g.areaQ && g.areaQ.id === a.id && g.areaQ.said);
+const areaHint = a => { const n = nextArea(); if (!n || n.id !== a.id) return 'Opens after ' + AREAS[Math.max(1, AREAS.findIndex(q => q.id === a.id)) - 1].name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()); return areaAsked(a) ? 'Walk up to it to open it' : basicsDone() ? 'Opens soon' : 'Finish your base first'; };
+const AREA_HINT = {
+  west: 'Smoke to the west, Commander. Somebody\'s still out there.',
+  east: 'I keep seeing lights up on the east ridge. Good lookout spot.',
+  north: 'Radio call from the woods. It was our lost squad... then nothing.',
+  far: 'Wind\'s from the far north, Commander. It stinks of nests.',
+};
+const AREA_ASK = {
+  west: 'We can push out to West Fields. There\'s room for a second base, and one nest guarding it. Are we ready?',
+  east: 'I\'d like men on East Ridge. There\'s room for a base, and one nest. Are we ready?',
+  north: 'We could go and look for that squad in the North Woods. Two nests, and room for a base. Are we ready?',
+  far: 'The Far North is all that\'s left. Three nests and nothing else. Are we ready?',
+};
+function radio(text) { g.radio = { text, t: 0 }; sfx('pay'); }
+function askArea(a) {
+  const q = g.areaQ; q.said = true; q.ask = g.wave + 2;
+  askTale(a.name, AREA_ASK[a.id], 'Open it', () => openArea(a), () => { g.lockT = g.time + 12; radio('Understood. I\'ll ask again in two waves, or walk up to the fog.'); });
+}
+function openArea(a) { unlockArea(a); const b = g.banner; g.banner = null; tellStory(a.id); if (tale) tale.after = () => { g.banner = b; }; else g.banner = b; }
+function updateAreas(dt) {
+  if (g.radio && (g.radio.t += dt) > 8) g.radio = null;
+  const a = nextArea(); if (!a || g.over || g.won || !basicsDone() || g.wave < 1) return;
+  if (g.baseW == null) g.baseW = g.wave;
+  let q = g.areaQ; if (!q || q.id !== a.id) q = g.areaQ = { id: a.id, from: (a.id === 'west' || g.lastOpen == null ? g.baseW : g.lastOpen) + 1, ask: 0 };
+  // only between waves, with nothing else going on
+  if (g.inWave || g.toSpawn > 0 || g.bossLeft > 0 || g.banner || g.breakT < 2 || g.zombies.some(z => z.type !== 'nest' && !z.fromNest && z.hp > 0) || tale || state !== 'play' || g.carry || g.pick || g.fortMenu || g.squadMenu || g.missMenu || g.unitMenu || g.bigMap || g.heliAim || g.carAim || g.ordAim) return;
+  if (!q.ask) { if (g.wave >= q.from) { q.ask = g.wave + 1; radio(AREA_HINT[a.id]); } }
+  else if (g.wave >= q.ask) askArea(a);
+}
+function drawRadio() {
+  const R = g.radio; if (!R || g.bigMap || g.fortMenu || g.missMenu) return;
+  ctx.save(); ctx.globalAlpha = Math.min(1, R.t * 4, (8 - R.t) * 2); ctx.font = '700 17px system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const L = []; let cur = ''; for (const w of R.text.split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && ctx.measureText(t).width > W - 74) { L.push(cur); cur = w; } else cur = t; } L.push(cur);
+  const y = 200, h = 40 + L.length * 23; ctx.fillStyle = 'rgba(12,18,26,0.92)'; rr(ctx, 16, y, W - 32, h, 14); ctx.fill(); ctx.strokeStyle = '#3fd0ff'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#3fd0ff'; ctx.font = '900 15px system-ui'; ctx.fillText('📻 Lieutenant', 34, y + 20); ctx.fillStyle = '#fff'; ctx.font = '700 17px system-ui'; L.forEach((t, k) => ctx.fillText(t, 34, y + 44 + k * 23)); ctx.restore();
+}
 function unlockArea(a) {
   if (a.id === 'west' && !g.openW) g.openW = g.wave;
+  g.lastOpen = g.wave;
   g.areas.add(a.id); addRuins(a, 2); spawnNests(a, Math.min(a.nests, NEST_GOAL - (g.nestKills || 0) - nests().length));
   g.banner = { text: 'NEW AREA: ' + a.name, t: 0, col: '#7dff6a', sub: (a.site ? 'FOUND A NEW HOME BASE THERE' : 'BUILD A FORWARD BASE THERE') + ' · DESTROY ITS ☣ NEST' + (a.nests > 1 ? 'S' : '') };
 }
@@ -1221,7 +1256,6 @@ function startWave() {
   }
   squadWave(); supplyTurn();
   if (fresh) g.entT[fresh] = g.time;
-  for (const a of AREAS) if (!g.areas.has(a.id) && areaReady(a)) { unlockArea(a); tellStory(a.id); break; }
   if (g.wave >= 4 && g.wave % 4 === 0 && shiftRoads()) g.banner = { text: '⚠ THE ROADS HAVE CHANGED ⚠', t: 0, col: '#ff7a3a' };
   // pick this wave's entrances at random: more of them as the waves grow
   const k = g.wave === 1 ? 1 : Math.min(g.ents.length, g.wave < 4 ? 1 + (Math.random() < 0.5) : g.wave < 8 ? 2 : 2 + (Math.random() < 0.5));
@@ -1555,7 +1589,8 @@ function updateHero(dt) {
   const sp = wx('snow') ? 170 : 200;
   const hx0 = h.x, hy0 = h.y; h.x += mx * sp * dt; h.y += my * sp * dt;
   if (!openAt(h.x, h.y)) {   // say why you can't go on
-    const A = areaAt(h.x, h.y); if (g.time - (g.lockT || -9) > 2.5) { g.lockT = g.time; g.banner = { text: '🔒 ' + A.name + ' IS LOCKED', t: 0, col: '#ffd24a', sub: areaHint(A).toUpperCase() }; sfx('deny'); }
+    const A = areaAt(h.x, h.y); if (areaAsked(A) && A === nextArea()) { if (g.time > (g.lockT || 0) && state === 'play' && !g.carry) askArea(A); }
+    else if (g.time - (g.lockT || -9) > 2.5) { g.lockT = g.time; g.banner = { text: '🔒 ' + A.name + ' IS LOCKED', t: 0, col: '#ffd24a', sub: areaHint(A).toUpperCase() }; sfx('deny'); }
     if (openAt(h.x, hy0)) h.y = hy0; else if (openAt(hx0, h.y)) h.x = hx0; else { h.x = hx0; h.y = hy0; } }
   collideWalls(h, 14, false);
   const moving = ml > 0.05;
@@ -3117,7 +3152,7 @@ function drawKingBar() {
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x - 4, y - 4, w + 8, 26, 8); ctx.fill(); ctx.fillStyle = '#b02a4a'; rr(ctx, x, y, w * z.hp / z.max, 18, 6); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☠ MUTANT KING', W / 2, y + 9); ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
-function updateWar(dt) { updateFortNet(dt); updateLt(dt); updateForts(dt); updateTrenches(dt); updateWires(dt); updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
+function updateWar(dt) { updateAreas(dt); updateFortNet(dt); updateLt(dt); updateForts(dt); updateTrenches(dt); updateWires(dt); updateDogs(dt); updateWeather(dt); updateKing(dt); if ((g.litT = (g.litT || 0) - dt) <= 0) { g.litT = 0.2; updateNightLit(); } }
 // ---------- main update ----------
 function update(dt) {
   g.time += dt;
@@ -4283,6 +4318,7 @@ function drawSquadMenu() {
 function drawHUD(pads) {
   drawStrikeBtn();
   drawMissPills();
+  drawRadio();
   drawMiniMap();
   // top-right: the big coin counter
   const b = 1 + g.bump * 1.6, n = String(Math.round(g.shown));
@@ -4831,7 +4867,7 @@ const STORY = {
   r3: { title: 'Frozen North', lines: [['', 'The cold didn\'t kill them. It hardened them.'], [LT_, 'Old maps show a lab under the ice. Command thinks it all began there.'], [CO_, 'Then the ice has kept it waiting for us.']] },
   r4: { title: 'Dead Wasteland', lines: [['', 'This is where the first nest opened. The ground itself is poison.'], [LT_, 'If the first King is anywhere, it\'s here.'], [CO_, 'Good. No more marching.']] },
   loop: { title: 'The Call Returns', lines: [[LT_, 'The valley is calling again, Commander.'], [CO_, 'Then we answer. Same as last time.']] },
-  west: { title: 'West Fields', lines: [[LT_, 'Those farms fed the whole valley.'], [CO_, 'They will again. Build there.'], [LT_, 'There\'s a nest out there too. Burn twenty and whatever is calling them has to come out.'], [LT_, 'Tap the ☣ counter to plan an attack. I can lead it, or you can.']] },
+  west: { title: 'West Fields', lines: [[LT_, 'That smoke is coming from the farms. They fed the whole valley.'], [CO_, 'They will again. Build there.'], [LT_, 'There\'s a nest out there too. Burn twenty and whatever is calling them has to come out.'], [LT_, 'Tap the ☣ counter to plan an attack. I can lead it, or you can.']] },
   drop: { title: 'Something in the Sky', lines: [[LT_, 'Parachute! Somebody out there still drops supplies.'], [CO_, 'Who?'], [LT_, 'No idea. But the squad eats every wave, and that crate is outside the walls. Go and get it.']] },
   east: { title: 'East Ridge', lines: [[LT_, 'From the ridge we\'d see every horde coming.'], [CO_, 'Good. I\'m tired of surprises.']] },
   north: { title: 'North Woods', lines: [[LT_, 'The last squad we sent in never came back.'], [CO_, 'Then we build where they fell.']] },
@@ -4849,25 +4885,33 @@ function tellStory(id, key = id, again) {
   tale = { S: STORY[id], i: 0, back: state, at: Date.now() }; state = 'story'; if (g) { g.joy = null; g.keys = {}; }
   drawTale();
 }
+// a question with two answers in the same box
+function askTale(title, text, yes, onYes, onNo) {
+  if (tale) return; if (!STORY_ON) { onYes(); return; }
+  tale = { S: { title, lines: [[LT_, text]] }, i: 0, back: state, at: Date.now(), ask: { yes, onYes, onNo } }; state = 'story'; g.joy = null; g.keys = {}; drawTale();
+}
+function answerTale(yes) { if (!tale || !tale.ask || Date.now() - tale.at < 500) return; const a = tale.ask; tale.ask = null; endTale(); (yes ? a.onYes : a.onNo)(); }
 const storyRegion = again => { const r = (g && g.region) || 1; tellStory(r <= 4 ? 'r' + r : 'loop', 'r' + r, again); };
 function drawTale() {
   let el = $('story');
   if (!el) {
     el = document.createElement('div'); el.id = 'story';
     el.style.cssText = 'position:fixed;inset:0;z-index:9;display:none;flex-direction:column;align-items:center;justify-content:flex-end;padding:16px 16px max(28px,env(safe-area-inset-bottom));background:linear-gradient(rgba(8,10,14,.35),rgba(8,10,14,.88));cursor:pointer';
-    el.innerHTML = '<div style="width:100%;max-width:440px;background:#11161c;border:2px solid #ffcc33;border-radius:16px;padding:16px 18px;text-align:left;box-shadow:0 10px 30px rgba(0,0,0,.6)"><div id="stTitle" style="color:#ffcc33;font-weight:900;font-size:14px;letter-spacing:1px;text-transform:uppercase"></div><div id="stWho" style="font-weight:800;font-size:15px;margin-top:10px"></div><div id="stText" style="font-size:19px;line-height:1.4;margin-top:4px;min-height:80px;color:#eef2f5"></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><button id="stSkip" style="border:0;border-radius:10px;background:#36414d;color:#eef2f5;font-weight:700;font-size:15px;padding:11px 18px;min-height:44px">Skip</button><span style="color:#9aa6b2;font-size:14px">Tap to continue</span></div></div>';
+    el.innerHTML = '<div style="width:100%;max-width:440px;background:#11161c;border:2px solid #ffcc33;border-radius:16px;padding:16px 18px;text-align:left;box-shadow:0 10px 30px rgba(0,0,0,.6)"><div id="stTitle" style="color:#ffcc33;font-weight:900;font-size:14px;letter-spacing:1px;text-transform:uppercase"></div><div id="stWho" style="font-weight:800;font-size:15px;margin-top:10px"></div><div id="stText" style="font-size:19px;line-height:1.4;margin-top:4px;min-height:80px;color:#eef2f5"></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><button id="stSkip" style="border:0;border-radius:10px;background:#36414d;color:#eef2f5;font-weight:700;font-size:15px;padding:11px 18px;min-height:44px">Skip</button><span id="stMore" style="color:#9aa6b2;font-size:14px">Tap to continue</span><button id="stYes" style="display:none;border:0;border-radius:10px;background:#4cd964;color:#081016;font-weight:800;font-size:16px;padding:11px 22px;min-height:44px">Open it</button></div></div>';
     document.body.appendChild(el);
     el.addEventListener('click', () => { if (tale && Date.now() - tale.at > 350) nextTale(); });
-    $('stSkip').addEventListener('click', e => { e.stopPropagation(); endTale(); });
+    $('stSkip').addEventListener('click', e => { e.stopPropagation(); if (tale && tale.ask) answerTale(false); else endTale(); });
+    $('stYes').addEventListener('click', e => { e.stopPropagation(); answerTale(true); });
   }
-  const [who, text] = tale.S.lines[tale.i];
+  const [who, text] = tale.S.lines[tale.i], ask = tale.ask;
+  $('stSkip').textContent = ask ? 'Not yet' : 'Skip'; $('stMore').style.display = ask ? 'none' : ''; $('stYes').style.display = ask ? '' : 'none'; if (ask) $('stYes').textContent = ask.yes;
   el.style.display = 'flex'; $('stTitle').textContent = tale.S.title;
   $('stWho').textContent = who; $('stWho').style.display = who ? '' : 'none'; $('stWho').style.color = who === CO_ ? '#ff7a6a' : who === ST_ ? '#ffcc33' : '#3fd0ff';
   $('stText').textContent = text; $('stText').style.fontStyle = who ? 'normal' : 'italic';
 }
-function nextTale() { if (!tale) return; tale.at = Date.now(); if (++tale.i >= tale.S.lines.length) endTale(); else drawTale(); }
-function endTale() { if (!tale) return; state = tale.back; tale = null; $('story').style.display = 'none'; }
-window.addEventListener('keydown', e => { if (tale && !e.repeat) { if (e.key === 'Escape') endTale(); else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nextTale(); } } });
+function nextTale() { if (!tale || tale.ask) return; tale.at = Date.now(); if (++tale.i >= tale.S.lines.length) endTale(); else drawTale(); }
+function endTale() { if (!tale) return; const f = tale.after; state = tale.back; tale = null; $('story').style.display = 'none'; if (f) f(); }
+window.addEventListener('keydown', e => { if (tale && !e.repeat) { const y = e.key === 'Enter' || e.key === ' '; if (y) e.preventDefault(); if (tale.ask) { if (y || e.key === 'Escape') answerTale(y); } else if (e.key === 'Escape') endTale(); else if (y) nextTale(); } });
 { const b = document.createElement('button'); b.className = 'btn alt'; b.id = 'storyBtn'; b.style.minWidth = '140px'; b.textContent = 'Story'; b.onclick = () => { save.story = {}; storyRegion(true); }; if (STORY_ON) $('helpBtn').after(b); }
 
 let newArm = 0;
@@ -4922,7 +4966,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, placeFort, FORTS, addOrder, planArea, cancelOrders, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, ltArrive, updateArrivals, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, nextArea, areaHint, ltArrive, updateArrivals, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   sup, supUse, supplyDrop, startOp, endOp, UNITS, missRows, missBtn, missPill, empFire, nearestNest, fitMen, hotSpot, basicsDone, setUnitOrder, restoreRoomFree(id, l) { g.shelter[id] = l; }, card, stars, setRole, setOrder, ltRoles, rosterMen, rosterLayout, squadRoomBtn, shelterLayout, squadBtn, get shSquad() { return shSquad; }, stoneBtn, BASICS, basicsLeft, stoneOf, loadRun, areaHint, get shTab() { return shTab; }, set shTab(v) { shTab = v; },
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
