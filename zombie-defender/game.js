@@ -114,7 +114,10 @@ const POSTS = [[860, 1820], [940, 1820], [700, 1915], [1100, 1915], [900, 1860],
 const BARRACKS2 = { x: 900, y: 2400 };
 const OSLOT = [[-38, 50], [38, 50], [-38, -42], [38, -42]];   // forward squad posts, around an outpost's centre
 const HSLOT = [[-140, 80], [140, 80], [-140, -70], [140, -70], [-220, 10], [220, 10], [-60, 120], [60, 120], [-260, 120], [260, 120], [-260, -110], [260, -110]];   // home base squad posts
-const squadSize = o => Math.min(HSLOT.length, (o.squad ? 4 + (o.lvl >= 3 ? 2 : 0) + (inNet(o) ? 2 : 0) : 0) + (o.extraSq || 0));   // a linked base gets 2 more soldiers
+const squadSize = o => Math.min(HSLOT.length, (o.squad ? 4 + (o.lvl >= 3 ? 2 : 0) + (inNet(o) ? 2 : 0) : 2) + (o.extraSq || 0));   // every base has 2 guards for free; a linked base gets 2 more soldiers
+const HELP_R = 1300;   // how far a base's spare soldiers go to help another base
+// half of a base's squad (and its hero) never leaves it
+const staysHome = (s, B) => s.chief || s.k < Math.max(2, Math.ceil(squadSize(B) / 2));
 const WALL_HP = [0, 320, 600, 900], WALL_NAME = ['', 'Wall', 'Steel Walls', 'Spiked Walls'];
 const TEST = /[?&]test\b/.test(location.search);
 const wallStep = (id, cost) => ({ id, kind: 'wall', get x() { return SEC[id].pad[0]; }, get y() { return SEC[id].pad[1]; }, cost, name: 'Wall' });
@@ -731,14 +734,24 @@ function openPick(o) {
     const N = netGroups(), full = [...'NSWE'].every(k => linkOpen(o.id + k)), nest = !full && findRoutes(o, q => N.of.get(q || 'main') !== N.of.get(o), true).length;
     g.banner = { text: 'NO WAY THROUGH', t: 0, col: '#ff7a3a', sub: full ? 'ALL 4 SIDES ARE USED · CONNECT FROM ANOTHER BASE' : nest ? 'A ☣ NEST IS IN THE WAY · DESTROY IT FIRST' : 'TRY FROM ANOTHER ★★ BASE' }; sfx('hit'); return;
   }
-  g.pick = { o, opts, i: 0, k: opts[0].k, z0: ZOOM }; g.joy = null; sfx('pay');
+  g.pick = { o, opts, i: 0, k: opts[0].k, z0: ZOOM, view: 'all' }; g.joy = null; sfx('pay');
 }
-const pickBtns = () => ({ prev: { x: 48, y: H - 150, w: 64, h: 60 }, next: { x: W - 48, y: H - 150, w: 64, h: 60 }, build: { x: W / 2, y: H - 150, w: 250, h: 60 }, close: { x: W - 40, y: H - 250, w: 56, h: 56 } });
+const pickBtns = () => ({ prev: { x: 48, y: H - 56, w: 64, h: 56 }, next: { x: W - 48, y: H - 56, w: 64, h: 56 }, build: { x: W / 2, y: H - 56, w: 230, h: 56 }, close: { x: W - 40, y: H - 172, w: 52, h: 48 },
+  view: { x: 82, y: H - 236, w: 140, h: 44 }, out: { x: W - 88, y: H - 236, w: 48, h: 44 }, in: { x: W - 34, y: H - 236, w: 48, h: 44 } });
+const PICK_TOP = 72, pickBot = () => H - 266;       // the part of the screen left for the map
+const PICK_FAR = 0.2, pickFar = () => ZOOM < PICK_FAR;      // zoomed out: one marker per base instead of one per gate
+// zoom around a point on the screen
+function pickZoom(z, x, y) { const wx = g.cam.x + x / ZOOM, wy = g.cam.y + y / ZOOM; ZOOM = clamp(z, 0.05, 1); g.cam.x = wx - x / ZOOM; g.cam.y = wy - y / ZOOM; g.pick.view = 'free'; }
+const baseBox = q => q || { x0: C.x0, x1: C.x1, y0: C.y0, y1: g.expanded ? EXP_Y1 : C.y1 };
+const baseMid = q => { const b = baseBox(q); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; };
+const baseTag = q => !q ? 'HQ' : q.home ? String(q.n).split(' ')[0].toUpperCase() : 'BASE ' + q.n;
 function pickTap(p) {
   const P = g.pick, B = pickBtns(), inR = r => Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.y - r.y) < r.h / 2, n = P.opts.length;
   if (inR(B.close)) { closePick(); sfx('pay'); return; }
-  if (inR(B.prev)) { P.i = (P.i + n - 1) % n; sfx('pay'); return; }
-  if (inR(B.next)) { P.i = (P.i + 1) % n; sfx('pay'); return; }
+  if (inR(B.view)) { P.view = P.view === 'all' ? 'route' : 'all'; sfx('pay'); return; }
+  if (inR(B.in)) { pickZoom(ZOOM * 1.35, W / 2, (PICK_TOP + pickBot()) / 2); return; }
+  if (inR(B.out)) { pickZoom(ZOOM / 1.35, W / 2, (PICK_TOP + pickBot()) / 2); return; }
+  if (inR(B.prev) || inR(B.next)) { P.i = (P.i + (inR(B.prev) ? n - 1 : 1)) % n; P.k = P.opts[P.i].k; if (P.view === 'free') P.view = 'route'; sfx('pay'); return; }
   if (inR(B.build)) {
     const pl = P.opts[P.i], cost = linkCost(pl);
     if (g.coins < cost) { sfx('hit'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: 'Need ● ' + cost, t: 0 }); return; }
@@ -746,12 +759,19 @@ function pickTap(p) {
     refreshNet(); { const N = netGroups(); g.banner = { text: allJoined() ? 'ALL BASES CONNECTED!' : 'BASES LINKED!', t: 0, col: '#7dff6a', sub: N.best + ' OF ' + N.total + ' BASES CONNECTED · WALLS +' + Math.round((netMul() - 1) * 100) + '% · ' + netNext().toUpperCase() }; }
     for (const q of g.obs) q._lp = null; closePick(); sfx('build'); buzz(50); return;
   }
-  pickPoint(p, true);
+  if (p.y > pickBot()) return;
+  if (!pickFar() && pickSides(P).some(([, pt]) => Math.hypot((pt[0] - g.cam.x) * ZOOM - p.x, (pt[1] - g.cam.y) * ZOOM - p.y) < 34)) { pickPoint(p, true); return; }   // a blue arrow: tap it, or drag from it to a ring
+  P.down = { x: p.x, y: p.y, cx: g.cam.x, cy: g.cam.y, moved: false };
 }
 // two steps: tap a blue arrow on your base (where the corridor leaves), then a gold ring (the gate it joins). Dragging from one to the other works too.
 function pickPoint(p, tap) {
   const P = g.pick, cs = window.R3D && R3D.ok ? R3D.cos : 1, scr = ([x, y]) => [(x - g.cam.x) * ZOOM, (y - g.cam.y) * ZOOM * cs];
   let best = null, bd = 56;
+  if (pickFar()) {   // overview: tap a base for the shortest way to it, tap it again for another way
+    let to, hit = false; bd = 48;
+    for (const q of new Set(P.opts.map(o => o.to || null))) { const [sx, sy] = scr(baseMid(q)), b = baseBox(q), d = Math.hypot(Math.max(0, Math.abs(sx - p.x) - (b.x1 - b.x0) / 2 * ZOOM), Math.max(0, Math.abs(sy - p.y) - (b.y1 - b.y0) / 2 * ZOOM)) + Math.hypot(sx - p.x, sy - p.y) * 0.01; if (d < bd) { bd = d; to = q; hit = true; } }
+    if (!hit) return false; const L = P.opts.map((q, j) => j).filter(j => (P.opts[j].to || null) === to), at = L.indexOf(P.i); P.i = L[at < 0 ? 0 : (at + 1) % L.length]; P.k = P.opts[P.i].k; sfx('pay'); return true;
+  }
   for (const [k, pt] of pickSides(P)) { const [sx, sy] = scr(pt), d = Math.hypot(sx - p.x, sy - p.y); if (d < bd) { bd = d; best = { k }; } }
   for (const m of pickGates(P)) { const [sx, sy] = scr(pickEnd({ m })), d = Math.hypot(sx - p.x, sy - p.y); if (d < bd) { bd = d; best = { m }; } }
   if (!best) return false;
@@ -766,23 +786,22 @@ const pickSides = P => { const o = {}; for (const q of P.opts) if (!o[q.k]) o[q.
 const pickGates = P => [...new Set(P.opts.filter(q => q.k === P.k).map(q => q.m))];
 const pickEnd = pl => { const G = GATES[pl.m]; return [G.x + G.w / 2, G.y + G.h / 2]; };
 function pickCam(dt) {
-  const pl = g.pick.opts[g.pick.i], o = g.pick.o, ends = pickGates(g.pick).map(m => pickEnd({ m })), xs = [...pl.pts.map(p => p[0]), ...ends.map(p => p[0]), o.x0, o.x1], ys = [...pl.pts.map(p => p[1]), ...ends.map(p => p[1]), o.y0, o.y1];
-  const x0 = Math.min(...xs) - 180, x1 = Math.max(...xs) + 180, y0 = Math.min(...ys) - 180, y1 = Math.max(...ys) + 180, cs = window.R3D && R3D.ok ? R3D.cos : 1;
-  // zoom out so the whole route fits above the panel
-  const zw = clamp(Math.min(W / (x1 - x0), (H - 330) / ((y1 - y0) * cs)), 0.22, g.pick.z0), k = Math.min(1, dt * 5);
-  ZOOM += (zw - ZOOM) * k;
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, tx = cx - W / 2 / ZOOM, ty = cy - (H - 330) / 2 / (ZOOM * cs) - 40 / ZOOM;
-  g.cam.x += (tx - g.cam.x) * k; g.cam.y += (ty - g.cam.y) * k;
+  const P = g.pick; if (P.view === 'free') return;
+  const pl = P.opts[P.i], o = P.o, xs = [...pl.pts.map(p => p[0]), o.x0, o.x1], ys = [...pl.pts.map(p => p[1]), o.y0, o.y1];
+  for (const b of P.view === 'all' ? [baseBox(null), ...g.obs, ...links().flatMap(c => c.link.rects)] : [baseBox(pl.to)]) { xs.push(b.x0, b.x1); ys.push(b.y0, b.y1); }
+  const m = P.view === 'all' ? 120 : 90, x0 = Math.min(...xs) - m, x1 = Math.max(...xs) + m, y0 = Math.min(...ys) - m, y1 = Math.max(...ys) + m, h = pickBot() - PICK_TOP, k = Math.min(1, dt * 6);
+  ZOOM += (clamp(Math.min(W / (x1 - x0), h / (y1 - y0)), 0.05, 0.8) - ZOOM) * k;
+  g.cam.x += ((x0 + x1) / 2 - W / 2 / ZOOM - g.cam.x) * k; g.cam.y += ((y0 + y1) / 2 - (PICK_TOP + h / 2) / ZOOM - g.cam.y) * k;
 }
 function closePick() { if (g.pick) ZOOM = g.pick.z0; g.pick = null; snapCam(); }
 function drawPick() {
   const P = g.pick; if (!P) return;
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  const u = 0.8 / ZOOM;
-  P.opts.forEach((pl, j) => { if (j === P.i || pl.k !== P.k) return; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 5 * u; ctx.setLineDash([16 * u, 14 * u]); ctx.beginPath(); pl.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); });
+  const u = 0.8 / ZOOM, far = pickFar();
+  if (!far) P.opts.forEach((pl, j) => { if (j === P.i || pl.k !== P.k || pl.to !== P.opts[P.i].to) return; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 5 * u; ctx.setLineDash([16 * u, 14 * u]); ctx.beginPath(); pl.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); });
   ctx.setLineDash([]);
   const pl = P.opts[P.i];
-  ctx.fillStyle = 'rgba(125,255,106,0.28)'; ctx.strokeStyle = 'rgba(125,255,106,0.95)'; ctx.lineWidth = 4;
+  ctx.fillStyle = 'rgba(125,255,106,0.28)'; ctx.strokeStyle = 'rgba(125,255,106,0.95)'; ctx.lineWidth = far ? 2.5 * u : 4;
   for (let i = 0; i < pl.pts.length - 1; i++) { const R = legRect(pl.pts[i], pl.pts[i + 1], LINK_D); ctx.fillRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0); ctx.strokeRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0); }
   ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6 * u; ctx.setLineDash([22 * u, 12 * u]); ctx.lineDashOffset = g.time * 60; ctx.beginPath(); pl.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); ctx.setLineDash([]);
   const pulse = 1 + 0.12 * Math.sin(g.time * 6), label = (t, x, y, col) => { ctx.font = '900 ' + Math.round(15 * u) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 5 * u; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y); };
@@ -797,6 +816,17 @@ function drawPick() {
     }
   }
   for (const [x, y] of drs) { ctx.fillStyle = '#20262e'; ctx.strokeStyle = '#7dff6a'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.arc(x, y, 17 * u, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.font = Math.round(19 * u) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🚧', x, y + u); }
+  if (far) {   // overview: corridors you have, then every base with its name
+    ctx.lineWidth = 5 * u; ctx.strokeStyle = 'rgba(125,215,255,0.95)'; for (const c of links()) { ctx.beginPath(); c.link.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); }
+    const can = new Set(P.opts.map(q => q.to || null)), N = netGroups(), mine = N.of.get(P.o);
+    for (const q of [null, ...g.obs]) {
+      const b = baseBox(q), [x, y] = baseMid(q), me = q === P.o, on = (pl.to || null) === q, had = !me && N.of.get(q || 'main') === mine, ok = can.has(q), col = me ? '#4aa0ff' : on ? '#ffd24a' : had ? '#7dff6a' : ok ? '#ffd24a' : '#9aa3ad';
+      ctx.lineWidth = (on || me ? 5 : 3) * u; ctx.strokeStyle = col; ctx.fillStyle = me ? 'rgba(47,140,255,0.4)' : on ? 'rgba(255,210,74,0.4)' : 'rgba(14,18,24,0.45)'; ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+      ctx.font = Math.round(22 * u) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = col; ctx.fillText(me ? '★' : had ? '✓' : ok ? '🔗' : '✕', x, y);
+      label(me ? 'START' : baseTag(q), x, b.y1 + 11 * u, col);
+    }
+    ctx.textBaseline = 'alphabetic'; ctx.restore(); return;
+  }
   // step 1: blue arrows on this base's sides
   const ARW = { N: -1.571, S: 1.571, W: 3.1416, E: 0 };
   for (const [k, [x, y]] of pickSides(P)) { const on = k === P.k, r = (on ? 30 : 24) * u;
@@ -815,15 +845,18 @@ function drawPickHUD() {
   const P = g.pick; if (!P) return;
   const B = pickBtns(), pl = P.opts[P.i], cost = linkCost(pl), ok = g.coins >= cost;
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(10,14,20,0.78)'; rr(ctx, 12, H - 300, W - 24, 196, 20); ctx.fill();
-  ctx.fillStyle = '#ffd24a'; ctx.font = '900 22px system-ui'; ctx.fillText('🔗 CONNECT ' + (P.o.home ? P.o.n + ' BASE' : 'FORWARD BASE ' + P.o.n), W / 2 - 20, H - 278);
-  ctx.fillStyle = '#fff'; ctx.font = '800 18px system-ui'; ctx.fillText(SIDE_NAME[pl.k] + ' side  →  ' + gateName(pl.m) + '  ·  ' + Math.round(pl.len / 10) + ' m', W / 2, H - 250);
-  ctx.fillStyle = '#bbb'; ctx.font = '700 14px system-ui'; ctx.fillText('① tap a 🔵 arrow (start)   ② tap a 🔗 ring (join) · tap again = other way', W / 2, H - 202);
-  { const N = netGroups(); ctx.fillStyle = '#9fe8a0'; ctx.font = '800 14px system-ui'; ctx.fillText(N.best > 1 ? N.best + ' of ' + N.total + ' bases connected · ' + netNext() : N.total + ' bases to connect · ' + netNext(), W / 2 - 24, H - 226); }
+  ctx.fillStyle = 'rgba(10,14,20,0.9)'; rr(ctx, 8, H - 206, W - 16, 196, 20); ctx.fill();
+  ctx.fillStyle = '#ffd24a'; ctx.font = '900 22px system-ui'; ctx.fillText('🔗 CONNECT ' + (P.o.home ? P.o.n + ' BASE' : 'FORWARD BASE ' + P.o.n), W / 2 - 20, H - 186);
+  ctx.fillStyle = '#fff'; ctx.font = '800 18px system-ui'; { const t = SIDE_NAME[pl.k] + ' side  →  ' + baseTag(pl.to) + ' ' + SIDE_NAME[pl.m.slice(-1)] + ' gate  ·  ' + Math.round(pl.len / 10) + ' m'; ctx.font = '800 ' + Math.min(18, 18 * (W - 120) / ctx.measureText(t).width) + 'px system-ui'; ctx.fillText(t, W / 2 - 22, H - 158); }
+  ctx.fillStyle = '#bbb'; ctx.font = '700 14px system-ui'; ctx.fillText(pickFar() ? 'Tap a 🔗 base to join it · tap again = other way' : '① tap a 🔵 arrow (start)   ② tap a 🔗 ring (join)', W / 2, H - 107);
+  { const N = netGroups(); ctx.fillStyle = '#9fe8a0'; ctx.font = '800 14px system-ui'; ctx.fillText(N.best > 1 ? N.best + ' of ' + N.total + ' bases connected · ' + netNext() : N.total + ' bases to connect · ' + netNext(), W / 2 - 24, H - 133); }
   const btn = (r, col, txt, f) => { ctx.fillStyle = col; rr(ctx, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 16); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = f; ctx.fillText(txt, r.x, r.y + 1); };
   btn(B.prev, 'rgba(60,70,90,0.95)', '◀', '900 26px system-ui'); btn(B.next, 'rgba(60,70,90,0.95)', '▶', '900 26px system-ui');
   btn(B.build, ok ? 'rgba(40,150,60,0.96)' : 'rgba(90,90,90,0.9)', 'BUILD  ● ' + cost, '900 22px system-ui');
   btn(B.close, 'rgba(160,50,50,0.95)', '✕', '900 24px system-ui');
+  btn(B.view, 'rgba(30,60,110,0.95)', P.view === 'all' ? '🎯 My route' : '🗺 All bases', '900 17px system-ui');
+  btn(B.out, 'rgba(30,60,110,0.95)', '−', '900 28px system-ui'); btn(B.in, 'rgba(30,60,110,0.95)', '+', '900 28px system-ui');
+  const n = String(Math.round(g.coins)); ctx.font = '900 24px system-ui'; const tw = ctx.measureText(n).width; ctx.fillStyle = 'rgba(10,14,20,0.8)'; rr(ctx, W - tw - 62, 16, tw + 50, 38, 19); ctx.fill(); coinIcon(W - tw - 40, 35, 12); ctx.fillStyle = '#ffe680'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(n, W - 22, 36);
   ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
 const carryBtns = () => ({ place: { x: W / 2 - 40, y: H - 150, w: 210, h: 60 }, cancel: { x: W / 2 + 112, y: H - 150, w: 60, h: 60 } });
@@ -2183,12 +2216,14 @@ function heroRepair(dt) {
 // forward squad: whatever is inside or at the forward base
 function fwdThreat(s) {
   // its own base and corridor first; once linked, it also runs to help the main base and the other linked bases
-  let best = null, bd = 1e9; const B = s.home.ob;
+  let best = null, bd = 1e9; const B = s.home.ob, stay = staysHome(s, B), bx = (B.x0 + B.x1) / 2, by = (B.y0 + B.y1) / 2;
   for (const z of g.zombies) {
     if (z.hp <= 0 || z.type === 'nest') continue;
     let d;
-    if (z.x > B.x0 - 140 && z.x < B.x1 + 140 && z.y > B.y0 - 140 && z.y < B.y1 + 140) d = dist(s, z) - 400;
+    if (z.x > B.x0 - 140 && z.x < B.x1 + 140 && z.y > B.y0 - 140 && z.y < B.y1 + 140) d = dist(s, z) - 1600;
+    else if (Math.hypot(z.x - bx, z.y - by) > (stay ? 480 : HELP_R)) continue;
     else if (inNet(B) && z.net && netPoint(z, B)) d = dist(s, z) - 200;
+    else if (stay) continue;
     else if (toMain(B) && nearMain(z)) d = dist(s, z) + (inside(z) ? -100 : 200);
     else if (inNet(B) && z.net && rootOf(B) === z.root) d = dist(s, z) + 400;
     else continue;
@@ -2861,7 +2896,7 @@ function currentPads() {
   if (g.expanded && g.areas.size > 1 && fwdOf('main') < Math.min(OB_MAX, roomLvl('command')) && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + fwdOf('main'), kind: 'obkit', parent: 'main', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (fwdOf('main') + 1) + '/' + OB_MAX });
   if (!(g.carry && g.carry.kind === 'ob')) for (const H of liveBases()) if (fwdOf(H.id) < HOME_FWD) out.push({ id: 'obkit' + H.id + fwdOf(H.id), kind: 'obkit', parent: H.id, x: Math.round((H.x0 + H.x1) / 2 - 170), y: Math.round((H.y0 + H.y1) / 2 + 10), cost: obCost(), name: 'Forward Base ' + (fwdOf(H.id) + 1) + '/' + HOME_FWD });
   for (const st of SITES) if (g.areas.has(st.area.id) && !baseOf(st.area)) out.push({ id: 'site' + st.area.id, kind: 'site', area: st.area, x: st.x, y: st.y, cost: st.cost, name: 'Found ' + st.area.name + ' Base' });
-  for (const o of g.obs) { if (!inNet(o)) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
+  for (const o of g.obs) { if (!inNet(o)) out.push(...o.postPads.filter(q => !g.done.has(q.id))); { const L = o.pads.filter(q => !g.done.has(q.id)), sq = L.find(q => q.kind === 'fsquad'); out.push(...(sq ? [sq, ...L.filter(q => q !== sq).slice(0, 1)] : L.slice(0, 2))); }   // the squad pad comes first
     if (o.lvl < 3 && o.pads.every(q => g.done.has(q.id))) out.push({ id: o.id + 'up' + (o.lvl + 1), kind: 'obup', ob: o.id, x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2 + 8, cost: obUpCost(o), name: 'Upgrade Base ' + '★'.repeat(o.lvl + 1) }); }
   const next = STEPS.filter(q => !g.done.has(q.id) && (!q.route || g.routes.includes(q.route)) && (!q.id.match(/^(wL3|wR3|barracks2|t7|t8)$/) || g.expanded)).slice(0, 2);
   out.push(...next);
@@ -4770,6 +4805,7 @@ function drawSquadMenu() {
   ctx.fillStyle = '#ddd'; ctx.font = '700 14px system-ui'; ctx.fillText('Tap anywhere else to close', W / 2, H * 0.5 + (stoneOf() ? 254 : 170)); ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
 function drawHUD(pads) {
+  if (g.pick) { drawPickHUD(); return; }   // planning a route: nothing else over the map
   drawStrikeBtn();
   drawMissPills();
   drawRadio();
@@ -5221,13 +5257,19 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointermove', e => {
   if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, toLocal(e));
+  if (state === 'play' && g && g.pick) {
+    const P = g.pick;
+    if (pinch && touches.size === 2) { const [a, b] = [...touches.values()], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; if (P.pin) { g.cam.x -= (x - P.pin.x) / ZOOM; g.cam.y -= (y - P.pin.y) / ZOOM; } P.pin = { x, y }; pickZoom(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, x, y); if (P.down) P.down.moved = true; }
+    else if (P.down && touches.size === 1) { const p = toLocal(e), D = P.down; if (D.moved || Math.hypot(p.x - D.x, p.y - D.y) > 9) { if (D.moved) { g.cam.x -= (p.x - D.lx) / ZOOM; g.cam.y -= (p.y - D.ly) / ZOOM; } D.moved = true; D.lx = p.x; D.ly = p.y; P.view = 'free'; } }
+    return;
+  }
   if (pinch && touches.size === 2) { const [a, b] = [...touches.values()]; setZoom(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); }
 });
 const endTouch = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; };
 canvas.addEventListener('pointerup', endTouch); canvas.addEventListener('pointercancel', endTouch);
-canvas.addEventListener('wheel', e => { if (state === 'play') { e.preventDefault(); setZoom(ZOOM * (e.deltaY > 0 ? 0.92 : 1.08)); } }, { passive: false });
+canvas.addEventListener('wheel', e => { if (state === 'play') { e.preventDefault(); if (g.pick) { const p = toLocal(e); pickZoom(ZOOM * (e.deltaY > 0 ? 0.88 : 1.14), p.x, p.y); return; } setZoom(ZOOM * (e.deltaY > 0 ? 0.92 : 1.08)); } }, { passive: false });
 canvas.addEventListener('pointermove', e => { if (state === 'play' && g && g.pick && g.pick.drag) pickPoint(toLocal(e), false); });
-canvas.addEventListener('pointerup', () => { if (g && g.pick) g.pick.drag = false; });
+canvas.addEventListener('pointerup', e => { const P = g && g.pick; if (!P) return; P.drag = false; P.pin = null; const D = P.down; if (D && !D.moved && touches.size === 0) pickPoint(toLocal(e), true); if (D && touches.size === 1) { const [a] = [...touches.values()]; D.moved = true; D.lx = a.x; D.ly = a.y; } else P.down = null; });
 canvas.addEventListener('pointermove', e => { if (g && g.joy && g.joy.on && g.joy.id === e.pointerId) { const p = toLocal(e); g.joy.x = p.x; g.joy.y = p.y; } });
 // a quick tap (not a drag) that landed on the LT opens his orders
 let tapAt = null;
