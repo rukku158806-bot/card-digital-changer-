@@ -165,11 +165,25 @@ const fwdCount = () => g.obs.filter(o => !o.home).length;
 const fwdOf = key => g.obs.filter(o => !o.home && (o.parent || 'main') === key).length + (key === 'main' ? 0 : (obOf(key) || {}).merged || 0);
 const HOME_FWD = 2, MERGE_GAP = 320;
 const obCost = () => 250 + 150 * fwdCount();
-const obOf = id => g.obs.find(o => o.id === id);
+const obOf = id => g.obs.find(o => o.id === id) || ((g.xl || []).find(c => c.id === id) || {}).base;
+// every corridor: a base's first one sits on the base itself (o.link), any more are in g.xl as { id, base, link }
+const links = () => [...g.obs.filter(o => o.link), ...(g.xl || [])];
+const linkFrom = c => c.base || c;
+// groups of bases joined by corridors
+let NETC = null;
+function netGroups() {
+  if (NETC && NETC.g === g && NETC.t === g.time && NETC.n === g.obs.length) return NETC;
+  const par = new Map([['main', 'main'], ...g.obs.map(o => [o, o])]), find = n => { while (par.get(n) !== n) { if (!par.has(n)) return n; n = par.get(n); } return n; };
+  for (const c of links()) { const a = find(linkFrom(c)), b = find(c.link.to || 'main'); if (a !== b) par.set(a, b); }
+  const size = new Map(), of = new Map(); for (const n of par.keys()) { const r = find(n); of.set(n, r); size.set(r, (size.get(r) || 0) + 1); }
+  return NETC = { g, t: g.time, n: g.obs.length, of, size, best: Math.max(...size.values()), total: par.size };
+}
+const netCount = () => { const n = netGroups().best; return n > 1 ? n : 0; };   // how many bases the biggest connected group has, the main base included
+const allJoined = () => { const N = netGroups(); return N.best === N.total; };
 const OB_LVL = [null, { hp: 1, dmg: 1 }, { hp: 1.7, dmg: 1.25 }, { hp: 2.5, dmg: 1.5 }];
 const obUpCost = o => [0, 450, 900][o.lvl];
 // every link makes the whole connected network harder to break into: +25% walls and gates per link, up to double
-const netMul = () => 1 + 0.25 * Math.min(4, g.obs.filter(o => o.link).length);
+const netMul = () => 1 + 0.25 * Math.min(4, links().length);
 const BRACE_MAX = 3, braceCost = id => 15 * (1 + ((g.brace || {})[id] || 0));   // the LT and Stone reinforce walls: +20% each time, three times
 const wallMax = id => { const q = SEC[id], o = q && q.ob && obOf(q.ob); return Math.round((q && q.cp ? 1.5 : 1) * (1 + 0.2 * ((g.brace || {})[id] || 0)) * (1 + 0.25 * perk('walls')) * WALL_HP[g.wallLvl] * (o ? OB_LVL[o.lvl].hp * (o.home ? 1.6 : 1) : 1) * (!o || inNet(o) ? netMul() : 1)); };
 function refreshNet() {
@@ -182,16 +196,28 @@ const obGate = o => { const el = g.electric || o.lvl >= 2, hp = Math.round((el ?
 function obFits(b, self) {
   if (b.x0 < MX0 + 60 || b.y0 < MY0 + 60 || b.x1 > MX1 - 60 || b.y1 > MY1 - 60) return false;
   if (b.x1 > C.x0 - 110 && b.x0 < C.x1 + 110 && b.y1 > C.y0 - 110 && b.y0 < EXP_Y1 + 60) return false;
-  if (g.obs.some(o => o !== self && o.link && o.link.to !== self && o.link.rects.some(r => rectsOverlap(b, r, 40)))) return false;
+  if (links().some(c => linkFrom(c) !== self && c.link.to !== self && c.link.rects.some(r => rectsOverlap(b, r, 40)))) return false;
   if (nestNear(b, 140)) return false;
   return !g.obs.some(o => o !== self && b.x1 > o.x0 - 60 && b.x0 < o.x1 + 60 && b.y1 > o.y0 - 60 && b.y0 < o.y1 + 60);
 }
-function relink(q) {
-  const k = q.link.k, tid = q.link.to ? q.link.to.id : null;
-  for (let i = SECTIONS.length - 1; i >= 0; i--) if (SECTIONS[i].ob === q.id && SECTIONS[i].link) { const id = SECTIONS[i].id; delete SEC[id]; g.walls.delete(id); delete g.wallHp[id]; g.wallLost.delete(id); SECTIONS.splice(i, 1); }
-  q.link = null;
-  const all = Object.values(planLinks(q, true)).flat(), same = all.filter(p => (p.to ? p.to.id : null) === tid).sort((a, b) => (a.k === k ? 0 : 1) - (b.k === k ? 0 : 1) || a.len - b.len);
-  const pl = same[0] || planLink(q); if (pl) { buildLink(q, pl); for (const w of SECTIONS) if (w.ob === q.id && w.link && !g.walls.has(w.id)) raiseWall(w.id); }
+function dropLink(c) {
+  for (let i = SECTIONS.length - 1; i >= 0; i--) if (SECTIONS[i].ob === c.id && SECTIONS[i].link) { const id = SECTIONS[i].id; delete SEC[id]; g.walls.delete(id); delete g.wallHp[id]; g.wallLost.delete(id); if (g.brace) delete g.brace[id]; SECTIONS.splice(i, 1); }
+  if (c.base) g.xl = g.xl.filter(q => q !== c); else c.link = null; NETC = null; NAV.kt = -1;
+}
+// build a corridor for base o: its first one, or an extra one
+function joinBase(o, pl) {
+  let c = o; if (o.link) { g.xl = g.xl || []; g.xlN = (g.xlN || 0) + 1; c = { id: 'x' + g.xlN, base: o, link: null }; g.xl.push(c); }
+  buildLink(c, pl); for (const w of SECTIONS) if (w.ob === c.id && w.link && !g.walls.has(w.id)) raiseWall(w.id); NETC = null; return c;
+}
+// a base's walls moved: every corridor that touches it is laid again to the new gates
+function rejoin(o) {
+  const L = links().filter(c => linkFrom(c) === o || c.link.to === o), redo = L.map(c => ({ from: linkFrom(c), to: c.link.to || null, k: c.link.k, m: c.link.m })), seen = new Set();
+  for (const c of L) dropLink(c);
+  for (const r of redo) {
+    const key = [r.from.id, r.to ? r.to.id : 'main'].sort().join(); if (r.from === r.to || seen.has(key) || !g.obs.includes(r.from) || (r.to && !g.obs.includes(r.to))) continue; seen.add(key);
+    const all = linkRoutes(r.from), same = all.filter(q => (q.to || null) === r.to).sort((a, b) => (a.k === r.k ? 0 : 1) + (a.m === r.m ? 0 : 1) - (b.k === r.k ? 0 : 1) - (b.m === r.m ? 0 : 1) || a.len - b.len), pl = same[0] || all[0];
+    if (pl) joinBase(r.from, pl);
+  }
 }
 function obClear(o) {
   for (let i = SECTIONS.length - 1; i >= 0; i--) if (SECTIONS[i].ob === o.id) { const id = SECTIONS[i].id; delete SEC[id]; g.walls.delete(id); delete g.wallHp[id]; delete g.wallPop[id]; g.wallLost.delete(id); SECTIONS.splice(i, 1); }
@@ -204,11 +230,7 @@ function growOutpost(o, w, h) {
   for (const [sx, sy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const b = obBox(cx + sx * dx, cy + sy * dy, w, h); if (obFits(b, o)) { nb = b; break; } }
   if (!nb) return false;
   const old = { x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1 };
-  const hadLink = !!o.link;
-  obClear(o); Object.assign(o, nb); obGeometry(o);
-  if (hadLink) { const k = o.link.k, m = o.link.m; o.link = null; const pl = planLink(o, k, m) || planLink(o, null, m) || planLink(o); if (pl) buildLink(o, pl); }
-  // bases linked to this one re-route their corridors to its new walls
-  for (const q of g.obs) if (q.link && q.link.to === o) relink(q);
+  obClear(o); Object.assign(o, nb); obGeometry(o); rejoin(o);
   // its own guns and pads spread out with the walls
   const remap = q => { q.x = Math.round(o.x0 + (q.x - old.x0) * (o.x1 - o.x0) / (old.x1 - old.x0)); q.y = Math.round(o.y0 + (q.y - old.y0) * (o.y1 - o.y0) / (old.y1 - old.y0)); };
   for (const st of g.structs) if (st.kind === 'tower' && st.ob === o.id && !st.carried) remap(st);
@@ -244,12 +266,12 @@ function upgradeOutpost(o) {
   g.banner = { text: (o.home ? o.n + ' BASE ' : 'FORWARD BASE ' + o.n + ' ') + '★'.repeat(o.lvl) + '!', t: 0, col: '#ffd24a', sub: (grew ? 'BASE GROWS · ' : '') + (o.lvl === 2 ? 'STEEL WALLS · ELECTRIC GATES · GUNS +25% · NEW TESLA SLOT' : 'SPIKED WALLS · GUNS +50% · NEW MISSILE SLOT · +2 SOLDIERS') };
   if (!o.home) tryMerge(o);
 }
-const obOn = o => !!o.link || o.posts.every(id => g.structs.some(s => s.sid === id && !s.broken));
+const obOn = o => inNet(o) || o.posts.every(id => g.structs.some(s => s.sid === id && !s.broken));
 const obAt = (x, y) => g.obs.find(o => x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1);
 const obBox = (x, y, w = OB_W, h = OB_H) => ({ x0: Math.round(x - w / 2), y0: Math.round(y - h / 2), x1: Math.round(x + w / 2), y1: Math.round(y + h / 2) });
 const OB_SIZE = [0, [320, 200], [440, 280], [520, 330]];
 // is a point inside (or within m of) a forward base or a corridor?
-const nearBases = (x, y, m) => g.obs.some(o => (x > o.x0 - m && x < o.x1 + m && y > o.y0 - m && y < o.y1 + m) || (o.link && o.link.rects.some(r => x > r.x0 - m && x < r.x1 + m && y > r.y0 - m && y < r.y1 + m)));
+const nearBases = (x, y, m) => g.obs.some(o => x > o.x0 - m && x < o.x1 + m && y > o.y0 - m && y < o.y1 + m) || links().some(c => c.link.rects.some(r => x > r.x0 - m && x < r.x1 + m && y > r.y0 - m && y < r.y1 + m));
 const nestNear = (B, m) => g.zombies.some(z => z.type === 'nest' && z.hp > 0 && z.x > B.x0 - m && z.x < B.x1 + m && z.y > B.y0 - m && z.y < B.y1 + m);
 const rectDist = (x, y, R) => Math.hypot(x - clamp(x, R.x, R.x + R.w), y - clamp(y, R.y, R.y + R.h));
 function obValid(b) {
@@ -260,7 +282,7 @@ function obValid(b) {
   if (b.x1 > C.x0 - 110 && b.x0 < C.x1 + 110 && b.y1 > C.y0 - 110 && b.y0 < EXP_Y1 + 60) return false;
   const M = mergeTarget(b);
   for (const o of g.obs) if (o !== (M && M.H) && b.x1 > o.x0 - 60 && b.x0 < o.x1 + 60 && b.y1 > o.y0 - 60 && b.y0 < o.y1 + 60) return false;
-  if (g.obs.some(o => o.link && o.link.rects.some(r => rectsOverlap(b, r, 40)))) return false;
+  if (links().some(c => c.link.rects.some(r => rectsOverlap(b, r, 40)))) return false;
   const inB = (x, y, k) => x > b.x0 - k && x < b.x1 + k && y > b.y0 - k && y < b.y1 + k;
   if (g.structs.some(s => !s.carried && inB(s.x, s.y, 40) && !(M && s.ob === M.H.id))) return false;
   if (g.zombies.some(z => z.hp > 0 && inB(z.x, z.y, z.type === 'nest' ? 120 : 10))) return false;
@@ -288,14 +310,14 @@ function tryMerge(F) {
   const M = mergeTarget(F, F); if (!M) return false;
   const { H, U } = M;
   // the forward base's walls come down; the home base's walls go up around both
-  for (const q of g.obs) if (q.link && q.link.to === F) q.link.to = H;
+  for (const c of links()) { if (c.link.to === F) c.link.to = H; if (c.base === F) c.base = H; }
+  if (F.link) { g.xl = g.xl || []; g.xlN = (g.xlN || 0) + 1; g.xl.push({ id: 'x' + g.xlN, base: H, link: F.link }); F.link = null; }
+  NETC = null;
   obClear(F); g.obs.splice(g.obs.indexOf(F), 1);
-  const hadLink = !!H.link, k = hadLink && H.link.k, m = hadLink && H.link.m;
   obClear(H); Object.assign(H, U); obGeometry(H);
   for (const q of SECTIONS) if (q.ob === H.id) raiseWall(q.id);
   for (const kk of 'NSWE') g.gates[H.id + kk] = obGate(H);
-  if (hadLink) { H.link = null; const pl = planLink(H, k, m) || planLink(H, null, m) || planLink(H); if (pl) buildLink(H, pl); }
-  for (const q of g.obs) if (q.link && q.link.to === H) relink(q);
+  rejoin(H);
   // its guns, posts, pads and soldiers join the home base
   for (const st of g.structs) if (st.ob === F.id) st.ob = H.id;
   for (const q of F.pads) if (!g.done.has(q.id)) { q.ob = H.id; H.pads.push(q); }
@@ -394,7 +416,8 @@ function linkOk(P, o, tgt) {
     if (nestNear(R, 120)) return false;
     if ((i > 0 || tgt) && rectsOverlap(R, MB, -2)) return false;
     if (i < P.length - 2 && rectsOverlap(R, o, -2)) return false;
-    for (const q of g.obs) { if (q === o) continue; if (q === tgt ? i > 0 && rectsOverlap(R, q, -2) : rectsOverlap(R, q, 20)) return false; if (q.link && q.link.rects.some(r => rectsOverlap(R, r, 10))) return false; }
+    for (const q of g.obs) { if (q === o) continue; if (q === tgt ? i > 0 && rectsOverlap(R, q, -2) : rectsOverlap(R, q, 10)) return false; }
+    if (links().some(c => c.link.rects.some(r => rectsOverlap(R, r, 10)))) return false;
   }
   return true;
 }
@@ -402,9 +425,9 @@ function planLinks(o, raw) {
   const best = {}, all = {};
   const cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2;
   const tg = [['N', 0, -1, null], ['W', -1, 0, null], ['E', 1, 0, null]];
-  for (const q of g.obs) if (q !== o && !(q.link && q.link.to === o)) for (const [kk, x, y] of [['N', 0, -1], ['S', 0, 1], ['W', -1, 0], ['E', 1, 0]]) tg.push([q.id + kk, x, y, q]);
+  for (const q of g.obs) if (q !== o) for (const [kk, x, y] of [['N', 0, -1], ['S', 0, 1], ['W', -1, 0], ['E', 1, 0]]) tg.push([q.id + kk, x, y, q]);
   for (const [m, mx, my, to] of tg) for (const [k, kx, ky] of [['N', 0, -1], ['S', 0, 1], ['W', -1, 0], ['E', 1, 0]]) {
-    if (linkOpen(m)) continue;
+    if (linkOpen(m) || linkOpen(o.id + k)) continue;
     const G = GATES[m]; if (!G) continue;
     const S = my < 0 ? [G.x + G.w / 2, G.y] : my > 0 ? [G.x + G.w / 2, G.y + G.h] : mx < 0 ? [G.x, G.y + G.h / 2] : [G.x + G.w, G.y + G.h / 2];
     const E = k === 'N' ? [cx, o.y0] : k === 'S' ? [cx, o.y1] : k === 'W' ? [o.x0, cy] : [o.x1, cy];
@@ -418,6 +441,64 @@ function planLinks(o, raw) {
   if (raw) return all;
   for (const k in all) { const L = all[k].sort((a, b) => a.len - b.len), i = ((o.route && o.route[k]) || 0) % L.length; best[k] = Object.assign({ i, n: L.length }, L[i]); }
   return best;
+}
+// the route finder: goes round bases, corridors, nests and empty base sites with as many corners as it takes.
+// It searches a grid made of the lines that just clear every obstacle, once for each free side of the base
+function findRoutes(o, want, noNest) {
+  const D = LINK_D + 11, ob = [], add = (b, m = D) => ob.push([b.x0 - m, b.y0 - m, b.x1 + m, b.y1 + m]);
+  add({ x0: C.x0, x1: C.x1, y0: C.y0, y1: EXP_Y1 }); for (const q of g.obs) add(q); for (const c of links()) for (const r of c.link.rects) add(r);
+  if (!noNest) for (const z of g.zombies) if (z.type === 'nest' && z.hp > 0) add({ x0: z.x, x1: z.x, y0: z.y, y1: z.y }, LINK_D + 122);
+  for (const q of SITES) if (!baseOf(q.area)) add(obBox(q.x, q.y, BASE_W, BASE_H));
+  const bx0 = MX0 + 41 + LINK_D, bx1 = MX1 - 41 - LINK_D, by0 = MY0 + 41 + LINK_D, by1 = MY1 - 41 - LINK_D, DIR = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
+  const end = (id, k) => { const G = GATES[id]; if (!G || linkOpen(id)) return null; const [dx, dy] = DIR[k], p = [dx > 0 ? G.x + G.w : dx < 0 ? G.x : G.x + G.w / 2, dy > 0 ? G.y + G.h : dy < 0 ? G.y : G.y + G.h / 2], q = [p[0] + dx * 80, p[1] + dy * 80]; return q[0] < bx0 || q[0] > bx1 || q[1] < by0 || q[1] > by1 || ob.some(b => q[0] > b[0] && q[0] < b[2] && q[1] > b[1] && q[1] < b[3]) ? null : { id, k, p, q, dx, dy }; };
+  const from = [...'NSWE'].map(k => end(o.id + k, k)).filter(Boolean), to = [];
+  if (want(null)) for (const k of 'NWE') { const e = end(k, k); if (e) to.push(Object.assign(e, { to: null })); }
+  for (const q of g.obs) if (q !== o && want(q)) for (const k of 'NSWE') { const e = end(q.id + k, k); if (e) to.push(Object.assign(e, { to: q })); }
+  if (!from.length || !to.length) return [];
+  const uniq = (a, lo, hi) => [...new Set(a.filter(v => v >= lo && v <= hi))].sort((x, y) => x - y);
+  const xs = uniq([bx0, bx1, ...ob.flatMap(b => [b[0], b[2]]), ...[...from, ...to].map(e => e.q[0])], bx0, bx1), ys = uniq([by0, by1, ...ob.flatMap(b => [b[1], b[3]]), ...[...from, ...to].map(e => e.q[1])], by0, by1);
+  const W_ = xs.length, H_ = ys.length, ix = new Map(xs.map((v, i) => [v, i])), iy = new Map(ys.map((v, i) => [v, i])), HB = new Uint8Array(W_ * H_), VB = new Uint8Array(W_ * H_);
+  for (const [x0, y0, x1, y1] of ob) for (let j = 0; j < H_; j++) for (let i = 0; i < W_; i++) {
+    if (ys[j] > y0 && ys[j] < y1 && i < W_ - 1 && xs[i] < x1 && xs[i + 1] > x0) HB[j * W_ + i] = 1;
+    if (xs[i] > x0 && xs[i] < x1 && j < H_ - 1 && ys[j] < y1 && ys[j + 1] > y0) VB[j * W_ + i] = 1;
+  }
+  const V = [[0, -1], [1, 0], [0, 1], [-1, 0]], dOf = (dx, dy) => V.findIndex(v => v[0] === dx && v[1] === dy), TURN = 170, out = [];
+  for (const f of from) {
+    const n = W_ * H_ * 4, G = new Float64Array(n).fill(1e9), pr = new Int32Array(n).fill(-1), heap = [];
+    const push = (v, st) => { heap.push([v, st]); let k = heap.length - 1; while (k) { const q = (k - 1) >> 1; if (heap[q][0] <= heap[k][0]) break; const t = heap[q]; heap[q] = heap[k]; heap[k] = t; k = q; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { let m = k; const l = 2 * k + 1; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (l + 1 < heap.length && heap[l + 1][0] < heap[m][0]) m = l + 1; if (m === k) break; const t = heap[m]; heap[m] = heap[k]; heap[k] = t; k = m; } } return top; };
+    const s0 = (iy.get(f.q[1]) * W_ + ix.get(f.q[0])) * 4 + dOf(f.dx, f.dy); G[s0] = 0; push(0, s0);
+    while (heap.length) {
+      const [v, st] = pop(); if (v > G[st]) continue; const d = st & 3, c = st >> 2, i = c % W_, j = (c / W_) | 0;
+      for (let e = 0; e < 4; e++) {
+        if (e === ((d + 2) & 3)) continue; const a = i + V[e][0], b = j + V[e][1]; if (a < 0 || b < 0 || a >= W_ || b >= H_) continue;
+        if (e === 1 ? HB[c] : e === 3 ? HB[c - 1] : e === 2 ? VB[c] : VB[c - W_]) continue;
+        const nv = v + Math.abs(xs[a] - xs[i]) + Math.abs(ys[b] - ys[j]) + (e === d ? 0 : TURN), ns = (b * W_ + a) * 4 + e; if (nv < G[ns]) { G[ns] = nv; pr[ns] = st; push(nv, ns); }
+      }
+    }
+    for (const t of to) {
+      const c = iy.get(t.q[1]) * W_ + ix.get(t.q[0]), inn = dOf(-t.dx, -t.dy); let bs = -1, bv = 1e9;
+      for (let d = 0; d < 4; d++) { if (d === ((inn + 2) & 3)) continue; const v = G[c * 4 + d] + (d === inn ? 0 : TURN); if (v < bv) { bv = v; bs = c * 4 + d; } }
+      if (bs < 0) continue;
+      const P = [t.p]; for (let st = bs; st >= 0; st = pr[st]) { const q = st >> 2; P.push([xs[q % W_], ys[(q / W_) | 0]]); } P.push(f.p);
+      const L = cleanPath(P); if (!L || !uTurnOk(L)) continue;
+      let len = 0; for (let i = 1; i < L.length; i++) len += Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]);
+      if (noNest || linkOk(L, o, t.to)) out.push({ pts: L, len, m: t.id, k: f.k, to: t.to });
+    }
+  }
+  return out;
+}
+// a tight U-turn would fold a corridor's own walls over each other
+function uTurnOk(P) {
+  for (let i = 1; i < P.length - 2; i++) { const a = P[i - 1], b = P[i], c = P[i + 1], d = P[i + 2], t1 = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), t2 = (c[0] - b[0]) * (d[1] - c[1]) - (c[1] - b[1]) * (d[0] - c[0]); if (t1 * t2 > 0 && Math.hypot(c[0] - b[0], c[1] - b[1]) < 2 * LINK_D + 14) return false; }
+  return true;
+}
+// every way base o can reach a base it isn't connected to yet
+function linkRoutes(o) {
+  NETC = null; const N = netGroups(), mine = N.of.get(o), other = q => N.of.get(q || 'main') !== mine;
+  const L = Object.values(planLinks(o, true)).flat().filter(q => other(q.to) && uTurnOk(q.pts)), have = new Set(L.map(q => q.k + q.m));
+  for (const r of findRoutes(o, other)) if (!have.has(r.k + r.m)) L.push(r);
+  return L.sort((a, b) => a.len - b.len);
 }
 const planLink = (o, k, m) => { if (m) { const L = Object.values(planLinks(o, true)).flat().filter(p => p.m === m && (!k || p.k === k)).sort((a, b) => a.len - b.len); return L[0] || null; } const all = planLinks(o); if (k) return all[k] || null; return Object.values(all).sort((a, b) => a.len - b.len)[0] || null; };
 const gateName = m => GATES[m] && GATES[m].ob ? 'Base ' + obOf(GATES[m].ob).n + ' ' + SIDE_NAME[m.slice(-1)] : SIDE_NAME[m] + ' gate';
@@ -433,12 +514,12 @@ function buildLink(o, plan) {
       const A = off[i], B = off[i + 1], horiz = A[1] === B[1], len = Math.abs(horiz ? B[0] - A[0] : B[1] - A[1]), pieces = Math.max(1, Math.round(len / 140)), sx = Math.sign(B[0] - A[0]), sy = Math.sign(B[1] - A[1]);
       for (let k = 0; k < pieces; k++) {
         const a = [A[0] + sx * len * k / pieces, A[1] + sy * len * k / pieces], b = [A[0] + sx * len * (k + 1) / pieces, A[1] + sy * len * (k + 1) / pieces];
-        const q = { id: o.id + 'K' + (n++), side: horiz ? 'top' : 'left', x: Math.min(a[0], b[0]) - t / 2, y: Math.min(a[1], b[1]) - t / 2, w: Math.abs(b[0] - a[0]) + t, h: Math.abs(b[1] - a[1]) + t, fwd: true, ob: o.id, link: true, box: o };
+        const q = { id: o.id + 'K' + (n++), side: horiz ? 'top' : 'left', x: Math.min(a[0], b[0]) - t / 2, y: Math.min(a[1], b[1]) - t / 2, w: Math.abs(b[0] - a[0]) + t, h: Math.abs(b[1] - a[1]) + t, fwd: true, ob: o.id, link: true, box: linkFrom(o) };
         SECTIONS.push(q); SEC[q.id] = q; placeSection(q);
       }
     }
   }
-  const lp = [GATES[plan.m].inn, ...P, GATES[o.id + plan.k].inn];
+  const lp = [GATES[plan.m].inn, ...P, GATES[linkFrom(o).id + plan.k].inn];
   let len = 0; for (let i = 1; i < lp.length; i++) len += Math.hypot(lp[i][0] - lp[i - 1][0], lp[i][1] - lp[i - 1][1]);
   o.link = { pts: P, m: plan.m, k: plan.k, to: plan.to || null, lp, len, rects: P.slice(1).map((b, i) => legRect(P[i], b, d)) };
   // towers and posts under the new walls move into the corridor
@@ -557,11 +638,11 @@ function fixLinkIds() {
 }
 function linkDoors() {
   fixLinkIds();
-  for (const o of g.obs) if (o.link && cutChecks(o) && !o.cpSaid) { o.cpSaid = true; const q = SECTIONS.find(q => q.ob === o.id && q.cp); g.texts.push({ x: q.x + q.w / 2, y: q.y - 90, text: '🚧 Checkpoint on the road', t: -1 }); }
+  for (const o of links()) if (cutChecks(o) && !o.cpSaid) { o.cpSaid = true; const q = SECTIONS.find(q => q.ob === o.id && q.cp); g.texts.push({ x: q.x + q.w / 2, y: q.y - 90, text: '🚧 Checkpoint on the road', t: -1 }); }
   // no gates anywhere else: doors from older saves become plain wall again
   for (const q of SECTIONS) if (q.door && !q.cp) { delete q.door; q.op = 0; NAV.kt = -1; }
   // trees and rocks don't stand in a corridor or through its walls
-  const n = scenery.length, L = g.obs.filter(o => o.link); if (L.length) scenery = scenery.filter(t => !L.some(o => linkParam(o, t.x, t.y)[1] < LINK_D + 38)); if (scenery.length !== n) sceneryVer++;
+  const n = scenery.length, L = links(); if (L.length) scenery = scenery.filter(t => !L.some(o => linkParam(o, t.x, t.y)[1] < LINK_D + 38)); if (scenery.length !== n) sceneryVer++;
 }
 // checkpoint barriers lift when one of yours is close
 function updateDoors(dt) {
@@ -587,46 +668,42 @@ function linkPoint(o, t) {
   return P[P.length - 1];
 }
 // bases form a tree: each linked base's corridor runs to its parent (the main base, or another forward base)
-const inNet = o => !!o.link || g.obs.some(q => q.link && q.link.to === o);
-const parentOf = o => o.link ? (o.link.to || 'main') : null;
-function toMain(o) { for (let n = o, k = 0; n && k < 8; k++) { const p = parentOf(n); if (p === 'main') return true; n = p; } return false; }
-// is base n o itself or further out along o's branch?
-function under(n, o) { for (let k = 0; n && n !== 'main' && k < 8; k++) { if (n === o) return true; n = parentOf(n); } return false; }
+const inNet = o => !!o.link || links().some(c => c.link.to === o || c.base === o);
+const rootOf = n => netGroups().of.get(n);
+const toMain = o => rootOf(o) === rootOf('main');
 // which part of the linked network a point is in: the main base, a linked base, or along a corridor
 function zoneAt(x, y) {
   if (x > C.x0 && x < C.x1 && y > C.y0 && y < C.y1) return { n: 'main' };
   for (const o of g.obs) if (inNet(o) && x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1) return { n: o };
-  for (const o of g.obs) { if (!o.link) continue; const [t, d] = linkParam(o, x, y); if (d < LINK_D) return { c: o, t }; }
+  for (const c of links()) { const [t, d] = linkParam(c, x, y); if (d < LINK_D) return { c, t }; }
   return null;
 }
-const rootOf = n => { for (let k = 0; n && n !== 'main' && parentOf(n) && k < 8; k++) n = parentOf(n); return n; };
-const netNode = (x, y) => { const z = zoneAt(x, y); return z ? z.n || z.c : null; };
 // the next point to walk to so a soldier goes through gates and corridors instead of over walls
 function navTo(s, tx, ty) {
-  const sz = zoneAt(s.x, s.y), tz = zoneAt(tx, ty);
-  if (!sz || !tz) return [tx, ty];
-  const tn = tz.n || tz.c;                       // a corridor counts as part of the base at its far end
-  if (rootOf(sz.n || sz.c) !== rootOf(tn)) return [tx, ty];
-  if (sz.c) {                                     // in a corridor: walk along it towards the target
-    if (tz.c === sz.c) return Math.abs(sz.t - tz.t) < 60 ? [tx, ty] : linkPoint(sz.c, sz.t + Math.sign(tz.t - sz.t) * 70);
-    if (tz.n === sz.c) return sz.t > sz.c.link.len - 30 ? [tx, ty] : linkPoint(sz.c, sz.t + 70);
-    return under(tn, sz.c) ? linkPoint(sz.c, sz.t + 70) : sz.t > 30 ? linkPoint(sz.c, sz.t - 70) : linkPoint(sz.c, 0);
+  const sz = zoneAt(s.x, s.y), tz = zoneAt(tx, ty); if (!sz || !tz) return [tx, ty];
+  const L = links(), A = c => c.link.to || 'main', B = linkFrom, goal = tz.n ? [[tz.n, 0]] : [[A(tz.c), tz.t], [B(tz.c), tz.c.link.len - tz.t]];
+  if (rootOf(sz.n || B(sz.c)) !== rootOf(goal[0][0])) return [tx, ty];
+  if (sz.n && sz.n === tz.n) return [tx, ty];
+  if (sz.c && sz.c === tz.c) return Math.abs(sz.t - tz.t) < 60 ? [tx, ty] : linkPoint(sz.c, sz.t + Math.sign(tz.t - sz.t) * 70);
+  // shortest way through the corridors, measured back from where he is going
+  const D = new Map(goal), open = goal.map(q => q[0]);
+  while (open.length) { open.sort((a, b) => D.get(a) - D.get(b)); const n = open.shift(); for (const c of L) { const m = A(c) === n ? B(c) : B(c) === n ? A(c) : null; if (!m) continue; const v = D.get(n) + c.link.len; if (v < (D.has(m) ? D.get(m) : 1e9)) { D.set(m, v); open.push(m); } } }
+  if (sz.c) {
+    const c = sz.c, a = (D.has(A(c)) ? D.get(A(c)) : 1e9) + sz.t, b = (D.has(B(c)) ? D.get(B(c)) : 1e9) + c.link.len - sz.t, up = b < a;
+    if (up ? sz.t > c.link.len - 30 : sz.t < 30) { if (tz.n && tz.n === (up ? B(c) : A(c))) return [tx, ty]; } else return linkPoint(c, sz.t + (up ? 70 : -70));
   }
-  const N = sz.n;
-  if (N === tn) return [tx, ty];
-  // a branch further out holds the target: line up with that corridor's mouth, then follow it out
-  for (const c of g.obs) if (parentOf(c) === N && under(tn, c)) { const [lt, ld] = linkParam(c, s.x, s.y); return ld < 35 ? linkPoint(c, lt + 70) : c.link.lp[0]; }
-  // otherwise go back along this base's own corridor
-  if (N !== 'main' && N.link) { const [lt, ld] = linkParam(N, s.x, s.y); return ld < 35 ? linkPoint(N, lt - 70) : N.link.lp[N.link.lp.length - 1]; }
-  return [tx, ty];
+  const N = sz.n || (sz.t < 30 ? A(sz.c) : B(sz.c)); let best = null, bv = 1e9;
+  for (const c of L) { const a = A(c) === N, b = B(c) === N; if (!a && !b) continue; const v = c === tz.c ? (a ? tz.t : c.link.len - tz.t) : c.link.len + (D.has(a ? B(c) : A(c)) ? D.get(a ? B(c) : A(c)) : 1e9); if (v < bv) { bv = v; best = [c, a]; } }
+  if (!best) return [tx, ty];
+  const [c, a] = best, [lt, ld] = linkParam(c, s.x, s.y); return ld < 35 ? linkPoint(c, lt + (a ? 70 : -70)) : a ? c.link.lp[0] : c.link.lp[c.link.lp.length - 1];
 }
 // where to stand to fight a zombie that is at a linked outpost or in a corridor
 function netPoint(z, only) {
   for (const o of g.obs) {
     if (!inNet(o) || (only && o !== only)) continue;
     if (z.x > o.x0 - 100 && z.x < o.x1 + 100 && z.y > o.y0 - 100 && z.y < o.y1 + 100) return Object.assign([clamp(z.x, o.x0 + 50, o.x1 - 50), clamp(z.y, o.y0 + 45, o.y1 - 40)], { o });
-    if (!o.link) continue; const [t, d] = linkParam(o, z.x, z.y); if (d < LINK_D + 100) return Object.assign(linkPoint(o, t), { o });
   }
+  for (const c of links()) { const o = linkFrom(c); if (only && o !== only) continue; const [t, d] = linkParam(c, z.x, z.y); if (d < LINK_D + 100) return Object.assign(linkPoint(c, t), { o }); }
   return null;
 }
 // ---------- carrying: place a new outpost, or pick up a tower and set it down somewhere else ----------
@@ -646,11 +723,14 @@ function towerSpotOk(x, y, s) {
 const routeBtn = () => ({ x: W / 2, y: H - 225, w: 260, h: 56 });
 function linkNear() { return null; }
 // ---------- link planner: see every way a base can connect, tap one, build it ----------
-const canLink = o => !o.link && o.lvl >= 2 && o.posts.every(id => g.done.has(id));
+const canLink = o => o.lvl >= 2 && !allJoined() && (inNet(o) || o.posts.every(id => g.done.has(id)));
 function linkBase() { if (g.carry || g.pick || g.hero.dead) return null; const h = g.hero; return g.obs.find(o => canLink(o) && h.x > o.x0 - 60 && h.x < o.x1 + 60 && h.y > o.y0 - 60 && h.y < o.y1 + 60) || null; }
 function openPick(o) {
-  const opts = Object.values(planLinks(o, true)).flat().sort((a, b) => a.len - b.len);
-  if (!opts.length) { g.banner = { text: 'NO WAY THROUGH', t: 0, col: '#ff7a3a', sub: 'NOTHING CAN BE REACHED FROM THIS BASE RIGHT NOW' }; sfx('hit'); return; }
+  const opts = linkRoutes(o);
+  if (!opts.length) {
+    const N = netGroups(), full = [...'NSWE'].every(k => linkOpen(o.id + k)), nest = !full && findRoutes(o, q => N.of.get(q || 'main') !== N.of.get(o), true).length;
+    g.banner = { text: 'NO WAY THROUGH', t: 0, col: '#ff7a3a', sub: full ? 'ALL 4 SIDES ARE USED · CONNECT FROM ANOTHER BASE' : nest ? 'A ☣ NEST IS IN THE WAY · DESTROY IT FIRST' : 'TRY FROM ANOTHER ★★ BASE' }; sfx('hit'); return;
+  }
   g.pick = { o, opts, i: 0, k: opts[0].k, z0: ZOOM }; g.joy = null; sfx('pay');
 }
 const pickBtns = () => ({ prev: { x: 48, y: H - 150, w: 64, h: 60 }, next: { x: W - 48, y: H - 150, w: 64, h: 60 }, build: { x: W / 2, y: H - 150, w: 250, h: 60 }, close: { x: W - 40, y: H - 250, w: 56, h: 56 } });
@@ -662,9 +742,8 @@ function pickTap(p) {
   if (inR(B.build)) {
     const pl = P.opts[P.i], cost = linkCost(pl);
     if (g.coins < cost) { sfx('hit'); g.texts.push({ x: g.hero.x, y: g.hero.y - 100, text: 'Need ● ' + cost, t: 0 }); return; }
-    g.coins -= cost; const o = P.o; buildLink(o, pl);
-    for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id);
-    refreshNet(); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'WALLS +' + Math.round((netMul() - 1) * 100) + '% · LINKED BASE: +2 SOLDIERS, SOLDIERS +30%, TOWERS +25%' };
+    g.coins -= cost; joinBase(P.o, pl);
+    refreshNet(); { const N = netGroups(); g.banner = { text: allJoined() ? 'ALL BASES CONNECTED!' : 'BASES LINKED!', t: 0, col: '#7dff6a', sub: N.best + ' OF ' + N.total + ' BASES CONNECTED · WALLS +' + Math.round((netMul() - 1) * 100) + '% · ' + netNext().toUpperCase() }; }
     for (const q of g.obs) q._lp = null; closePick(); sfx('build'); buzz(50); return;
   }
   pickPoint(p, true);
@@ -737,9 +816,10 @@ function drawPickHUD() {
   const B = pickBtns(), pl = P.opts[P.i], cost = linkCost(pl), ok = g.coins >= cost;
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(10,14,20,0.78)'; rr(ctx, 12, H - 300, W - 24, 196, 20); ctx.fill();
-  ctx.fillStyle = '#ffd24a'; ctx.font = '900 22px system-ui'; ctx.fillText('🔗 CONNECT ' + (P.o.home ? P.o.n + ' BASE' : 'FORWARD BASE ' + P.o.n), W / 2 - 20, H - 272);
-  ctx.fillStyle = '#fff'; ctx.font = '800 18px system-ui'; ctx.fillText(SIDE_NAME[pl.k] + ' side  →  ' + gateName(pl.m) + '  ·  ' + Math.round(pl.len / 10) + ' m', W / 2, H - 236);
-  ctx.fillStyle = '#bbb'; ctx.font = '700 14px system-ui'; ctx.fillText('① tap a 🔵 arrow (start)   ② tap a 🔗 ring (join) · tap again = other way', W / 2, H - 210);
+  ctx.fillStyle = '#ffd24a'; ctx.font = '900 22px system-ui'; ctx.fillText('🔗 CONNECT ' + (P.o.home ? P.o.n + ' BASE' : 'FORWARD BASE ' + P.o.n), W / 2 - 20, H - 278);
+  ctx.fillStyle = '#fff'; ctx.font = '800 18px system-ui'; ctx.fillText(SIDE_NAME[pl.k] + ' side  →  ' + gateName(pl.m) + '  ·  ' + Math.round(pl.len / 10) + ' m', W / 2, H - 250);
+  ctx.fillStyle = '#bbb'; ctx.font = '700 14px system-ui'; ctx.fillText('① tap a 🔵 arrow (start)   ② tap a 🔗 ring (join) · tap again = other way', W / 2, H - 202);
+  { const N = netGroups(); ctx.fillStyle = '#9fe8a0'; ctx.font = '800 14px system-ui'; ctx.fillText(N.best > 1 ? N.best + ' of ' + N.total + ' bases connected · ' + netNext() : N.total + ' bases to connect · ' + netNext(), W / 2 - 24, H - 226); }
   const btn = (r, col, txt, f) => { ctx.fillStyle = col; rr(ctx, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 16); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = f; ctx.fillText(txt, r.x, r.y + 1); };
   btn(B.prev, 'rgba(60,70,90,0.95)', '◀', '900 26px system-ui'); btn(B.next, 'rgba(60,70,90,0.95)', '▶', '900 26px system-ui');
   btn(B.build, ok ? 'rgba(40,150,60,0.96)' : 'rgba(90,90,90,0.9)', 'BUILD  ● ' + cost, '900 22px system-ui');
@@ -1057,7 +1137,7 @@ function pushOut(p, r, R) {
   if (m === l) p.x = R.x - r; else if (m === rt) p.x = R.x + R.w + r; else if (m === t) p.y = R.y - r; else p.y = R.y + R.h + r;
 }
 // where a corridor meets a base the gate is removed: the two bases become one walled area
-const linkOpen = gid => g.obs.some(o => o.link && (o.link.m === gid || o.id + o.link.k === gid));
+const linkOpen = gid => links().some(c => c.link && (c.link.m === gid || linkFrom(c).id + c.link.k === gid));
 const gateUp = gid => !!(g.gates[gid] && g.gates[gid].hp > 0) && !linkOpen(gid);
 const lerpAngle = (a, b, t) => { const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return a + d * Math.min(1, t); };
 const angDiff = (a, b) => Math.abs(((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
@@ -1076,6 +1156,13 @@ function navGrid() {
   for (const q of W_) {
     const m = 18, i0 = Math.max(0, Math.floor((q.x - m - MX0) / cs)), i1 = Math.min(NAV.w - 1, Math.floor((q.x + q.w + m - MX0) / cs)), j0 = Math.max(0, Math.floor((q.y - m - MY0) / cs)), j1 = Math.min(NAV.h - 1, Math.floor((q.y + q.h + m - MY0) / cs));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const cx = MX0 + (i + 0.5) * cs, cy = MY0 + (j + 0.5) * cs; if (cx > q.x - m && cx < q.x + q.w + m && cy > q.y - m && cy < q.y + q.h + m) NAV.blk[j * NAV.w + i] = 1; }
+  }
+  // gates are narrower than two squares: open the squares under each one and walk through its middle
+  NAV.alt = new Map();
+  for (const k in GATES) {
+    const G = GATES[k], gx = G.x + G.w / 2, gy = G.y + G.h / 2; if (W_.some(q => gx > q.x - 6 && gx < q.x + q.w + 6 && gy > q.y - 6 && gy < q.y + q.h + 6)) continue;
+    const n = (G.horiz ? G.h : G.w) / 2 + 22;
+    for (let d = -n; d <= n; d += 10) { const x = G.horiz ? gx : gx + d, y = G.horiz ? gy + d : gy, i = Math.floor((x - MX0) / cs), j = Math.floor((y - MY0) / cs); if (i < 0 || j < 0 || i >= NAV.w || j >= NAV.h) continue; NAV.blk[j * NAV.w + i] = 0; NAV.alt.set(j * NAV.w + i, G.horiz ? [gx, MY0 + (j + 0.5) * cs] : [MX0 + (i + 0.5) * cs, gy]); }
   }
   return NAV;
 }
@@ -1102,7 +1189,7 @@ function navPath(ax, ay, bx, by, r = 14) {
     }
   }
   if (!found) return [[bx, by]];
-  const pts = []; for (let n = s1; n >= 0 && n !== s0; n = from[n]) pts.push([MX0 + (n % W_ + 0.5) * cs, MY0 + (((n / W_) | 0) + 0.5) * cs]);
+  const pts = []; for (let n = s1; n >= 0 && n !== s0; n = from[n]) pts.push(N.alt.get(n) || [MX0 + (n % W_ + 0.5) * cs, MY0 + (((n / W_) | 0) + 0.5) * cs]);
   pts.reverse(); pts.push([bx, by]);
   // pull the string: skip corners we can see past
   const out = []; let cx = ax, cy = ay, k = 0;
@@ -1988,7 +2075,7 @@ function updateSoldiers(dt) {
     }
   }
   const stoneUp = g.soldiers.some(s => s.i === STONE_ID && s.hp > 0);
-  const net = g.obs.some(o => o.link);
+  const net = links().length > 0;
   for (const z of g.zombies) { const np = net && z.hp > 0 && netPoint(z); z.net = !!np; z.root = np ? rootOf(np.o) : null; }
   for (const s of g.soldiers) {
     const M = isMain(s), role = roleOf(s), eng = role === ROLES.eng, ord = s.home.ob || (s.chief && !g.stoneGo) ? 'auto' : squadOrd();
@@ -2276,22 +2363,70 @@ function heliTap(p) {
   h.mode = g.heliMode || 'def'; h.st = 'fly'; h.tx = clamp(wx, MX0 + 40, MX1 - 40); h.ty = clamp(wy, MY0 + 40, MY1 - 40); h.orb = 0;
   g.fx.push({ k: 'pillar', x: h.tx, y: h.ty, t: 0, life: 0.8 }); sfx('pay');
 }
+// ---------- rewards for connecting bases: more gunships, then missile support ----------
+const NET_PERKS = [[3, '2nd gunship 🚁'], [5, 'missile support 🚀'], [7, '3rd gunship 🚁'], [9, 'double missiles 🚀']];
+const netNext = () => { const n = netCount(), p = NET_PERKS.find(q => q[0] > n); return p ? 'next at ' + p[0] + ': ' + p[1] : 'all support unlocked'; };
+// the thickest group of zombies near your people or bases, skipping spots already covered
+function supportSpot(min, skip = []) {
+  const Z = g.zombies.filter(z => z.hp > 0 && z.type !== 'nest'); let best = null, bn = min - 1;
+  for (let i = 0, st = Math.max(1, Math.floor(Z.length / 60)); i < Z.length; i += st) { const z = Z[i];
+    if (skip.some(q => Math.hypot(q.x - z.x, q.y - z.y) < 420) || !(nearBases(z.x, z.y, 450) || (z.x > C.x0 - 450 && z.x < C.x1 + 450 && z.y > C.y0 - 450 && z.y < EXP_Y1 + 450) || Math.hypot(z.x - g.hero.x, z.y - g.hero.y) < 450)) continue;
+    let n = 0; for (const q of Z) if (Math.abs(q.x - z.x) < 150 && Math.abs(q.y - z.y) < 150) n++; if (n > bn) { bn = n; best = { x: z.x, y: z.y, n }; } }
+  return best;
+}
+function updateNetSupport(dt) {
+  const n = netCount(), tier = NET_PERKS.filter(p => p[0] <= n).length;
+  if (tier > (g.netTier || 0) && !g.banner) { g.netTier = (g.netTier || 0) + 1; const p = NET_PERKS[g.netTier - 1]; g.banner = { text: p[1].toUpperCase(), t: 0, col: '#ffd24a', sub: p[0] + ' BASES CONNECTED · IT WORKS BY ITSELF, FREE' }; sfx('build'); }
+  // extra gunships fly in from off the map to wherever the fight is, then leave to refuel
+  const want = n >= 7 ? 2 : n >= 3 ? 1 : 0; g.wing = g.wing || []; while (g.wing.length < want) g.wing.push({ st: 'away', cd: 2 + g.wing.length * 6, ang: 0, spin: 0, rk: 0, gun: 0, orb: 0, fuel: 0 });
+  g.wing = g.wing.filter((h, i) => i < want || h.st !== 'away');
+  g.wing.forEach((h, i) => {
+    h.spin += dt * 32;
+    if (h.st === 'away') { h.cd -= dt; if (h.cd > 0) return; h.cd = 1; const t = supportSpot(5, g.wing.filter(q => q !== h && q.st === 'fly').map(q => ({ x: q.tx, y: q.ty }))) || supportSpot(12); if (!t) return;
+      const side = t.x < (MX0 + MX1) / 2 ? MX0 - 200 : MX1 + 200; Object.assign(h, { st: 'fly', x: side, y: t.y + rand(-300, 300), alt: HELI_ALT, tx: t.x, ty: t.y, orb: i * 3, fuel: heliFuel(), re: 3 }); g.texts.push({ x: t.x, y: t.y - 120, text: '🚁 Gunship ' + (i + 2) + ' inbound', t: -0.5 }); return; }
+    if (h.st === 'fly' && (h.re -= dt) <= 0) { h.re = 2; const t = supportSpot(3, g.wing.filter(q => q !== h && q.st === 'fly').map(q => ({ x: q.tx, y: q.ty }))); if (t) { h.tx = t.x; h.ty = t.y; h.idle = 0; } else if ((h.idle = (h.idle || 0) + 1) > 3) h.fuel = 0; }
+    if (heliFly(h, dt, { x: h.x < (MX0 + MX1) / 2 ? MX0 - 250 : MX1 + 250, y: h.y }, 'def')) { h.st = 'away'; h.cd = 18; }
+  });
+  // missile support: a salvo on the thickest group, no friendly fire
+  if (n >= 5 && (g.salvoT = (g.salvoT == null ? 6 : g.salvoT) - dt) <= 0) {
+    const t = supportSpot(6); g.salvoT = t ? (n >= 9 ? 15 : 22) : 2;
+    if (t) { g.salvo = g.salvo || []; const k = n >= 9 ? 8 : 4; for (let i = 0; i < k; i++) { const a = i * 2.4, r = i ? 45 + 22 * Math.sqrt(i) : 0; g.salvo.push({ x: t.x + Math.cos(a) * r, y: t.y + Math.sin(a) * r * 0.7, t: -1.1 - i * 0.16 }); } g.texts.push({ x: t.x, y: t.y - 130, text: '🚀 Missile support!', t: -0.6 }); sfx('missile'); }
+  }
+  for (const m of g.salvo || []) { m.t += dt; if (m.t >= 0) { boom(m.x, m.y, 165); sfx('boom'); g.shake = Math.max(g.shake, 0.2); for (const z of g.zombies) if (Math.hypot(z.x - m.x, z.y - m.y) < 105) hurtZombie(z, 40 + g.wave * 8, { x: m.x, y: m.y }); } }
+  if (g.salvo) g.salvo = g.salvo.filter(m => m.t < 0);
+}
+function drawNetSupport(cs) {
+  for (const h of g.wing || []) if (h.st !== 'away') upright(h.y, cs, () => { drawVeh('heli', h.x, h.y, h.ang, { alt: h.alt, spin: h.spin }); bar(h.x, h.y - h.alt * 0.82 - 92, 64, 7, clamp(h.fuel / heliFuel(), 0, 1), '#7dff6a'); });
+  for (const m of g.salvo || []) {
+    const k = clamp(-m.t / 0.7, 0, 1); ctx.save(); ctx.strokeStyle = 'rgba(255,90,60,' + (0.45 + 0.4 * Math.sin(g.time * 18)) + ')'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(m.x, m.y, 40 + 50 * k, (40 + 50 * k) * 0.6, 0, 0, 6.283); ctx.stroke();
+    if (k < 1) { const x = m.x - 260 * k, y = m.y - 700 * k; ctx.translate(x, y); ctx.rotate(Math.atan2(700, 260)); const f = ctx.createLinearGradient(-130, 0, -16, 0); f.addColorStop(0, 'rgba(220,220,220,0)'); f.addColorStop(0.7, 'rgba(235,225,210,0.6)'); f.addColorStop(1, 'rgba(255,170,60,0.95)'); ctx.fillStyle = f; ctx.beginPath(); ctx.moveTo(-130, 0); ctx.lineTo(-16, -7); ctx.lineTo(-16, 7); ctx.fill();
+      ctx.fillStyle = '#5d6a45'; ctx.fillRect(-18, -6, 36, 12); ctx.fillStyle = '#e9e4d6'; ctx.fillRect(4, -6, 5, 12); ctx.fillStyle = '#c8322b'; ctx.beginPath(); ctx.moveTo(18, -6); ctx.lineTo(32, 0); ctx.lineTo(18, 6); ctx.fill(); ctx.fillStyle = '#39422b'; ctx.beginPath(); ctx.moveTo(-18, -6); ctx.lineTo(-26, -13); ctx.lineTo(-8, -6); ctx.moveTo(-18, 6); ctx.lineTo(-26, 13); ctx.lineTo(-8, 6); ctx.fill(); }
+    ctx.restore();
+  }
+}
+function updateHeliRk(dt) {
+  g.heliRk = (g.heliRk || []).filter(r => { r.t += dt; if (r.t >= 0.22) { boom(r.x, r.y, 90); sfx('boom'); for (const z of g.zombies) if (Math.hypot(z.x - r.x, z.y - r.y) < 75) hurtZombie(z, 30 + g.wave * 5, { x: r.x, y: r.y }); return false; } return true; });
+}
 function updateHeli(dt) {
+  updateHeliRk(dt); updateNetSupport(dt);
   const h = g.heli; if (!h) return;
   h.spin += dt * (h.st === 'pad' ? (h.cd > 0 ? 4 : 10) : 32);
-  g.heliRk = (g.heliRk || []).filter(r => { r.t += dt; if (r.t >= 0.22) { boom(r.x, r.y, 90); sfx('boom'); for (const z of g.zombies) if (Math.hypot(z.x - r.x, z.y - r.y) < 75) hurtZombie(z, 30 + g.wave * 5, { x: r.x, y: r.y }); return false; } return true; });
   if (h.st === 'pad') { h.cd = Math.max(0, h.cd - dt); const P = heliPad(); h.x = P.x; h.y = P.y; h.alt = Math.max(0, (h.alt || 0) - dt * 120); return; }
+  if (heliFly(h, dt, heliPad(), g.heliMode || 'def')) { h.st = 'pad'; h.cd = HELI_REFUEL; h.fuel = heliFuel(); }
+}
+// one gunship in the air; true once it is back home
+function heliFly(h, dt, home, mode) {
   let tx = h.tx, ty = h.ty;
-  if (h.st === 'back') { const P = heliPad(); tx = P.x; ty = P.y; }
-  else { h.fuel -= dt; if (h.fuel <= 0) { h.st = 'back'; g.banner = { text: '🚁 GUNSHIP LOW ON FUEL', t: 0, col: '#ffb02e', sub: 'FLYING HOME TO REFUEL' }; } }
+  if (h.st === 'back') { tx = home.x; ty = home.y; }
+  else { h.fuel -= dt; if (h.fuel <= 0) { h.st = 'back'; if (h === g.heli) g.banner = { text: '🚁 GUNSHIP LOW ON FUEL', t: 0, col: '#ffb02e', sub: 'FLYING HOME TO REFUEL' }; } }
   h.alt = Math.min(HELI_ALT, (h.alt || 0) + dt * 120);
   const d = Math.hypot(tx - h.x, ty - h.y);
   if (h.st === 'fly' && d < 140) { h.orb += dt * 0.9; tx = h.tx + Math.cos(h.orb) * 110; ty = h.ty + Math.sin(h.orb) * 70; }
   const dx = tx - h.x, dy = ty - h.y, dd = Math.hypot(dx, dy), sp = h.st === 'back' ? 420 : 360;
   if (dd > 4) { const k = Math.min(1, sp * dt / dd); h.x += dx * k; h.y += dy * k; }
-  if (h.st === 'back' && dd < 10) { h.st = 'pad'; h.cd = HELI_REFUEL; h.fuel = heliFuel(); return; }
+  if (h.st === 'back' && dd < 10) return true;
   // weapons: a fast machine gun on the nearest zombie, rockets into the thickest group
-  const atk = (g.heliMode || 'def') === 'atk', near = (q, r) => Math.hypot(q.x - h.tx, q.y - h.ty) < r;
+  const atk = mode === 'atk', near = (q, r) => Math.hypot(q.x - h.tx, q.y - h.ty) < r;
   const z = h.st === 'fly' ? nearestZombie(h, 380, q => near(q, atk ? 200 : HELI_GUARD)) : null;
   const want = z ? Math.atan2(z.y - h.y, z.x - h.x) : Math.atan2(dy, dx);
   let da = want - h.ang; while (da > Math.PI) da -= 6.283; while (da < -Math.PI) da += 6.283; h.ang += da * Math.min(1, dt * 5);
@@ -2614,7 +2749,7 @@ function updateGlobs(dt) {
   g.globs = g.globs.filter(b => !b.done);
 }
 function drawFwdGround() {
-  for (const o of g.obs) if (o.link) {
+  for (const o of links()) {
     const P = o.link.pts, w = LINK_D - LINK_T / 2;
     ctx.fillStyle = 'rgba(154,160,166,0.82)';
     for (let i = 0; i < P.length - 1; i++) { const R = legRect(P[i], P[i + 1], w); ctx.fillRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0); }
@@ -2625,7 +2760,7 @@ function drawFwdGround() {
     ctx.strokeStyle = 'rgba(60,64,70,0.35)'; ctx.lineWidth = 1.5;
     for (let y = o.y0; y < o.y1; y += 50) for (let x = o.x0; x < o.x1; x += 50) ctx.strokeRect(x + 0.5, y + 0.5, Math.min(49, o.x1 - x - 1), Math.min(49, o.y1 - y - 1));
     // the supply line: main base -> posts -> outpost
-    if (o.link) continue;
+    if (inNet(o)) continue;
     const pts = [[o.anchor[0], o.anchor[1] - 20], ...o.postPads.map(q => { const s = g.structs.find(t => t.sid === q.id); return [(s || q).x, (s || q).y - 70]; }), o.end];
     ctx.save(); ctx.lineWidth = 4;
     for (let i = 0; i < pts.length - 1; i++) {
@@ -2726,7 +2861,7 @@ function currentPads() {
   if (g.expanded && g.areas.size > 1 && fwdOf('main') < Math.min(OB_MAX, roomLvl('command')) && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + fwdOf('main'), kind: 'obkit', parent: 'main', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (fwdOf('main') + 1) + '/' + OB_MAX });
   if (!(g.carry && g.carry.kind === 'ob')) for (const H of liveBases()) if (fwdOf(H.id) < HOME_FWD) out.push({ id: 'obkit' + H.id + fwdOf(H.id), kind: 'obkit', parent: H.id, x: Math.round((H.x0 + H.x1) / 2 - 170), y: Math.round((H.y0 + H.y1) / 2 + 10), cost: obCost(), name: 'Forward Base ' + (fwdOf(H.id) + 1) + '/' + HOME_FWD });
   for (const st of SITES) if (g.areas.has(st.area.id) && !baseOf(st.area)) out.push({ id: 'site' + st.area.id, kind: 'site', area: st.area, x: st.x, y: st.y, cost: st.cost, name: 'Found ' + st.area.name + ' Base' });
-  for (const o of g.obs) { if (!o.link) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
+  for (const o of g.obs) { if (!inNet(o)) out.push(...o.postPads.filter(q => !g.done.has(q.id))); out.push(...o.pads.filter(q => !g.done.has(q.id)).slice(0, 2));
     if (o.lvl < 3 && o.pads.every(q => g.done.has(q.id))) out.push({ id: o.id + 'up' + (o.lvl + 1), kind: 'obup', ob: o.id, x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2 + 8, cost: obUpCost(o), name: 'Upgrade Base ' + '★'.repeat(o.lvl + 1) }); }
   const next = STEPS.filter(q => !g.done.has(q.id) && (!q.route || g.routes.includes(q.route)) && (!q.id.match(/^(wL3|wR3|barracks2|t7|t8)$/) || g.expanded)).slice(0, 2);
   out.push(...next);
@@ -2772,7 +2907,7 @@ function complete(p) {
   let px = p.x, py = p.y;
   if (p.kind === 'tower') addStruct({ kind: 'tower', type: p.type, x: p.x, y: p.y, base: p.cost, hp: 160, max: 160, ob: p.ob || null });
   else if (p.kind === 'post') addStruct({ kind: 'post', sid: p.id, ob: p.ob, x: p.x, y: p.y, base: p.cost, hp: 140, max: 140 });
-  else if (p.kind === 'oblink') { const o = obOf(p.ob), pl = planLink(o, p.k); if (pl) { buildLink(o, pl); for (const q of SECTIONS) if (q.ob === o.id && q.link && !g.walls.has(q.id)) raiseWall(q.id); refreshNet(); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'WALLS +' + Math.round((netMul() - 1) * 100) + '% · LINKED BASE: +2 SOLDIERS, SOLDIERS +30%, TOWERS +25%' }; for (const q of g.obs) q._lp = null; } else g.coins += p.cost; }
+  else if (p.kind === 'oblink') { const o = obOf(p.ob), pl = planLink(o, p.k); if (pl) { joinBase(o, pl); refreshNet(); g.banner = { text: 'BASES LINKED!', t: 0, col: '#7dff6a', sub: 'WALLS +' + Math.round((netMul() - 1) * 100) + '% · LINKED BASE: +2 SOLDIERS, SOLDIERS +30%, TOWERS +25%' }; for (const q of g.obs) q._lp = null; } else g.coins += p.cost; }
   else if (p.kind === 'obup') { upgradeOutpost(obOf(p.ob)); px = p.x; py = p.y; }
   else if (p.kind === 'site') foundBase(p.area);
   else if (p.kind === 'trench') { g.carry = { kind: 'trench', cost: p.cost }; g.banner = { text: 'DIG A TRENCH', t: 0, col: '#7dff6a', sub: 'WALK OUT TO A ROAD, THEN TAP PLACE HERE' }; px = g.hero.x; py = g.hero.y; }
@@ -2862,7 +2997,7 @@ function updateFortNet(dt) {
   if (FN.g === g && (FN.t -= dt) > 0) return;
   const was = FN.g === g ? FN.base.main || 0 : null, F = fortNodes(), B = baseBoxes(), N = F.length, par = [...F, ...B].map((q, i) => i), lines = [], E = [];
   const find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
-  B.forEach((b, i) => { if (b.o && b.o.link) { const j = B.findIndex(q => q.id === (b.o.link.to ? b.o.link.to.id : 'main')); if (j >= 0) par[find(N + i)] = find(N + j); } });
+  for (const c of links()) { const i = B.findIndex(q => q.id === linkFrom(c).id), j = B.findIndex(q => q.id === (c.link.to ? c.link.to.id : 'main')); if (i >= 0 && j >= 0) par[find(N + i)] = find(N + j); }
   for (let i = 0; i < N; i++) {
     for (let j = i + 1; j < N; j++) { const d = Math.hypot(F[i].x - F[j].x, F[i].y - F[j].y); if (d <= LINK_R) E.push([d, i, j]); }
     B.forEach((b, j) => { const d = gapTo(b, F[i].x, F[i].y); if (d <= LINK_R) E.push([d, i, N + j]); });
@@ -3070,7 +3205,7 @@ function braceJob(u, main, other) {
   if (g.fortOwn) return null; let best = null, bv = 1e9; const br = g.brace || {};
   for (const id of g.walls) {
     const q = SEC[id], w = g.wallHp[id], n = br[id] || 0; if (!q || !secLive(q) || !w || w.hp <= 0 || n >= BRACE_MAX || id === other || (main && q.fwd)) continue;
-    const o = q.ob && obOf(q.ob), x = q.x + q.w / 2, y = q.y + q.h / 2; let B = o ? [(o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2] : [HQ.x, HQ.y]; if (q.link && o.link) B = linkPoint(o, linkParam(o, x, y)[0]);
+    const o = q.ob && obOf(q.ob), x = q.x + q.w / 2, y = q.y + q.h / 2; let B = o ? [(o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2] : [HQ.x, HQ.y]; const lc = q.link && links().find(c => c.id === q.ob); if (lc) B = linkPoint(lc, linkParam(lc, x, y)[0]);
     if (g.zombies.some(z => z.hp > 0 && z.type !== 'nest' && Math.abs(z.x - x) < 160 && Math.abs(z.y - y) < 160)) continue;
     const d = Math.hypot(B[0] - x, B[1] - y) || 1, v = n * 1500 + Math.hypot(u.x - x, u.y - y) - (main ? 0 : q.link ? 900 : q.fwd ? 500 : 0);
     if (v < bv) { bv = v; best = { brace: id, x: x + (B[0] - x) / d * 46, y: y + (B[1] - y) / d * 46, t: canPay(braceCost(id)) ? 3 : 8 }; }
@@ -3079,7 +3214,7 @@ function braceJob(u, main, other) {
 }
 // where the LT stands when there is nothing left to do: he walks a round of the corridors and bases
 function ltPost() {
-  const P = []; for (const o of g.obs) { if (o.link) { const p = linkPoint(o, o.link.len / 2); P.push([p[0], p[1]]); } P.push([(o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2 + 60]); } P.push([HQ.x - 60, HQ.y + 60]);
+  const P = []; for (const c of links()) { const p = linkPoint(c, c.link.len / 2); P.push([p[0], p[1]]); } for (const o of g.obs) { P.push([(o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2 + 60]); } P.push([HQ.x - 60, HQ.y + 60]);
   return P[Math.floor(g.time / 25) % P.length];
 }
 function finishJob(j, ic) {
@@ -4287,7 +4422,7 @@ function drawWorld() {
   drawGear(cs);
   if (R) for (const s of g.structs) if (s.kind === 'kennel') upright(s.y, cs, () => drawKennel(s.x, s.y, false));
   drawCar(cs);
-  drawHeli(cs);
+  drawHeli(cs); drawNetSupport(cs);
   if (state !== 'fly') drawFolkMarks();
   drawFog(vx, vy, vw, vh);
   drawPick(); drawFlyWorld();
@@ -4337,7 +4472,7 @@ function drawMapIn(B, big) {
   for (const e of EDGES) if (!e.opt || g.edgeOn.has(e.i)) { ctx.beginPath(); e.pts.forEach(([x, y], i) => i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))); ctx.stroke(); }
   for (const f of g.infect) { ctx.fillStyle = 'rgba(170,70,230,0.45)'; ctx.beginPath(); ctx.ellipse(X(f.x), Y(f.y), f.r * sx, f.r / 1.4 * sy, 0, 0, 6.283); ctx.fill(); }
   const box = (b, col) => { ctx.fillStyle = col; ctx.fillRect(X(b.x0), Y(b.y0), Math.max(2, (b.x1 - b.x0) * sx), Math.max(2, (b.y1 - b.y0) * sy)); };
-  for (const o of g.obs) if (o.link) for (const r of o.link.rects) box(r, 'rgba(160,170,185,0.9)');
+  for (const o of links()) for (const r of o.link.rects) box(r, 'rgba(160,170,185,0.9)');
   box(C, '#c9ccd2');
   for (const o of g.obs) box(o, o.home ? '#ffd24a' : '#6fb4ff');
   for (const q of SITES) if (!baseOf(q.area) && g.areas.has(q.area.id)) { ctx.strokeStyle = '#7dff6a'; ctx.lineWidth = 1.5; ctx.strokeRect(X(q.x - BASE_W / 2), Y(q.y - BASE_H / 2), BASE_W * sx, BASE_H * sy); }
@@ -4349,6 +4484,7 @@ function drawMapIn(B, big) {
   for (const c of g.bcars || []) if (c.st !== 'wreck') dot(c.x, c.y, '#c9b46a', big ? 4 : 2.5);
   { const R = g.carAim ? g.carPlan : g.car && g.car.st !== 'wreck' && g.car.route; if (R && R.length) { ctx.strokeStyle = g.carAim ? '#ffd24a' : 'rgba(125,255,106,0.8)'; ctx.lineWidth = big ? 2.5 : 1.5; ctx.beginPath(); R.forEach((q, i) => i ? ctx.lineTo(X(q[0]), Y(q[1])) : ctx.moveTo(X(q[0]), Y(q[1]))); if ((g.carAim ? g.carMode : g.car.rmode) === 'loop' && R.length > 2) ctx.closePath(); ctx.stroke(); for (const q of R) dot(q[0], q[1], g.carAim ? '#ffd24a' : '#7dff6a', big ? 4 : 2); } }
   if (g.car && g.car.st !== 'wreck') dot(g.car.x, g.car.y, '#e8d27a', big ? 5 : 3);
+  for (const h of g.wing || []) if (h.st !== 'away') dot(h.x, h.y, '#ffb02e', big ? 5 : 3);
   if (g.heli && g.heli.st !== 'pad') dot(g.heli.x, g.heli.y, '#ffb02e', big ? 5 : 3);
   if (!g.hero.dead) dot(g.hero.x, g.hero.y, '#7dff6a', big ? 6 : 3.5);
   // what the screen shows right now
@@ -5103,7 +5239,7 @@ window.addEventListener('keyup', e => { if (g) g.keys[e.key.length === 1 ? e.key
 
 // ---------- save / load: the whole run is kept on the device and picked up again from the menu ----------
 const RUN_KEY = 'lg_run_v1';
-const RUN_SKIP = new Set(['fx', 'tracers', 'bolts', 'missiles', 'globs', 'texts', 'arcs', 'bombs', 'plane', 'joy', 'keys', 'pick', 'banner', 'carry', 'heliRk', 'heliAim', 'carAim', 'carPlan', 'bigMap', 'perkOffer', 'nightC', 'fortMenu', 'ordAim', 'squadMenu', 'unitMenu', 'missMenu', 'nestAim', 'emp', 'hs', 'nextHot']);
+const RUN_SKIP = new Set(['fx', 'tracers', 'bolts', 'missiles', 'globs', 'texts', 'arcs', 'bombs', 'plane', 'joy', 'keys', 'pick', 'banner', 'carry', 'heliRk', 'salvo', 'heliAim', 'carAim', 'carPlan', 'bigMap', 'perkOffer', 'nightC', 'fortMenu', 'ordAim', 'squadMenu', 'unitMenu', 'missMenu', 'nestAim', 'emp', 'hs', 'nextHot']);
 function runStatics() {
   const m = new Map(), r = {}, add = (k, o) => { if (o && typeof o === 'object') { m.set(o, k); r[k] = o; } };
   STEPS_SAVED.forEach((o, i) => add('STEPS' + i, o)); AREAS.forEach((o, i) => add('AREAS' + i, o)); SITES.forEach((o, i) => add('SITES' + i, o)); SPOTS.forEach((o, i) => add('SPOTS' + i, o));
@@ -5341,7 +5477,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, placeFort, FORTS, addOrder, planArea, cancelOrders, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, updateNests, nestLvl, spawnNests, linkDoors, trees: () => scenery, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, updateNests, nestLvl, spawnNests, links, linkFrom, linkRoutes, joinBase, netGroups, netCount, allJoined, canLink, foundBase, upgradeOutpost, tryMerge, navTo, zoneAt, supportSpot, obValid, obBox, GATES, linkDoors, trees: () => scenery, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   sup, supUse, supplyDrop, startOp, endOp, UNITS, missRows, missBtn, missPill, empFire, nearestNest, fitMen, hotSpot, basicsDone, setUnitOrder, restoreRoomFree(id, l) { g.shelter[id] = l; }, card, stars, setRole, setOrder, ltRoles, rosterMen, rosterLayout, squadRoomBtn, shelterLayout, squadBtn, get shSquad() { return shSquad; }, stoneBtn, BASICS, basicsLeft, stoneOf, loadRun, areaHint, get shTab() { return shTab; }, set shTab(v) { shTab = v; },
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
