@@ -1614,10 +1614,10 @@ function startWave() {
   g.raids = liveBases().map(o => ({ o, n: 4 + g.wave * 2, t: rand(4, 10) })); g.waveTotal += g.raids.reduce((a, r) => a + r.n, 0);
   g.bossLeft = g.wave % 5 === 0 ? 1 : 0;
   // night attacks: every third wave from wave 6, the horde comes in the dark
-  g.nightWave = g.wave >= 6 && g.wave % 3 === 0 ? g.wave : 0;
+  g.nightWave = isNightWave(g.wave) ? g.wave : 0;
   // weather: from wave 3, sometimes a storm rolls in for the whole wave (which kind depends on the region)
   g.wx = g.wave >= 3 && Math.random() < 0.35 ? { k: ['storm', 'sand', 'snow', 'toxic'][((g.region || 1) - 1) % 4], t: 0, bolt: 3 } : null;
-  g.banner = { text: (g.nightWave ? '🌙 NIGHT ATTACK · ' : '') + (big ? 'MASSIVE HORDE!' : 'WAVE ' + g.wave), t: 0, col: big ? '#ff5050' : g.nightWave ? '#9fc4ff' : '#ffffff', sub: g.wx ? WX_NAME[g.wx.k] : farmV ? 'HYDRO FARM +' + farmV + ' COINS' : g.nightWave ? 'ONLY WHAT YOUR LIGHTS SHOW CAN BE SHOT' : undefined };
+  g.banner = { text: (g.nightWave ? (fullMoon(g.wave) ? '🌕' : '🌙') + ' NIGHT ATTACK · ' : '') + (big ? 'MASSIVE HORDE!' : 'WAVE ' + g.wave), t: 0, col: big ? '#ff5050' : g.nightWave ? '#9fc4ff' : '#ffffff', sub: g.wx ? WX_NAME[g.wx.k] : farmV ? 'HYDRO FARM +' + farmV + ' COINS' : g.nightWave ? (fullMoon(g.wave) ? 'FULL MOON · THEY RUN FASTER' : 'ONLY WHAT YOUR LIGHTS SHOW CAN BE SHOT') : undefined };
   // a new side of the base comes under attack at waves 3 and 5 (which side is random each game)
   const side = g.wave === 3 ? g.sideOrder[1] : g.wave === 5 ? g.sideOrder[2] : null;
   let fresh = null;
@@ -1701,9 +1701,45 @@ function spawnZombie(type, at, nest) {
   g.zombies.push(z);
   return z;
 }
+// ---------- day and night: a clock that runs with the waves. Every third wave from wave 6 is fought in the dark ----------
+const isNightWave = w => w >= 6 && w % 3 === 0;
+const fullMoon = w => isNightWave(w) && (w / 3) % 2 === 1;     // every other night: brighter, but they run faster
+// the time of day this wave should have reached, in hours since the first morning (24 = one full day)
+function clockGoal() {
+  const w = g.wave, p = g.inWave ? clamp((g.waveKills || 0) / Math.max(1, g.waveTotal || 1), 0, 1) : 1; if (w === 0) return 7;
+  if (w < 6) return Math.min(7 + (w - 1 + p) * 2.3, 18.5) + (w === 5 && !g.inWave ? 2 : 0);
+  const day = Math.floor(w / 3) - 2, k = w % 3, h = k === 0 ? 20.5 + 8 * p + (g.inWave ? 0 : 1.3) : k === 1 ? 30 + 6.5 * p : 36.5 + 6 * p + (g.inWave ? 0 : 2);
+  return h + 24 * day;
+}
+const hourOf = t => ((t % 24) + 24) % 24;
+const DARK_AT = [[0, 1], [4, 1], [5.2, 0.72], [6.2, 0.3], [7.6, 0], [16.8, 0], [18.5, 0.24], [19.6, 0.62], [20.6, 1], [24, 1]];
+function ramp(T, h) { for (let i = 1; i < T.length; i++) if (h <= T[i][0]) { const [a, x] = T[i - 1], [b, y] = T[i]; return x + (y - x) * (h - a) / (b - a || 1); } return T[T.length - 1][1]; }
+function updateDay(dt) {
+  const goal = clockGoal(); if (g.clock == null || Math.abs(goal - g.clock) > 20) g.clock = goal;
+  const was = g.night; if (goal > g.clock) g.clock = Math.min(goal, g.clock + Math.max(0.12, (goal - g.clock) / 5) * dt);
+  const h = hourOf(g.clock), moon = fullMoon(g.wave) || (!g.inWave && fullMoon(g.wave + 1)); g.dark = ramp(DARK_AT, h) * (moon ? 0.74 : 0.88);
+  g.night = g.dark > 0.55;
+  if (g.night && !was && h > 12) { if (!g.inWave && !g.banner) g.banner = { text: moon ? '🌕 FULL MOON' : '🌙 NIGHT FALLS', t: 0, col: '#9fc4ff', sub: moon ? 'EASIER TO SEE · BUT THEY RUN FASTER' : 'ONLY WHAT YOUR LIGHTS SHOW CAN BE SHOT' }; if (g.lt && ltOn()) radio(moon ? 'Full moon tonight. We can see them, and they can smell us.' : 'Sun\'s gone, Commander. Lights on, eyes open.', 'lt'); }
+  if (!g.night && was && h < 12 && g.wave >= 6) { const c = 40 + 8 * g.wave; g.coins += c; for (const s of g.soldiers) if (s.hp > 0) s.hp = s.max; if (!g.banner) g.banner = { text: '🌅 SUNRISE', t: 0, col: '#ffd27a', sub: 'YOU HELD THROUGH THE NIGHT · +' + c + ' COINS · SOLDIERS HEALED' }; }
+}
+const nightRush = () => g.night && g.inWave ? (fullMoon(g.wave) ? 1.18 : 1.08) : 1;
+// the clock next to the wave counter: the sun or moon on its way across the sky, and how long until night
+function drawClock() {
+  if (g.clock == null || g.bigMap) return; const h = hourOf(g.clock), day = h >= 5.5 && h < 19.5, k = day ? (h - 5.5) / 14 : ((h - 19.5 + 24) % 24) / 10, x = 252, y = 40, r = 22, mix = clamp((g.dark || 0) / 0.8, 0, 1), dusk = clamp(1 - Math.abs(mix - 0.4) / 0.4, 0, 1), C3 = (a, b) => a.map((v, i) => Math.round(v + (b[i] - v) * mix)), top = C3([92, 178, 240], [10, 16, 44]), low = C3([190, 228, 250], [34, 44, 88]).map((v, i) => Math.round(v + ([255, 140, 70][i] - v) * dusk * 0.8));
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); const gr = ctx.createLinearGradient(0, y - r, 0, y + r); gr.addColorStop(0, 'rgb(' + top + ')'); gr.addColorStop(1, 'rgb(' + low + ')'); ctx.fillStyle = gr; ctx.fill(); ctx.save(); ctx.clip();
+  if (mix > 0.5) { ctx.fillStyle = '#fff'; for (const [a, b] of [[-11, -9], [9, -13], [2, -3], [-5, 3], [13, 0]]) ctx.fillRect(x + a, y + b, 1.8, 1.8); }
+  const a = Math.PI * (1 - clamp(k, 0, 1)), sx = x + Math.cos(a) * 14, sy = y + 8 - Math.sin(a) * 17;
+  if (day) { ctx.fillStyle = 'rgba(255,220,90,0.35)'; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, 6.283); ctx.fill(); ctx.fillStyle = '#ffd83a'; ctx.beginPath(); ctx.arc(sx, sy, 6.5, 0, 6.283); ctx.fill(); }
+  else { ctx.fillStyle = '#eef2ff'; ctx.beginPath(); ctx.arc(sx, sy, 6.5, 0, 6.283); ctx.fill(); if (!fullMoon(g.wave)) { ctx.fillStyle = 'rgb(' + top + ')'; ctx.beginPath(); ctx.arc(sx + 3.5, sy - 1.5, 5.8, 0, 6.283); ctx.fill(); } }
+  ctx.fillStyle = mix > 0.6 ? '#141c14' : '#3f6a34'; ctx.fillRect(x - r, y + 12, 2 * r, 12); ctx.restore();
+  ctx.strokeStyle = 'rgba(10,14,20,0.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.stroke();
+  let n = 0; if (g.wave && !(isNightWave(g.wave) && g.inWave)) for (n = 1; n < 9 && !isNightWave(g.wave + n); n++);
+  const t = isNightWave(g.wave) && g.inWave ? 'NIGHT' : n === 1 ? 'Night next' : n ? 'Night in ' + n : ''; if (t) { ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(t, x + 4, y + 33); ctx.fillStyle = n === 1 || t === 'NIGHT' ? '#9fc4ff' : '#fff'; ctx.fillText(t, x + 4, y + 33); }
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
+}
 function updateWaves(dt) {
   g.inWave = !(g.wave === 0 || (g.toSpawn === 0 && g.bossLeft === 0 && !(g.raids || []).some(r => r.n > 0) && !g.zombies.some(z => z.type !== 'nest' && !z.fromNest)));
-  g.night = !!(g.nightWave && g.nightWave === g.wave && g.inWave);
+  updateDay(dt);
   if (g.wave === 0 || (g.toSpawn === 0 && g.bossLeft === 0 && !(g.raids || []).some(r => r.n > 0) && !g.zombies.some(z => z.type !== 'nest' && !z.fromNest))) {
     g.breakT -= dt;
     if (g.breakT <= 0) { startWave(); g.breakT = (g.openW ? 10 : 5) + (roomLvl('radar') >= 3 ? 8 : 0); }
@@ -1855,7 +1891,7 @@ function updateZombies(dt) {
         z.walk += 1;
       }
     } else {
-      const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1, sp = z.sp * (z.slow > 0 ? 0.5 : 1) * (g.infect.length && infected(z) ? 1.4 : 1) * (wx('snow') ? 0.8 : 1);
+      const dx = tx - z.x, dy = ty - z.y, d = Math.hypot(dx, dy) || 1, sp = z.sp * (z.slow > 0 ? 0.5 : 1) * (g.infect.length && infected(z) ? 1.4 : 1) * (wx('snow') ? 0.8 : 1) * nightRush();
       z.x += dx / d * sp * dt; z.y += dy / d * sp * dt;
       z.ang = Math.atan2(dy, dx); z.walk += sp * dt / 14;
     }
@@ -3721,12 +3757,16 @@ function updateNightLit() {
     if (on) z.litT = g.time + 1.5; z.lamp = lamp; z.lit = on || z.litT > g.time;
   }
 }
+const TINT_AT = [[0, 0], [4.4, 0], [5.6, 1], [7.8, 0], [16.4, 0], [18.7, 1], [20.4, 0], [24, 0]];
 function drawNight(ox, oy, cs) {
-  if (!g.night) return;
+  const h = hourOf(g.clock || 9), tint = ramp(TINT_AT, h), plan = g.pick || g.dig ? 0.3 : 1, D = (g.dark || 0) * plan; if (g.clock == null || state === 'fly') return;
+  // the colour of the light: gold and orange in the evening, pink and pale blue at dawn
+  if (tint > 0.02) { const gr = ctx.createLinearGradient(h < 12 ? 0 : W, 0, h < 12 ? W : 0, H * 0.7), am = h < 12; gr.addColorStop(0, am ? 'rgba(255,170,150,' + 0.26 * tint * plan + ')' : 'rgba(255,140,40,' + 0.32 * tint * plan + ')'); gr.addColorStop(1, am ? 'rgba(120,150,230,' + 0.16 * tint * plan + ')' : 'rgba(150,60,120,' + 0.2 * tint * plan + ')'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); }
+  if (D < 0.02) return;
   const c = g.nightC || (g.nightC = document.createElement('canvas'));
   if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
   const x = c.getContext('2d'), S = (wx_, wy_) => [(wx_ - ox) * ZOOM, (wy_ - oy) * ZOOM * cs];
-  x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(4,8,26,0.86)'; x.fillRect(0, 0, W, H);
+  x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, W, H); { const k = clamp(D / 0.8, 0, 1), moon = fullMoon(g.wave); x.fillStyle = 'rgba(' + [Math.round(44 - (moon ? 30 : 40) * k), Math.round(20 - (moon ? 0 : 12) * k), Math.round(48 - (moon ? 2 : 22) * k)] + ',' + D + ')'; } x.fillRect(0, 0, W, H);
   x.globalCompositeOperation = 'destination-out';
   const vis = lights().filter(l => { const m = Math.max(l.r, l.beam ? l.beam.len : 0); return l.x + m > ox && l.x - m < ox + W / ZOOM && l.y + m > oy && l.y - m < oy + H / ZOOM / cs; });
   for (const l of vis) {
@@ -3736,8 +3776,8 @@ function drawNight(ox, oy, cs) {
       const lg = x.createLinearGradient(sx, sy, mx, my); lg.addColorStop(0, 'rgba(0,0,0,0.95)'); lg.addColorStop(0.8, 'rgba(0,0,0,0.85)'); lg.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = lg; x.beginPath(); x.moveTo(sx, sy); x.lineTo(ex1, ey1); x.lineTo(ex2, ey2); x.closePath(); x.fill(); }
   }
   ctx.drawImage(c, 0, 0, W, H);
-  // a warm haze in the beams
-  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  // a warm haze in the beams, once it is dark enough to see them
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = clamp((D - 0.15) * 2, 0, 1);
   for (const l of vis) if (l.beam) { const b = l.beam, [sx, sy] = S(l.x, l.y), [ex1, ey1] = S(l.x + Math.cos(b.a - b.w) * b.len, l.y + Math.sin(b.a - b.w) * b.len), [ex2, ey2] = S(l.x + Math.cos(b.a + b.w) * b.len, l.y + Math.sin(b.a + b.w) * b.len); ctx.fillStyle = b.w < 0.2 ? 'rgba(255,235,150,0.16)' : 'rgba(255,240,170,0.11)'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex1, ey1); ctx.lineTo(ex2, ey2); ctx.closePath(); ctx.fill(); }
   ctx.restore();
 }
@@ -4927,7 +4967,7 @@ function drawMissPills() {
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '900 17px system-ui';
   L.forEach(([t, bg_, col], i) => { const b = missPill(i); ctx.fillStyle = bg_; rr(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 16); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = col; ctx.fillText(t, b.x, b.y + 1); });
   // radar: what is coming next
-  if (roomOn('radar') && !g.inWave && g.wave && g.nextHot && basicsDone()) { const w = g.wave + 1, k = w < 4 ? 1 : 2, t = '📡 Next: ' + g.nextHot.slice(0, k).map(e => ENT_NAME[e]).join(' + ') + (w >= 6 && w % 3 === 0 ? ' · 🌙 night' : '') + (w % 5 === 0 ? ' · 💀 boss' : ''); ctx.font = '800 16px system-ui'; const tw = ctx.measureText(t).width; ctx.fillStyle = 'rgba(10,30,20,0.82)'; rr(ctx, W / 2 - tw / 2 - 16, H - 74, tw + 32, 34, 17); ctx.fill(); ctx.fillStyle = '#9dffb0'; ctx.fillText(t, W / 2, H - 56); }
+  if (roomOn('radar') && !g.inWave && g.wave && g.nextHot && basicsDone()) { const w = g.wave + 1, k = w < 4 ? 1 : 2, t = '📡 Next: ' + g.nextHot.slice(0, k).map(e => ENT_NAME[e]).join(' + ') + (isNightWave(w) ? fullMoon(w) ? ' · 🌕 full moon' : ' · 🌙 night' : '') + (w % 5 === 0 ? ' · 💀 boss' : ''); ctx.font = '800 16px system-ui'; const tw = ctx.measureText(t).width; ctx.fillStyle = 'rgba(10,30,20,0.82)'; rr(ctx, W / 2 - tw / 2 - 16, H - 74, tw + 32, 34, 17); ctx.fill(); ctx.fillStyle = '#9dffb0'; ctx.fillText(t, W / 2, H - 56); }
   ctx.restore();
 }
 // a tapped vehicle's orders
@@ -4989,6 +5029,7 @@ function drawHUD(pads) {
   ctx.fillStyle = 'rgba(255,255,255,0.18)'; rr(ctx, wx + 16, 46, 118, 7, 3.5); ctx.fill();
   ctx.fillStyle = '#ff5a4a'; rr(ctx, wx + 16, 46, Math.max(0.1, 118 * f), 7, 3.5); ctx.fill();
   ctx.restore();
+  drawClock();
   // banner
   if (g.banner) {
     const t = g.banner.t, a = t < 0.2 ? t / 0.2 : t > 1.8 ? (2.2 - t) / 0.4 : 1, s = 1 + Math.max(0, 0.2 - t) * 2;
@@ -5687,7 +5728,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, placeFort, FORTS, addOrder, planArea, cancelOrders, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, updateNests, nestLvl, spawnNests, links, linkFrom, linkRoutes, joinBase, netGroups, netCount, allJoined, canLink, foundBase, upgradeOutpost, tryMerge, navTo, zoneAt, supportSpot, obValid, obBox, GATES, openDig, digBtns, digCost, linkDoors, trees: () => scenery, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, updateNests, nestLvl, spawnNests, links, linkFrom, linkRoutes, joinBase, netGroups, netCount, allJoined, canLink, foundBase, upgradeOutpost, tryMerge, navTo, zoneAt, supportSpot, obValid, obBox, GATES, updateDay, clockGoal, hourOf, isNightWave, openDig, digBtns, digCost, linkDoors, trees: () => scenery, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   sup, supUse, supplyDrop, startOp, endOp, UNITS, missRows, missBtn, missPill, empFire, nearestNest, fitMen, hotSpot, basicsDone, setUnitOrder, restoreRoomFree(id, l) { g.shelter[id] = l; }, card, stars, setRole, setOrder, ltRoles, rosterMen, rosterLayout, squadRoomBtn, shelterLayout, squadBtn, get shSquad() { return shSquad; }, stoneBtn, BASICS, basicsLeft, stoneOf, loadRun, areaHint, get shTab() { return shTab; }, set shTab(v) { shTab = v; },
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
