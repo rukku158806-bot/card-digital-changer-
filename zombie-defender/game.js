@@ -2271,7 +2271,8 @@ function updateStructs(dt) {
     if (s.type === 'light') { lightAim(s, dt); continue; }
     if (s.type === 'watch') { s.aim = (s.aim || 0) + dt * 0.4; continue; }
     const bz = towerBoost(s), T = bz > 1 ? boostedT(s.type) : TOWER[s.type], range = (T.range + 15 * (s.lvl - 1)) * (bz > 1 ? 1.15 : 1) * (wx('sand') ? 0.75 : 1) * watchBoost(s);
-    const z = s.type === 'sniper' ? toughest(s, range) : s.type === 'mortar' ? crowd(s, range) : nearestZombie(s, range);
+    if (s.type === 'sniper' && g.night) lightAim(s, dt, sniperLen(s));
+    const z = s.type === 'sniper' ? (g.night && s.tgt && s.tgt.hp > 0 && s.tgt.lit && Math.hypot(s.tgt.x - s.x, s.tgt.y - s.y) < range ? s.tgt : toughest(s, range)) : s.type === 'mortar' ? crowd(s, range) : nearestZombie(s, range);
     s.cd -= dt * (1 + 0.5 * linkPow(s)); s.beam = null;
     s.kick = Math.max(0, (s.kick || 0) - dt * 9);
     s.spinV = Math.max(0, (s.spinV || 0) - dt * 14); s.spin = (s.spin || 0) + s.spinV * dt;
@@ -3489,6 +3490,7 @@ function drawCampTower(s, ghost) {
   if (s.type === 'mortar') { const back = Math.sin(a) < 0; if (!back) drawChar('soldier3', x - 26, y - 4, 40, 0, a, false); vehFrame('mortar_gun', dirOf(a, 16), x, y + kick * 3, k); drawChar('soldier1', x + 28, y + 12, 40, 0, a, false); if (back) drawChar('soldier3', x - 28, y + 14, 40, 0, a, false); }
   else if (s.type === 'pill') { if (!away) gun(); }
   else { const w = s.type === 'watch', h = (w ? 128 : 80) * 0.82 * k; drawChar(w ? 'soldier4' : 'soldier2', x, y - h + 8, 42, 0, a, false, { u: s }); if (!w) { ctx.strokeStyle = '#1a1a16'; ctx.lineWidth = 3.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * kick * 5, y - h - 10); ctx.lineTo(x + Math.cos(a) * (44 - kick * 5), y - h - 10 + Math.sin(a) * 22); ctx.stroke(); } vehFrame(n + '_front', 0, x, y, k); }
+  if (s.type === 'sniper' && g.night && !ghost) { ctx.save(); ctx.translate(x + 24, y - 66); ctx.rotate(s.beamA == null ? a : s.beamA); ctx.fillStyle = '#2a2d33'; ctx.fillRect(-8, -7, 16, 14); ctx.fillStyle = '#fff6c0'; ctx.fillRect(7, -6, 5, 12); ctx.restore(); }
   ctx.restore();
   if (!ghost && s.lvl > 1) for (let i = 0; i < s.lvl - 1; i++) { ctx.fillStyle = '#ffcc33'; ctx.strokeStyle = '#7a4a00'; ctx.lineWidth = 1.5; star(s.x - (s.lvl - 2) * 9 + i * 18, s.y + 26, 7); }
 }
@@ -3504,6 +3506,7 @@ function drawWarTower(s, ghost) {
     ctx.fillStyle = '#7a5230'; ctx.fillRect(x - 36, y - 100, 72, 12);
     ctx.fillStyle = '#b8a070'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.ellipse(x - 27 + i * 18, y - 104, 10, 6, 0, 0, 6.283); ctx.fill(); }
     drawChar('soldier2', x, y - 100, 40, 0, a, false);
+    if (g.night && !ghost) { ctx.save(); ctx.translate(x + 26, y - 108); ctx.rotate(s.beamA == null ? a : s.beamA); ctx.fillStyle = '#2a2d33'; ctx.fillRect(-7, -7, 16, 14); ctx.fillStyle = '#fff6c0'; ctx.fillRect(8, -6, 4, 12); ctx.restore(); }
     ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * kick * 4, y - 116); ctx.lineTo(x + Math.cos(a) * 46, y - 116 + Math.sin(a) * 10); ctx.stroke();
   } else if (s.type === 'mortar') {
     ctx.fillStyle = '#b8a070'; for (let i = 0; i < 10; i++) { const t = i / 10 * 6.283; ctx.beginPath(); ctx.ellipse(x + Math.cos(t) * 40, y - 8 + Math.sin(t) * 16, 13, 8, 0, 0, 6.283); ctx.fill(); }
@@ -3529,22 +3532,39 @@ function drawWarTower(s, ghost) {
   if (!ghost && s.lvl > 1) for (let i = 0; i < s.lvl - 1; i++) { ctx.fillStyle = '#ffcc33'; ctx.strokeStyle = '#7a4a00'; ctx.lineWidth = 1.5; star(x - (s.lvl - 2) * 9 + i * 18, y + 14, 7); }
   ctx.restore();
 }
-// searchlights swing toward the nearest pack and light it
-function lightAim(s, dt) {
-  if ((s.scanT = (s.scanT || 0) - dt) <= 0) { s.scanT = 0.5; s.tgt = null; let bd = lightLen(s); for (const z of g.zombies) { if (z.hp <= 0 || z.type === 'nest') continue; const d = Math.hypot(z.x - s.x, z.y - s.y); if (d < bd) { bd = d; s.tgt = z; } } }
-  if (s.aim == null) s.aim = -1.57;
-  const want = s.tgt && s.tgt.hp > 0 ? Math.atan2(s.tgt.y - s.y, s.tgt.x - s.x) : s.aim + 0.6;
-  s.aim = lerpAngle(s.aim, want, dt * (s.tgt ? 3 : 0.8)); s.ang = s.aim;
+// searchlights hunt: each one swings to the biggest pack still in the dark, and no two follow the same pack
+const lightLen = s => 850 + 100 * ((s.lvl || 1) - 1);
+const sniperLen = s => TOWER.sniper.range + 15 * ((s.lvl || 1) - 1) + 60;
+const beamers = () => g.structs.filter(s => s.kind === 'tower' && !s.broken && !s.carried && (s.type === 'light' || s.type === 'sniper'));
+function huntDark(s, len) {
+  const others = beamers().filter(o => o !== s && o.tgt && o.tgt.hp > 0), C_ = []; let best = null, bv = 0;
+  for (const z of g.zombies) if (z.hp > 0 && z.type !== 'nest' && Math.hypot(z.x - s.x, z.y - s.y) < len - 40) C_.push(z);
+  for (let i = 0, st = Math.max(1, Math.floor(C_.length / 40)); i < C_.length; i += st) {
+    const z = C_[i]; let v = 0;
+    if (s.type === 'sniper') v = z.hp * (z.giant ? 3 : 1) + (z.type === 'exploder' ? 400 : 0);   // a sniper's lamp looks for the toughest one
+    else for (const q of C_) if (Math.abs(q.x - z.x) < 130 && Math.abs(q.y - z.y) < 130) v += q.lamp ? 0.25 : 1;   // lamp: some other light already shows it
+    if (z === s.tgt) v *= 1.5; if (others.some(o => Math.hypot(o.tgt.x - z.x, o.tgt.y - z.y) < 170)) v *= 0.35;
+    if (v > bv) { bv = v; best = z; }
+  }
+  return best;
 }
-const lightLen = s => 600 + 80 * ((s.lvl || 1) - 1);
+function lightAim(s, dt, len = lightLen(s)) {
+  if ((s.scanT = (s.scanT || 0) - dt) <= 0 || (s.tgt && s.tgt.hp <= 0)) { s.scanT = 0.6; s.tgt = huntDark(s, len); }
+  if (s.beamA == null) s.beamA = -1.57;
+  const want = s.tgt ? Math.atan2(s.tgt.y - s.y, s.tgt.x - s.x) : s.beamA + 0.6;
+  s.beamA = lerpAngle(s.beamA, want, Math.min(1, dt * (s.tgt ? 6 : 0.8))); if (s.type === 'light') s.aim = s.ang = s.beamA;
+}
+let LGT = null;
 function lights() {
-  const L = [], h = g.hero;
+  if (LGT && LGT.g === g && LGT.t === g.time) return LGT.L;
+  const L = [], h = g.hero; LGT = { g, t: g.time, L };
   if (!h.dead) L.push({ x: h.x, y: h.y, r: 290 });
   if (g.lt && g.lt.hp > 0) L.push({ x: g.lt.x, y: g.lt.y, r: 220 });
   L.push({ x: HQ.x, y: HQ.y, r: 340 });
   for (const s of g.structs) {
     if (s.broken || s.carried) continue;
-    if (s.kind === 'tower' && s.type === 'light') L.push({ x: s.x, y: s.y, r: 200, beam: { a: s.aim || -1.57, len: lightLen(s), w: 0.38 } });
+    if (s.kind === 'tower' && s.type === 'light') L.push({ x: s.x, y: s.y, r: 230, beam: { a: s.beamA == null ? -1.57 : s.beamA, len: lightLen(s), w: 0.4 } });
+    else if (s.kind === 'tower' && s.type === 'sniper') L.push({ x: s.x, y: s.y, r: 170, beam: { a: s.beamA == null ? -1.57 : s.beamA, len: sniperLen(s), w: 0.15 } });
     else if (s.kind === 'tower' && s.type === 'watch') L.push({ x: s.x, y: s.y, r: 420 });
     else if (s.kind === 'tower') L.push({ x: s.x, y: s.y, r: 150 });
     else if (s.kind === 'bhq') L.push({ x: s.x, y: s.y, r: 300 });
@@ -3552,6 +3572,11 @@ function lights() {
   if (g.car && g.car.st !== 'wreck') L.push({ x: g.car.x, y: g.car.y, r: 240, beam: { a: g.car.ang, len: 420, w: 0.35 } });
   for (const c of g.bcars || []) if (c.st !== 'wreck') L.push({ x: c.x, y: c.y, r: 220 });
   if (g.heli && g.heli.st !== 'pad') L.push({ x: g.heli.x, y: g.heli.y, r: 330 });
+  for (const w of g.wing || []) if (w.st !== 'away') L.push({ x: w.x, y: w.y, r: 330 });
+  // floodlights on every base with power, lanterns in the trenches and at the checkpoints
+  for (const o of g.obs) if (o.on) L.push({ x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2, r: Math.hypot(o.x1 - o.x0, o.y1 - o.y0) / 2 + 130 });
+  for (const t of g.trenches || []) L.push({ x: t.x, y: t.y, r: 260 });
+  for (const q of SECTIONS) if (q.cp && g.walls.has(q.id)) L.push({ x: q.x + q.w / 2, y: q.y + q.h / 2, r: 240 });
   for (const f of g.fx) if (f.k === 'boom' && f.t < 0.5) L.push({ x: f.x, y: f.y, r: 200 });
   return L;
 }
@@ -3559,8 +3584,10 @@ function updateNightLit() {
   if (!g.night) return;
   const L = lights();
   for (const z of g.zombies) {
-    if (z.hp <= 0) continue; z.lit = z.type === 'nest';
-    for (const l of L) { const dx = z.x - l.x, dy = z.y - l.y, d = Math.hypot(dx, dy); if (d < l.r) { z.lit = true; break; } if (l.beam && d < l.beam.len && Math.abs(angDiff(Math.atan2(dy, dx), l.beam.a)) < l.beam.w) { z.lit = true; break; } }
+    if (z.hp <= 0) continue; let on = z.type === 'nest', lamp = on;
+    for (const l of L) { if (on && lamp) break; const dx = z.x - l.x, dy = z.y - l.y, d = Math.hypot(dx, dy); if (d < l.r) on = lamp = true; else if (l.beam && d < l.beam.len && Math.abs(angDiff(Math.atan2(dy, dx), l.beam.a)) < l.beam.w) on = true; }
+    // once spotted, everyone keeps track of it for a moment after the light moves on
+    if (on) z.litT = g.time + 1.5; z.lamp = lamp; z.lit = on || z.litT > g.time;
   }
 }
 function drawNight(ox, oy, cs) {
@@ -3570,7 +3597,8 @@ function drawNight(ox, oy, cs) {
   const x = c.getContext('2d'), S = (wx_, wy_) => [(wx_ - ox) * ZOOM, (wy_ - oy) * ZOOM * cs];
   x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(4,8,26,0.86)'; x.fillRect(0, 0, W, H);
   x.globalCompositeOperation = 'destination-out';
-  for (const l of lights()) {
+  const vis = lights().filter(l => { const m = Math.max(l.r, l.beam ? l.beam.len : 0); return l.x + m > ox && l.x - m < ox + W / ZOOM && l.y + m > oy && l.y - m < oy + H / ZOOM / cs; });
+  for (const l of vis) {
     const [sx, sy] = S(l.x, l.y), r = l.r * ZOOM, gr = x.createRadialGradient(sx, sy, r * 0.3, sx, sy, r);
     gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.save(); x.translate(sx, sy); x.scale(1, cs); x.translate(-sx, -sy); x.beginPath(); x.arc(sx, sy, r, 0, 6.283); x.fill(); x.restore();
     if (l.beam) { const b = l.beam, [ex1, ey1] = S(l.x + Math.cos(b.a - b.w) * b.len, l.y + Math.sin(b.a - b.w) * b.len), [ex2, ey2] = S(l.x + Math.cos(b.a + b.w) * b.len, l.y + Math.sin(b.a + b.w) * b.len), [mx, my] = S(l.x + Math.cos(b.a) * b.len, l.y + Math.sin(b.a) * b.len);
@@ -3579,7 +3607,7 @@ function drawNight(ox, oy, cs) {
   ctx.drawImage(c, 0, 0, W, H);
   // a warm haze in the beams
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  for (const l of lights()) if (l.beam) { const b = l.beam, [sx, sy] = S(l.x, l.y), [ex1, ey1] = S(l.x + Math.cos(b.a - b.w) * b.len, l.y + Math.sin(b.a - b.w) * b.len), [ex2, ey2] = S(l.x + Math.cos(b.a + b.w) * b.len, l.y + Math.sin(b.a + b.w) * b.len); ctx.fillStyle = 'rgba(255,240,170,0.08)'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex1, ey1); ctx.lineTo(ex2, ey2); ctx.closePath(); ctx.fill(); }
+  for (const l of vis) if (l.beam) { const b = l.beam, [sx, sy] = S(l.x, l.y), [ex1, ey1] = S(l.x + Math.cos(b.a - b.w) * b.len, l.y + Math.sin(b.a - b.w) * b.len), [ex2, ey2] = S(l.x + Math.cos(b.a + b.w) * b.len, l.y + Math.sin(b.a + b.w) * b.len); ctx.fillStyle = b.w < 0.2 ? 'rgba(255,235,150,0.16)' : 'rgba(255,240,170,0.11)'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex1, ey1); ctx.lineTo(ex2, ey2); ctx.closePath(); ctx.fill(); }
   ctx.restore();
 }
 // weather
