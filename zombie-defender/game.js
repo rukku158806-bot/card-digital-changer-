@@ -1398,6 +1398,8 @@ function spawnNests(a, n, relax) {
   g.nestsFound += cands.length;
 }
 const INF_MAX = 720;
+// a nest left alone gets stronger: level 1 to 4 by how far its infection has spread, one more zombie each time per level
+const nestLvl = n => { const f = g.infect.find(q => q.nest === n); return f ? 1 + clamp(Math.floor((f.r - 90) / 180), 0, 3) : 1; };
 // the first thing of yours the infection touches
 function infReach(f) {
   const on = (x, y) => Math.hypot(x - f.x, (y - f.y) * 1.4) < f.r;
@@ -1412,7 +1414,7 @@ function updateNests(dt) {
     n.spawnT -= dt;
     if (n.spawnT <= 0 && g.zombies.length < 240 && !safeAt(n.x, n.y, 200)) {
       n.spawnT = fighting ? rand(8, 11) : rand(16, 20);
-      const k = fighting ? 1 + Math.floor(g.wave / 5) : 1;
+      const lv = nestLvl(n), k = (fighting ? 1 + Math.floor(g.wave / 5) : 1) + lv - 1;
       // nest spawn doesn't hold the wave open, so you still get breaks between waves
       const hb = baseOf(areaAt(n.x, n.y)); 
       for (let i = 0; i < k; i++) { const z = spawnZombie(pickType(), { x: n.x + rand(-60, 60), y: n.y + rand(20, 60) }, true); z.fromNest = true; if (hb && liveBases().includes(hb) && Math.random() < 0.6) z.goal = hb; }
@@ -1425,6 +1427,7 @@ function updateNests(dt) {
       f.tr = f.tr || f.r; f.calm = Math.max(0, (f.calm || 0) - dt);
       if (!f.calm) f.tr = Math.min(INF_MAX, f.tr + (70 + g.wave * 3) / 70 * (mut() === 'toxic' ? 1.3 : 1) * dt);
       const d = f.tr - f.r; f.r += Math.sign(d) * Math.min(Math.abs(d), dt * 30);
+      const lv = nestLvl(f.nest); if (lv > (f.lv || lv)) g.texts.push({ x: f.x, y: f.y - 150, text: '☣ Nest grew: level ' + lv, t: -1 }); f.lv = lv;
       if (!f.warned && (f.chk = (f.chk || 0) - dt) <= 0) { f.chk = 1; const h = infReach(f); if (h) { f.warned = true; g.texts.push({ x: h.x, y: h.y - 90, text: '☣ Infection has reached us!', t: -1.5 }); if (ltOn()) radio('The infection has reached our ' + h.n + '. Destroy that nest or it keeps spreading.', 'lt'); } }
     } else {
       // nest gone: the ground heals slowly from the outside in, about half a minute to a minute
@@ -1489,6 +1492,7 @@ function drawNest(z) {
   ctx.fillStyle = '#1a0a1c'; ctx.beginPath(); ctx.ellipse(0, -20, 20, 10, 0, 0, 6.283); ctx.fill();
   ctx.restore();
   bar(z.x, z.y - 100, 110, 9, z.hp / z.max, '#c46bff');
+  { const lv = nestLvl(z); ctx.font = '900 14px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; const t = '☣ LEVEL ' + lv; ctx.strokeText(t, z.x, z.y - 108); ctx.fillStyle = lv > 2 ? '#ff7a6a' : '#e6c4ff'; ctx.fillText(t, z.x, z.y - 108); }
 }
 // ---------- waves ----------
 // once a wave: say whether each infection grew or was pushed back
@@ -5355,7 +5359,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, placeFort, FORTS, addOrder, planArea, cancelOrders, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, updateNests, spawnNests, linkDoors, addDoor, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, updateNests, nestLvl, spawnNests, linkDoors, addDoor, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   sup, supUse, supplyDrop, startOp, endOp, UNITS, missRows, missBtn, missPill, empFire, nearestNest, fitMen, hotSpot, basicsDone, setUnitOrder, restoreRoomFree(id, l) { g.shelter[id] = l; }, card, stars, setRole, setOrder, ltRoles, rosterMen, rosterLayout, squadRoomBtn, shelterLayout, squadBtn, get shSquad() { return shSquad; }, stoneBtn, BASICS, basicsLeft, stoneOf, loadRun, areaHint, get shTab() { return shTab; }, set shTab(v) { shTab = v; },
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
