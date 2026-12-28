@@ -1401,12 +1401,12 @@ function updateNests(dt) {
   const fighting = g.toSpawn > 0;
   for (const n of nests()) {
     n.spawnT -= dt;
-    if (n.spawnT <= 0 && g.zombies.length < 240) {
+    if (n.spawnT <= 0 && g.zombies.length < 240 && !safeAt(n.x, n.y, 200)) {
       n.spawnT = fighting ? rand(8, 11) : rand(16, 20);
       const k = fighting ? 1 + Math.floor(g.wave / 5) : 1;
       // nest spawn doesn't hold the wave open, so you still get breaks between waves
       const hb = baseOf(areaAt(n.x, n.y)); 
-      for (let i = 0; i < k; i++) { const z = spawnZombie(pickType(), { x: n.x + rand(-60, 60), y: n.y + rand(20, 60) }); z.fromNest = true; if (hb && liveBases().includes(hb) && Math.random() < 0.6) z.goal = hb; }
+      for (let i = 0; i < k; i++) { const z = spawnZombie(pickType(), { x: n.x + rand(-60, 60), y: n.y + rand(20, 60) }, true); z.fromNest = true; if (hb && liveBases().includes(hb) && Math.random() < 0.6) z.goal = hb; }
       g.fx.push({ k: 'acid', x: n.x, y: n.y + 20, t: 0, life: 0.6 });
     }
   }
@@ -1517,15 +1517,37 @@ function pickType() {
 // nothing may appear inside (or right against) the main base, a forward or home base, a corridor or the helipad
 const safeAt = (x, y, m) => (x > C.x0 - m && x < C.x1 + m && y > C.y0 - m && y < C.y1 + m) || nearBases(x, y, m) || false;
 const SPAWN_GAP = 450;   // no zombie may appear closer than this to any base, corridor or the main base
-function spawnClear(z, m) {
-  if (!safeAt(z.x, z.y, m)) return;
+// ...or in front of you: not on screen, and not beside your forts, soldiers, the LT or Stone
+const SPAWN_OWN = 420;
+function spawnOk(x, y, own) {
+  if (safeAt(x, y, SPAWN_GAP)) return false;
+  if (x > g.cam.x - 70 && x < g.cam.x + viewW() + 70 && y > g.cam.y - 40 && y < g.cam.y + viewHh() + 110) return false;
+  return !own.some(u => Math.abs(u.x - x) < SPAWN_OWN && Math.abs(u.y - y) < SPAWN_OWN && Math.hypot(u.x - x, u.y - y) < SPAWN_OWN);
+}
+const spawnOwn = () => [g.hero, g.lt, ...g.soldiers, ...fortNodes(), ...g.structs.filter(s => s.kind === 'tower' && !s.carried)].filter(u => u && !(u.hp <= 0));
+// a wave zombie whose spot isn't clear starts further back along its own road, at the map edge if need be
+function backUp(z) {
+  const own = spawnOwn(); if (spawnOk(z.x, z.y, own)) return;
+  const P = z.path; let i = z.wp, x = z.x, y = z.y;
+  while (i > 0) {
+    const [px, py] = P[i - 1], d = Math.hypot(px - x, py - y);
+    if (d < 60) { i--; if (i <= 0) break; x = P[i][0]; y = P[i][1]; if (spawnOk(x, y, own)) break; continue; }
+    x += (px - x) / d * 60; y += (py - y) / d * 60; if (spawnOk(x, y, own)) break;
+  }
+  if (i > 0) { z.wp = i; z.x = x + rand(-26, 26); z.y = y + rand(-18, 18); }
+  else { const [ax, ay] = P[0], [bx, by] = P[1], L = Math.hypot(bx - ax, by - ay) || 1, k = rand(0, 90); z.wp = 1; z.x = ax - (bx - ax) / L * k + rand(-26, 26); z.y = ay - (by - ay) / L * k + rand(-18, 18); }
+}
+// a raid on a base with a bad spot: the nearest clear place, or the far end of a road
+function spawnClear(z) {
+  const own = spawnOwn(); if (spawnOk(z.x, z.y, own)) return;
   for (let r = 80; r < 1600; r += 60) for (let i = 0; i < 16; i++) {
     const a = i * 0.3927 + r * 0.01, x = z.x + Math.cos(a) * r, y = z.y + Math.sin(a) * r;
-    if (x < MX0 + 60 || x > MX1 - 60 || y < MY0 + 80 || y > MY1 - 60 || !openAt(x, y) || safeAt(x, y, m)) continue;
+    if (x < MX0 + 60 || x > MX1 - 60 || y < MY0 + 80 || y > MY1 - 60 || !openAt(x, y) || !spawnOk(x, y, own)) continue;
     z.x = x; z.y = y; return;
   }
+  const e = ['eN', 'eNW', 'eNE', 'eW', 'eE', 'eSW', 'eSE'].map(k => NODES[k]).sort((a, b) => Math.hypot(b[0] - g.hero.x, b[1] - g.hero.y) - Math.hypot(a[0] - g.hero.x, a[1] - g.hero.y))[0]; z.x = e[0]; z.y = e[1];
 }
-function spawnZombie(type, at) {
+function spawnZombie(type, at, nest) {
   const d = ZT[type], m = type === 'boss' ? 1 + 0.5 * (g.wave / 5 - 1) : hpMul();
   // each zombie comes in at one of this wave's entrances and picks its own way through the forks
   const ent = at ? 'eN' : g.hot[Math.floor(Math.random() * g.hot.length)], path = randomPath(ent), P = path.pts;
@@ -1533,7 +1555,7 @@ function spawnZombie(type, at) {
   const sx = P[si - 1][0] + (P[si][0] - P[si - 1][0]) * k, sy = P[si - 1][1] + (P[si][1] - P[si - 1][1]) * k;
   const z = { type, x: at ? at.x : sx + rand(-30, 30), y: at ? at.y : sy + rand(-20, 20), wp: at ? 99 : si, road: path.gate, path: P, off: rand(-42, 42),
     hp: d.hp * m, max: d.hp * m, sp: d.sp * rand(0.9, 1.1) * (1 + 0.05 * rk()), w: d.w, dmg: d.dmg, r: d.w * 0.32, ang: 1.57, walk: rand(0, 4), hitT: 0, atkT: 0, slow: 0 };
-  if (type !== 'nest') spawnClear(z, SPAWN_GAP);
+  if (type !== 'nest' && !nest) at ? spawnClear(z) : backUp(z);   // nest zombies always climb out of their nest
   g.zombies.push(z);
   return z;
 }
@@ -3412,7 +3434,7 @@ function updateKing(dt) {
       for (const s of g.structs) if (s.kind === 'tower' && !s.broken && hit(s, 240)) { s.hp -= 70; s.hitT = 0.2; if (s.hp <= 0) towerBroken(s); }
       for (const id in g.wallHp) { const q = SEC[id], w = g.wallHp[id]; if (q && Math.hypot(q.x + q.w / 2 - z.x, q.y + q.h / 2 - z.y) < 260) w.hp = Math.max(1, w.hp - w.max * 0.25); }
     }
-    if ((z.callT -= dt) <= 0) { z.callT = 11; for (let i = 0; i < 5 + rk() * 2; i++) { const a = rand(0, 6.283); spawnZombie('runner', { x: z.x + Math.cos(a) * 120, y: z.y + Math.sin(a) * 80 }); } g.texts.push({ x: z.x, y: z.y - 200, text: 'RAAAWR!', t: 0 }); }
+    if ((z.callT -= dt) <= 0) { z.callT = 11; for (let i = 0; i < 5 + rk() * 2; i++) { spawnZombie('runner'); } g.texts.push({ x: z.x, y: z.y - 200, text: 'RAAAWR!', t: 0 }); }
   }
 }
 function drawKingBar() {
@@ -5290,7 +5312,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, placeFort, FORTS, addOrder, planArea, cancelOrders, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, linkDoors, addDoor, collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, linkDoors, addDoor, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   sup, supUse, supplyDrop, startOp, endOp, UNITS, missRows, missBtn, missPill, empFire, nearestNest, fitMen, hotSpot, basicsDone, setUnitOrder, restoreRoomFree(id, l) { g.shelter[id] = l; }, card, stars, setRole, setOrder, ltRoles, rosterMen, rosterLayout, squadRoomBtn, shelterLayout, squadBtn, get shSquad() { return shSquad; }, stoneBtn, BASICS, basicsLeft, stoneOf, loadRun, areaHint, get shTab() { return shTab; }, set shTab(v) { shTab = v; },
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
