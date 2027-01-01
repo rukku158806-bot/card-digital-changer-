@@ -70,6 +70,19 @@
   .help-body summary { padding:14px 4px; font-size:16px; font-weight:700; cursor:pointer; touch-action:pan-y; }
   .help-body details p { padding:0 4px; }
   .cards, #levels { touch-action:pan-y; }
+  #maps { justify-content:flex-start; background:#0c1015; padding:max(18px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom)); }
+  #mapCards { flex:1; min-height:0; width:100%; max-width:480px; overflow-y:auto; touch-action:pan-y; overscroll-behavior:contain; display:flex; flex-direction:column; gap:12px; }
+  .mapcard { flex:none; display:flex; gap:12px; align-items:stretch; padding:0; overflow:hidden; border:2px solid var(--line); border-radius:16px; background:#1c242d; color:var(--text); text-align:left; font:inherit; cursor:pointer; touch-action:pan-y; }
+  .mapcard:active, .mapcard:focus-visible { border-color:var(--gold); }
+  .mapcard canvas { width:42%; height:auto; min-height:128px; object-fit:cover; flex:none; display:block; }
+  .mapcard > div { padding:10px 10px 10px 0; min-width:0; }
+  .mn { font-weight:900; font-size:18px; color:var(--gold); }
+  .mb { font-weight:800; font-size:12.5px; margin:2px 0 5px; }
+  .mt { font-size:13.5px; line-height:1.35; color:#c3ccd5; }
+  .ms { margin-top:5px; font-weight:800; font-size:13px; color:var(--green); }
+  .screen.show { animation:fadein .18s ease-out; }
+  @keyframes fadein { from { opacity:0; } }
+  @media (prefers-reduced-motion:reduce) { .screen.show { animation:none; } }
 </style>
 </head>
 <body>
@@ -155,7 +168,7 @@
       <p><b>No limit:</b> the three green buttons are <b>⛏ Ditch</b> (no soldiers, slows zombies, never breaks), <b>➰ Wire fence</b> (slows and cuts, put back between waves) and <b>🔦 Searchlight</b>. Tap a base to go all the way round it, or drag to draw your own line. Two fingers move and zoom the map. Then tap BUILD. The battle waits while you plan.</p>
       <p><b>⛏ Trench</b> (up to 4): 3 riflemen across a road. <b>➰ Barbed Wire</b> (up to 8): slows and cuts zombies, but wears down. <b>🛡 Pillbox</b> (up to 3): a very tough machine gun. <b>🗼 Watchtower</b> (up to 3): nearby towers and trenches shoot 20% further. <b>🎯 Sniper Nest:</b> a marksman behind sandbags.</p>
       <p><b>🎖 The LT</b> takes orders once your first base is finished. In the 🏗 menu, tap ORDER to give him jobs, or FORTIFY AN AREA and he plans it himself. You pay as jobs are ordered, and cancelling waiting jobs refunds them.</p>
-      <p>He also repairs your bases and drops his work to defend them. Coins near him fill his war chest (up to 600), and he gets some more each wave. He spends it on forts and air support. If he goes down he's back in 25 seconds.</p>
+      <p>He also repairs your bases and drops his work to defend them. Between fights he and Sergeant Stone run out to collect coins. Everything Stone picks up is yours. Half of what the LT picks up is yours, and half fills his war chest (up to 600) for forts and air support. If he goes down he's back in 25 seconds.</p>
       <p><b>He fortifies by himself:</b> he puts wire, trenches, pillboxes, watchtowers and sniper nests on the roads the horde uses. He only spends your own coins when you have more than 300 to spare. You can switch this off in the 🏗 menu.</p>
       <p><b>★ Sergeant Stone is third in command.</b> When the main base is quiet he builds and repairs near it. When the LT is down or on a mission, Stone takes over his jobs and the radio.</p>
       <p><b>🔗 Linked forts:</b> forts close to each other or to a base link up (gold lines). Each fort adds 8% and each base connected by a corridor adds 10%, up to 60%. Everything in the link takes less damage, forts and towers shoot faster, and forts slowly repair themselves. Each extra base also lets you build one more of every fort.</p>
@@ -180,9 +193,10 @@
       <p><b>🔗 Link:</b> stand in a ★★ base with all its posts built and tap CONNECT BASES. You see all your bases: tap the one to join, tap it again for another way round, then BUILD. Drag to move the map, pinch or use + and − to zoom. Zoomed in, tap a blue arrow and a gold ring to pick the exact sides. Each link makes the whole network's walls and gates 25% stronger, up to double. A base can have a connection on all 4 sides, so you can join every base. The route finds its own way round things, and only a ☣ nest can block it.</p>
       <p><b>🚁🚀 Support for connected bases:</b> it's free and works by itself. <b>3</b> connected bases: a 2nd gunship. <b>5:</b> missile support, a salvo on the biggest group every 22 seconds. <b>7:</b> a 3rd gunship. <b>9:</b> double missiles, more often. Your main base counts as one.</p>
     </details>
-    <details><summary>🌍 New regions</summary>
-      <p>In each new region, pick 1 of 3 veteran perks. Perks stack for the rest of the run, and you keep your shelter upgrades.</p>
-      <p>Zombies get tougher each time: +30% health, +20% more per wave and 5% faster. The Dust Desert has sand runners, the Frozen North has frost-hardened zombies, and the Dead Wasteland has toxic exploders.</p>
+    <details><summary>🌍 Maps and regions</summary>
+      <p><b>Four maps:</b> New game lets you pick one. Each has its own roads, land, weather and main base.</p>
+      <p><b>Green Valley:</b> The Last Gate, the easiest start. <b>Dust Desert:</b> Fort Dune, wide with fast zombies. <b>Frozen North:</b> Ice Citadel, tall with tougher zombies. <b>Dead Wasteland:</b> Iron Ruins, with more exploders and spitters.</p>
+      <p><b>Travelling on:</b> clear a map and you fly to the next one as Region 2, 3 and so on. Pick 1 of 3 veteran perks each time. Perks stack and you keep your shelter upgrades. Zombies get tougher each region: +30% health, +20% more per wave and 5% faster.</p>
     </details>
     <details><summary>💾 Saving</summary>
       <p>The game saves itself every wave, every 20 seconds, and when you pause or leave. Tap ▶ Continue on the menu to carry on. New game and Restart ask first, then start you from the very beginning: Region 1, no upgrades and the whole story again. From Region 2 on, you can restart just that region instead.</p>
@@ -204,6 +218,12 @@
   <button class="btn" id="freshBtn">Start from the beginning</button>
   <button class="btn alt" id="regionBtn">Restart this region</button>
   <button class="btn alt" id="freshBackBtn">Go back</button>
+</div>
+
+<div class="screen" id="maps">
+  <h2>Choose your map</h2>
+  <div id="mapCards"></div>
+  <button class="btn alt" id="mapsBack">Go back</button>
 </div>
 
 <div class="screen" id="win">

@@ -92,7 +92,7 @@ const SECTIONS = [
   // the south yard: these only exist once you expand the base
   { id: 'wL3', side: 'left', x: 600, y: 2210, w: 30, h: 280, ext: true }, { id: 'wR3', side: 'right', x: 1170, y: 2210, w: 30, h: 280, ext: true },
 ];
-const EXP_Y1 = 2520;                      // the compound's south edge after expanding
+let EXP_Y1 = 2520;                      // the compound's south edge after expanding
 const SEC = Object.fromEntries(SECTIONS.map(q => [q.id, q]));
 function placeSections() {           // where a zombie stands outside a hole, and where it steps in to
   for (const q of SECTIONS) placeSection(q);
@@ -1009,7 +1009,7 @@ const ART_FS = 192;
 const VEHS = {};
 // a frame of a vehicle sheet with its ground point at (x, y)
 function vehFrame(k, f, x, y, s = 1, alpha) {
-  const I = window.VEH_INFO, q = I && I.s[k], im = VEHS[k]; if (!q || !im) return; f = ((f % q.n) + q.n) % q.n; const z = s / I.px;
+  const I = window.VEH_INFO, q = I && I.s[k], im = vehLook(k); if (!q || !im) return; f = ((f % q.n) + q.n) % q.n; const z = s / I.px;
   if (alpha != null) { ctx.save(); ctx.globalAlpha *= alpha; } ctx.drawImage(im, (f % q.c) * q.w, Math.floor(f / q.c) * q.h, q.w, q.h, x - q.ax * z, y - q.ay * z, q.w * z, q.h * z); if (alpha != null) ctx.restore();
 }
 const dirOf = (a, n) => Math.round(a / 6.28319 * n);
@@ -1268,14 +1268,15 @@ function newGame() {
   g = {
     time: 0, coins: 0, shown: 0, bump: 0, wave: 0, toSpawn: 0, spawnT: 2, waveKills: 0, waveTotal: 0, breakT: 2.5, bossLeft: 0,
     hero: { x: 900, y: 1880, ang: -1.57, cd: 0, hp: 100, max: 100, dead: false, respawnT: 0, gun: 0, walk: 0, hitT: 0 },
-    hq: { hp: 250, max: 250, hitT: 0 }, gates: {}, electric: false, routes: ['N'], sideOrder: ['N', ...shuffle(['W', 'E'])], ents: ['eN'], hot: ['eN'], hotEdges: new Set(), openEdges: new Set(), entT: {}, routeT: {}, walls: new Set(), wallPop: {}, wallHp: {}, wallLvl: 1, wallLost: new Set(), expanded: false, b2: false, edgeOn: new Set(), done: new Set(), table: false, squadLvl: 0, squadT: 0, shelter: {}, shelterPop: {}, areas: new Set(['home']), region: save.region || 1,
+    hq: { hp: 250, max: 250, hitT: 0 }, gates: {}, electric: false, routes: ['N'], sideOrder: ['N', ...shuffle(['W', 'E'])], ents: ['eN'], hot: ['eN'], hotEdges: new Set(), openEdges: new Set(), entT: {}, routeT: {}, walls: new Set(), wallPop: {}, wallHp: {}, wallLvl: 1, wallLost: new Set(), expanded: false, b2: false, edgeOn: new Set(), done: new Set(), table: false, squadLvl: 0, squadT: 0, shelter: {}, shelterPop: {}, areas: new Set(['home']), region: save.region || 1, map: save.map == null ? ((save.region || 1) - 1) % 4 : save.map,
     zombies: [], soldiers: [], structs: [], coins_: [], arcs: [], tracers: [], bolts: [], missiles: [], globs: [], obs: [], carry: null, infect: [], nestsFound: 0, won: false, bombs: [], plane: null, strikes: 0, strikeT: 0, fx: [], decals: [], corpses: [], texts: [],
     step: 0, paid: {}, payT: 0, banner: null, shake: 0, cam: { x: 0, y: 0 }, joy: null, keys: {}, built: 0, over: false,
   };
   g.perks = g.region > 1 ? Object.assign({}, save.perks || {}) : {};
   if (g.region > 1) { g.shelter = Object.assign({}, save.shelter || {}); g.coins = 150 + 100 * (g.region - 1); g.hero.max = g.hero.hp = Math.round(100 * (1 + 0.5 * perk('hero'))); g.hq.max = g.hq.hp = g.hq.max + 300 * perk('hq'); }
-  applyRegion(); resetBase(); randomRoads(); resetScenery(); buildBackground();
-  if (g.region > 1) g.banner = { text: 'REGION ' + g.region + ': ' + theme().name, t: 0, col: '#ffd24a', sub: theme().mutText };
+  g.lay = g.map; applyMap(g.lay); resetBase(); Object.assign(g.hero, mpo(900, 1880)); randomRoads(); resetScenery(); buildBackground();
+  if (g.region > 1) g.banner = { text: theme().name, t: 0, col: '#ffd24a', sub: 'REGION ' + g.region + ' · ' + theme().mutText };
+  else if (g.map) g.banner = { text: theme().name, t: 0, col: '#ffd24a', sub: theme().mutText };
   g.hotEdges = liveEdges(g.hot); g.openEdges = liveEdges(g.ents);
   snapCam();
 }
@@ -1284,13 +1285,13 @@ function newGame() {
 function resetBase() {
   for (let i = SECTIONS.length - 1; i >= 0; i--) if (SECTIONS[i].ob) { delete SEC[SECTIONS[i].id]; SECTIONS.splice(i, 1); }
   for (const k in GATES) if (GATES[k].ob) delete GATES[k];
-  C.y1 = 2240; SEC.wB1.y = SEC.wB2.y = 2210; placeSections();
+  C.y1 = BASE_Y1; SEC.wB1.y = SEC.wB2.y = BASE_Y1 - 30; placeSections();
 }
 function expandBase() {
   g.expanded = true; C.y1 = EXP_Y1; SEC.wB1.y = SEC.wB2.y = EXP_Y1 - 30; placeSections();
   for (const id of ['wB1', 'wB2']) if (g.walls.has(id)) g.wallPop[id] = 0;
   buildBackground(); g.shake = 0.3;
-  for (let i = 0; i < 24; i++) g.fx.push({ k: 'dust', x: rand(C.x0, C.x1), y: rand(2240, EXP_Y1), t: 0, life: 0.9 });
+  for (let i = 0; i < 24; i++) g.fx.push({ k: 'dust', x: rand(C.x0, C.x1), y: rand(BASE_Y1, EXP_Y1), t: 0, life: 0.9 });
   g.banner = { text: 'BASE EXPANDED!', t: 0, col: '#7dff6a', sub: 'BUILD THE NEW WALLS' };
 }
 // ---------- nests and infection ----------
@@ -1361,6 +1362,8 @@ const AREA_HINT = {
   north: 'Radio call from the woods. It was our lost squad... then nothing.',
   far: 'Wind\'s from the far north, Commander. It stinks of nests.',
 };
+const areaNice = a => a.name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+const ALT_HINT = { west: 'Tracks to the west, Commander. Somebody\'s still out there.', east: 'I can see a light in the east at night. That\'s no zombie.', north: 'Voices on the radio from the north. Then it went quiet.', far: 'The wind stinks of nests up there, Commander. That\'s where they come from.' };
 const AREA_ASK = {
   west: 'We can push out to West Fields. There\'s room for a second base, and one nest guarding it. Are we ready?',
   east: 'I\'d like men on East Ridge. There\'s room for a base, and one nest. Are we ready?',
@@ -1399,7 +1402,7 @@ function updateFolk(dt) {
   if (!g.folkHome && g.wave >= 2 && !isSafe('home') && !g.inWave) { g.folkHome = 1; if (addFolk(AREAS[0], 3)) radio(g.lt ? 'People, Commander! Hiding near the base. Follow the green marker.' : 'I can see people hiding near the base. Follow the green marker.'); }
   const who = [g.hero.dead ? null : g.hero, g.lt && g.lt.hp > 0 ? g.lt : null].filter(Boolean);
   for (const f of g.folk || []) {
-    if (f.st === 'wait') { const near = who.some(u => Math.hypot(u.x - f.x, u.y - f.y) < 95); f.t = near ? f.t + dt : Math.max(0, f.t - dt); if (f.t > 1.5) { f.st = 'walk'; f.t = 0; radio(FOLK_SAID[f.id]); g.texts.push({ x: f.x, y: f.y - 90, text: 'Thank you!', t: 0 }); } continue; }
+    if (f.st === 'wait') { const near = who.some(u => Math.hypot(u.x - f.x, u.y - f.y) < 95); f.t = near ? f.t + dt : Math.max(0, f.t - dt); if (f.t > 1.5) { f.st = 'walk'; f.t = 0; radio(mapNo() && f.id !== 'home' ? 'We found them, Commander. We\'re bringing them home.' : FOLK_SAID[f.id]); g.texts.push({ x: f.x, y: f.y - 90, text: 'Thank you!', t: 0 }); } continue; }
     f.t += dt;
     for (const m of f.men) { if (m.in) continue; const mv = walkTo(m, HQ.x + 20, HQ.y + 60, 165, dt, 10); if (mv != null) { m.ang = mv; m.walk += dt * 9; }
       if (Math.hypot(m.x - HQ.x, m.y - HQ.y - 40) < 120 || f.t > 75) { m.in = true; g.saved = (g.saved || 0) + 1; g.coins += 25; if (g.squadLvl) addSup(2, HQ.x, HQ.y); g.texts.push({ x: HQ.x + rand(-40, 40), y: HQ.y - 110, text: '👥 Saved! +25', t: 0 }); sfx('coin'); } }
@@ -1443,9 +1446,9 @@ function drawFolkArrow() {
 }
 function askArea(a) {
   const q = g.areaQ; q.said = true; q.ask = g.wave + 2;
-  askTale(a.name, AREA_ASK[a.id], 'Open it', () => openArea(a), () => { g.lockT = g.time + 12; radio('Understood. I\'ll ask again in two waves, or walk up to the fog.'); });
+  askTale(a.name, mapNo() ? 'We can push out to ' + areaNice(a) + '. ' + (a.site ? 'There\'s room for a base, and ' + (a.nests > 1 ? a.nests + ' nests.' : 'one nest.') : a.nests + ' nests and nothing else.') + ' Are we ready?' : AREA_ASK[a.id], 'Open it', () => openArea(a), () => { g.lockT = g.time + 12; radio('Understood. I\'ll ask again in two waves, or walk up to the fog.'); });
 }
-function openArea(a) { g.radio = null; unlockArea(a); const b = g.banner; g.banner = null; tellStory(a.id); if (tale) tale.after = () => { g.banner = b; }; else g.banner = b; }
+function openArea(a) { g.radio = null; unlockArea(a); const b = g.banner; g.banner = null; if (!mapNo()) tellStory(a.id); if (tale) tale.after = () => { g.banner = b; }; else g.banner = b; }
 function updateAreas(dt) {
   if (g.radio && (g.radio.t += dt) > 8) g.radio = null;
   const a = nextArea(); if (!a || g.over || g.won || !basicsDone() || g.wave < 1) return;
@@ -1453,7 +1456,7 @@ function updateAreas(dt) {
   let q = g.areaQ; if (!q || q.id !== a.id) q = g.areaQ = { id: a.id, from: g.safe[prev] + 1, ask: 0 };
   // only between waves, with nothing else going on
   if (g.inWave || g.toSpawn > 0 || g.bossLeft > 0 || g.banner || g.breakT < 2 || g.zombies.some(z => z.type !== 'nest' && !z.fromNest && z.hp > 0) || tale || state !== 'play' || g.carry || g.pick || g.fortMenu || g.squadMenu || g.missMenu || g.unitMenu || g.bigMap || g.heliAim || g.carAim || g.ordAim) return;
-  if (!q.ask) { if (g.wave >= q.from) { q.ask = g.wave + 1; radio(AREA_HINT[a.id]); } }
+  if (!q.ask) { if (g.wave >= q.from) { q.ask = g.wave + 1; radio(mapNo() ? ALT_HINT[a.id] : AREA_HINT[a.id]); } }
   else if (g.wave >= q.ask) askArea(a);
 }
 function drawRadio() {
@@ -1540,8 +1543,8 @@ function updateNests(dt) {
 function mapCleared() {
   g.won = true; clearRun(); g.banner = { text: 'MAP CLEARED!', t: 0, col: '#7dff6a' }; sfx('build');
   for (let i = 0; i < 20; i++) g.fx.push({ k: 'spark', x: HQ.x + rand(-200, 200), y: HQ.y - 100, vx: rand(-200, 200), vy: rand(-300, -80), t: 0, life: 1 });
-  const best = Math.max(save.best || 0, g.wave); save.best = best; save.wins = (save.wins || 0) + 1; persist();
-  setTimeout(() => { if (state !== 'play') return; state = 'won'; $('winText').textContent = storyEnd() + (g.saved ? 'You saved ' + g.saved + ' people. ' : '') + 'Region ' + g.region + ' cleared on wave ' + g.wave + '! Travel on to Region ' + (g.region + 1) + ', the ' + THEMES[g.region % THEMES.length].name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) + ': a new place with tougher zombies. Your shelter upgrades come with you.'; show('win'); }, TEST ? 0 : 1600);
+  const best = Math.max(save.best || 0, g.wave); save.best = best; keepBest(); save.wins = (save.wins || 0) + 1; persist();
+  setTimeout(() => { if (state !== 'play') return; state = 'won'; $('winText').textContent = storyEnd() + (g.saved ? 'You saved ' + g.saved + ' people. ' : '') + 'Region ' + g.region + ' cleared on wave ' + g.wave + '! Travel on to Region ' + (g.region + 1) + ', the ' + THEMES[(mapNo() + 1) % 4].name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) + ': a new place with tougher zombies. Your shelter upgrades come with you.'; show('win'); }, TEST ? 0 : 1600);
 }
 function drawInfection() {
   for (const f of g.infect) {
@@ -1610,13 +1613,13 @@ function startWave() {
   n = Math.round(n * (1 + 0.2 * rk()) * (mut() === 'swarm' ? 1.15 : 1));   // later regions send bigger hordes
   if (g.saved && g.wave > 1) g.coins += 3 * g.saved;   // the people you saved work for the base
   const farmV = roomOn('farm') && g.wave > 1 ? (20 + g.wave * 6) * roomLvl('farm') : 0; g.coins += farmV;
-  g.toSpawn = n; g.waveTotal = n + (g.wave % 5 === 0 ? 1 : 0); g.waveKills = 0; g.spawnT = 1.2;
+  g.toSpawn = n; g.waveTotal = n + (g.wave % 5 === 0 ? 1 : 0); g.waveKills = 0; g.spawnT = 1.2; g.sumDue = true; g.wavePick = 0;
   g.raids = liveBases().map(o => ({ o, n: 4 + g.wave * 2, t: rand(4, 10) })); g.waveTotal += g.raids.reduce((a, r) => a + r.n, 0);
   g.bossLeft = g.wave % 5 === 0 ? 1 : 0;
   // night attacks: every third wave from wave 6, the horde comes in the dark
   g.nightWave = isNightWave(g.wave) ? g.wave : 0;
   // weather: from wave 3, sometimes a storm rolls in for the whole wave (which kind depends on the region)
-  g.wx = g.wave >= 3 && Math.random() < 0.35 ? { k: ['storm', 'sand', 'snow', 'toxic'][((g.region || 1) - 1) % 4], t: 0, bolt: 3 } : null;
+  g.wx = g.wave >= 3 && Math.random() < 0.35 ? { k: ['storm', 'sand', 'snow', 'toxic'][mapNo()], t: 0, bolt: 3 } : null;
   g.banner = { text: (g.nightWave ? (fullMoon(g.wave) ? '🌕' : '🌙') + ' NIGHT ATTACK · ' : '') + (big ? 'MASSIVE HORDE!' : 'WAVE ' + g.wave), t: 0, col: big ? '#ff5050' : g.nightWave ? '#9fc4ff' : '#ffffff', sub: g.wx ? WX_NAME[g.wx.k] : farmV ? 'HYDRO FARM +' + farmV + ' COINS' : g.nightWave ? (fullMoon(g.wave) ? 'FULL MOON · THEY RUN FASTER' : 'ONLY WHAT YOUR LIGHTS SHOW CAN BE SHOT') : undefined };
   // a new side of the base comes under attack at waves 3 and 5 (which side is random each game)
   const side = g.wave === 3 ? g.sideOrder[1] : g.wave === 5 ? g.sideOrder[2] : null;
@@ -1725,7 +1728,7 @@ function updateDay(dt) {
 const nightRush = () => g.night && g.inWave ? (fullMoon(g.wave) ? 1.18 : 1.08) : 1;
 // the clock next to the wave counter: the sun or moon on its way across the sky, and how long until night
 function drawClock() {
-  if (g.clock == null || g.bigMap) return; const h = hourOf(g.clock), day = h >= 5.5 && h < 19.5, k = day ? (h - 5.5) / 14 : ((h - 19.5 + 24) % 24) / 10, x = 252, y = 40, r = 22, mix = clamp((g.dark || 0) / 0.8, 0, 1), dusk = clamp(1 - Math.abs(mix - 0.4) / 0.4, 0, 1), C3 = (a, b) => a.map((v, i) => Math.round(v + (b[i] - v) * mix)), top = C3([92, 178, 240], [10, 16, 44]), low = C3([190, 228, 250], [34, 44, 88]).map((v, i) => Math.round(v + ([255, 140, 70][i] - v) * dusk * 0.8));
+  if (g.clock == null || g.bigMap) return; const h = hourOf(g.clock), day = h >= 5.5 && h < 19.5, k = day ? (h - 5.5) / 14 : ((h - 19.5 + 24) % 24) / 10, x = 252, y = 35, r = 21, mix = clamp((g.dark || 0) / 0.8, 0, 1), dusk = clamp(1 - Math.abs(mix - 0.4) / 0.4, 0, 1), C3 = (a, b) => a.map((v, i) => Math.round(v + (b[i] - v) * mix)), top = C3([92, 178, 240], [10, 16, 44]), low = C3([190, 228, 250], [34, 44, 88]).map((v, i) => Math.round(v + ([255, 140, 70][i] - v) * dusk * 0.8));
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); const gr = ctx.createLinearGradient(0, y - r, 0, y + r); gr.addColorStop(0, 'rgb(' + top + ')'); gr.addColorStop(1, 'rgb(' + low + ')'); ctx.fillStyle = gr; ctx.fill(); ctx.save(); ctx.clip();
   if (mix > 0.5) { ctx.fillStyle = '#fff'; for (const [a, b] of [[-11, -9], [9, -13], [2, -3], [-5, 3], [13, 0]]) ctx.fillRect(x + a, y + b, 1.8, 1.8); }
   const a = Math.PI * (1 - clamp(k, 0, 1)), sx = x + Math.cos(a) * 14, sy = y + 8 - Math.sin(a) * 17;
@@ -1734,7 +1737,7 @@ function drawClock() {
   ctx.fillStyle = mix > 0.6 ? '#141c14' : '#3f6a34'; ctx.fillRect(x - r, y + 12, 2 * r, 12); ctx.restore();
   ctx.strokeStyle = 'rgba(10,14,20,0.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.stroke();
   let n = 0; if (g.wave && !(isNightWave(g.wave) && g.inWave)) for (n = 1; n < 9 && !isNightWave(g.wave + n); n++);
-  const t = isNightWave(g.wave) && g.inWave ? 'NIGHT' : n === 1 ? 'Night next' : n ? 'Night in ' + n : ''; if (t) { ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(t, x + 4, y + 33); ctx.fillStyle = n === 1 || t === 'NIGHT' ? '#9fc4ff' : '#fff'; ctx.fillText(t, x + 4, y + 33); }
+  const t = isNightWave(g.wave) && g.inWave ? 'NIGHT' : n === 1 ? 'Night next' : n ? 'Night in ' + n : ''; if (t) { ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(t, x + 10, y + 31); ctx.fillStyle = n === 1 || t === 'NIGHT' ? '#9fc4ff' : '#fff'; ctx.fillText(t, x + 10, y + 31); }
   ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
 function updateWaves(dt) {
@@ -1742,6 +1745,7 @@ function updateWaves(dt) {
   updateDay(dt);
   if (g.wave === 0 || (g.toSpawn === 0 && g.bossLeft === 0 && !(g.raids || []).some(r => r.n > 0) && !g.zombies.some(z => z.type !== 'nest' && !z.fromNest))) {
     g.breakT -= dt;
+    if (g.sumDue && g.wave && !g.banner) { g.sumDue = false; g.banner = { text: 'WAVE ' + g.wave + ' CLEARED', t: 0, col: '#7dff6a', sub: '💀 ' + g.waveKills + ' killed' + (g.wavePick ? '   ·   ' + g.wavePick + ' coins picked up' : '') }; }
     if (g.breakT <= 0) { startWave(); g.breakT = (g.openW ? 10 : 5) + (roomLvl('radar') >= 3 ? 8 : 0); }
     return;
   }
@@ -2127,7 +2131,7 @@ function updateSoldiers(dt) {
   // main base: the first barracks fills posts 0-7, the second barracks 8-13
   for (let i = 0; i < 14; i++) {
     if (g.soldiers.some(s => s.i === i) || (i < 8 && i >= (g.squadLvl ? 1 + 2 * g.squadLvl : 0)) || (i >= 8 && !g.b2)) continue;
-    const home = i < 8 ? { x: 770, y: 2060 } : BARRACKS2;
+    const home = i < 8 ? mpo(770, 2060) : BARRACKS2;
     g.soldiers.push({ i, home, x: home.x, y: home.y, hp: soldierMax(), max: soldierMax(), cd: rand(0, 0.5), ang: -1.57, walk: 0, respawnT: 0, skin: 'soldier' + (1 + i % 4) });
     refit(g.soldiers[g.soldiers.length - 1]);
   }
@@ -2408,7 +2412,7 @@ const heliBtn = () => ({ x: W - 160, y: H - 170, r: 36 });
 const heliModeBtn = () => ({ x: W - 160, y: H - 252, r: 28 });
 const HELI_GUARD = 260;
 // its own pad: in the middle of the main base at first, then at the back once the south area is added
-const heliPad = () => g.expanded ? { x: 1075, y: 2425 } : { x: 900, y: 1893 };
+const heliPad = () => g.expanded ? mpo(1075, 2425) : mpo(900, 1893);
 const HELI_PAD_R = 52;
 function drawHelipad() {
   if (!roomOn('hangar') && !g.heli) return;
@@ -2526,7 +2530,7 @@ function drawHeli(cs) {
 // ---------- patrol car: a fast armed jeep. Tap 🚙, tap the map: it drives out through the nearest gate and patrols there ----------
 const CAR_COST = 120, CAR_REBUILD = 30;
 const carBtn = () => ({ x: W - 44, y: H - 330, r: 27 });
-const carHome = () => g.expanded ? { x: 725, y: 2425 } : { x: 1100, y: 2150 };
+const carHome = () => g.expanded ? mpo(725, 2425) : mpo(1100, 2150);
 const carMax = () => (260 + 25 * g.wave) * (1 + 0.4 * Math.max(0, roomLvl('garage') - 1) + 0.4 * perk('motor'));
 const inMain = (x, y) => x > C.x0 && x < C.x1 && y > C.y0 && y < C.y1;
 // each finished home base also gets its own patrol car (it arrives with the base's hero) that drives out to deal with zombies near that base
@@ -2895,20 +2899,21 @@ function updateMissiles(dt) {
 
 // ---------- coins on the floor ----------
 function updateCoins(dt) {
-  const h = g.hero;
+  const h = g.hero, S0 = stoneOf(), Stn = S0 && S0.hp > 0 ? S0 : null;
   for (const c of g.coins_) {
     c.t += dt;
     if (!c.fly) {
       if (c.z > 0 || c.vz > 0) { const nx = c.x + c.vx * dt, ny = c.y + c.vy * dt; if (SECTIONS.some(q => g.walls.has(q.id) && secLive(q) && segHitsRect(c.x, c.y, nx, ny, q, 4))) { c.vx = -c.vx * 0.5; c.vy = -c.vy * 0.5; } else { c.x = nx; c.y = ny; } c.vz -= 700 * dt; c.z += c.vz * dt; if (c.z <= 0) { c.z = 0; c.vz = c.vz < -90 ? -c.vz * 0.35 : 0; c.vx *= 0.5; c.vy *= 0.5; } }
       if (!h.dead && c.t > 0.35 && (Math.hypot(c.x - h.x, c.y - h.y) < 130 || c.t > 12)) { c.fly = true; c.sp = 120; }
-      else if (ltOn() && g.lt.hp > 0 && c.t > 0.35 && Math.hypot(c.x - g.lt.x, c.y - g.lt.y) < 110) { c.fly = true; c.toLt = true; c.sp = 120; }
-    } else if (!h.dead || c.t > 12) {
-      const Lt = c.toLt && g.lt && g.lt.hp > 0 ? g.lt : null;
-      if (Lt) { const dx = Lt.x - c.x, dy = Lt.y - 30 - c.y, d = Math.hypot(dx, dy); c.sp += 1400 * dt; c.z = Math.max(0, c.z - 60 * dt); if (d < c.sp * dt + 8) { c.got = true; ltBank(c.val); } else { c.x += dx / d * c.sp * dt; c.y += dy / d * c.sp * dt; } continue; }
+      else if (ltOn() && g.lt.hp > 0 && c.t > 0.35 && Math.hypot(c.x - g.lt.x, c.y - g.lt.y) < 150) { c.fly = true; c.by = 'lt'; c.sp = 120; }
+      else if (Stn && c.t > 0.35 && Math.hypot(c.x - Stn.x, c.y - Stn.y) < 150) { c.fly = true; c.by = 'st'; c.sp = 120; }
+    } else if (!h.dead || c.t > 12 || c.by) {
+      const Lt = c.by === 'st' ? Stn : c.by || c.toLt ? g.lt && g.lt.hp > 0 ? g.lt : null : null;
+      if (Lt) { const dx = Lt.x - c.x, dy = Lt.y - 30 - c.y, d = Math.hypot(dx, dy); c.sp += 1400 * dt; c.z = Math.max(0, c.z - 60 * dt); if (d < c.sp * dt + 8) { c.got = true; if (c.by === 'st') { g.coins += c.val; g.wavePick = (g.wavePick || 0) + c.val; g.bump = 0.1; sfx('coin'); } else ltBank(c.val); } else { c.x += dx / d * c.sp * dt; c.y += dy / d * c.sp * dt; } continue; }
       const tx = h.dead ? HQ.x : h.x, ty = h.dead ? HQ.y : h.y - 30;
       const dx = tx - c.x, dy = ty - c.y, d = Math.hypot(dx, dy);
       c.sp += 1400 * dt; c.z = Math.max(0, c.z - 60 * dt);
-      if (d < c.sp * dt + 8) { c.got = true; g.coins += c.val; g.bump = 0.15; sfx('coin'); }
+      if (d < c.sp * dt + 8) { c.got = true; g.coins += c.val; g.wavePick = (g.wavePick || 0) + c.val; g.bump = 0.15; sfx('coin'); }
       else { c.x += dx / d * c.sp * dt; c.y += dy / d * c.sp * dt; }
     }
   }
@@ -2930,7 +2935,7 @@ function currentPads() {
   for (const id of g.wallLost) if (secLive(SEC[id]) && !SEC[id].fwd) out.push({ id: 'rewall' + id + g.wave, kind: 'rewall', wid: id, x: SEC[id].pad[0], y: SEC[id].pad[1], cost: 10 + 3 * g.wave, name: 'Rebuild Wall' });
   for (const s of g.structs) if (s.broken) out.push({ id: 'fix' + s.id + g.wave, kind: 'fixtower', s, x: s.x, y: s.y + 58, cost: Math.round(s.base * 0.35 / 5) * 5 + 10, name: s.kind === 'post' ? 'Repair Post' : s.kind === 'bhq' ? 'Rebuild HQ' : 'Repair Tower' });
   // the forward base opens up once the main base has its first big guns
-  if (g.expanded && g.areas.size > 1 && fwdOf('main') < Math.min(OB_MAX, roomLvl('command')) && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + fwdOf('main'), kind: 'obkit', parent: 'main', x: 790, y: 1965, cost: obCost(), name: 'Forward Base ' + (fwdOf('main') + 1) + '/' + OB_MAX });
+  if (g.expanded && g.areas.size > 1 && fwdOf('main') < Math.min(OB_MAX, roomLvl('command')) && !(g.carry && g.carry.kind === 'ob')) out.push({ id: 'obkit' + fwdOf('main'), kind: 'obkit', parent: 'main', ...mpo(790, 1965), cost: obCost(), name: 'Forward Base ' + (fwdOf('main') + 1) + '/' + OB_MAX });
   if (!(g.carry && g.carry.kind === 'ob')) for (const H of liveBases()) if (fwdOf(H.id) < HOME_FWD) out.push({ id: 'obkit' + H.id + fwdOf(H.id), kind: 'obkit', parent: H.id, x: Math.round((H.x0 + H.x1) / 2 - 170), y: Math.round((H.y0 + H.y1) / 2 + 10), cost: obCost(), name: 'Forward Base ' + (fwdOf(H.id) + 1) + '/' + HOME_FWD });
   for (const st of SITES) if (g.areas.has(st.area.id) && !baseOf(st.area)) out.push({ id: 'site' + st.area.id, kind: 'site', area: st.area, x: st.x, y: st.y, cost: st.cost, name: 'Found ' + st.area.name + ' Base' });
   for (const o of g.obs) { if (!inNet(o)) out.push(...o.postPads.filter(q => !g.done.has(q.id))); { const L = o.pads.filter(q => !g.done.has(q.id)), sq = L.find(q => q.kind === 'fsquad'); out.push(...(sq ? [sq, ...L.filter(q => q !== sq).slice(0, 1)] : L.slice(0, 2))); }   // the squad pad comes first
@@ -2944,7 +2949,7 @@ function currentPads() {
     if (best) out.push({ id: best.id + 'L' + (best.lvl + 1), kind: 'up', s: best, x: best.x, y: best.y + 58, cost: stepCost(best.base, best.lvl), name: 'Upgrade' });
   }
   // more soldiers can be hired as soon as the first squad is in
-  if (g.squadLvl && g.squadLvl < 4) out.push({ id: 'squadL' + (g.squadLvl + 1), kind: 'squadup', x: 770, y: 2140, cost: 60 + 50 * g.squadLvl, name: '+2 Soldiers' });
+  if (g.squadLvl && g.squadLvl < 4) out.push({ id: 'squadL' + (g.squadLvl + 1), kind: 'squadup', ...mpo(770, 2140), cost: 60 + 50 * g.squadLvl, name: '+2 Soldiers' });
   if (g.done.size >= 4) for (const q of SPOTS) if (!g.done.has(q.id) && spotOpen(q)) out.push(q);
   if (g.table && g.hero.gun < GUNS.length - 1) { const n = g.hero.gun + 1; out.push({ id: 'gun' + n, kind: 'weapon', x: TABLE_POS.x, y: TABLE_POS.y + 55, cost: GUNS[n].cost, name: GUNS[n].name }); }
   return out;
@@ -3322,8 +3327,8 @@ function updateArrivals() {
   if (B.drop === 1) { B.drop = 2; if (g.region === 1) tellStory('drop'); return; }
   if (!B.stone && basicsDone()) {
     B.stone = 1; const m = soldierMax() * 6;
-    g.soldiers.push({ i: STONE_ID, chief: true, name: 'SGT STONE', home: { x: HQ.x + 80, y: HQ.y + 60 }, x: 900, y: C.y0 + 90, hp: m, max: m, cd: 0, ang: 1.57, walk: 0, respawnT: 0, skin: 'hero' });
-    g.fx.push({ k: 'pillar', x: 900, y: C.y0 + 90, t: 0, life: 1.1 });
+    g.soldiers.push({ i: STONE_ID, chief: true, name: 'SGT STONE', home: { x: HQ.x + 80, y: HQ.y + 60 }, x: GATES.N.pad[0], y: C.y0 + 90, hp: m, max: m, cd: 0, ang: 1.57, walk: 0, respawnT: 0, skin: 'hero' });
+    g.fx.push({ k: 'pillar', x: GATES.N.pad[0], y: C.y0 + 90, t: 0, life: 1.1 });
     g.banner = { text: '⭐ SERGEANT STONE JOINS ⭐', t: 0, col: '#ffd24a', sub: 'THIRD IN COMMAND: GUARDS, BUILDS AND REPAIRS' }; sfx('build');
     if (g.region === 1) tellStory('stone'); return;
   }
@@ -3383,11 +3388,12 @@ function stoneWork(s) {
   const L = g.lt;
   if (!ltOn() || g.stoneGo || s.rest || squadOrd() !== 'auto' || !g.calm) return s.work = null;
   const w = s.work, box = baseBoxes()[0], R = ltAway() ? 1500 : 700, mine = (x, y) => gapTo(box, x, y) < R, his = L && L.job;
-  if (w && (w.o ? g.orders.includes(w.o) && !(his && his.o === w.o) : w.fix ? w.fix.hp > 0 && w.fix.hp < w.fix.max * 0.95 : w.brace ? g.walls.has(w.brace) && !g.orders.length : w.tower.broken || w.tower.hp < w.tower.max * 0.95)) return w;
+  if (w && (w.o ? g.orders.includes(w.o) && !(his && his.o === w.o) : w.fix ? w.fix.hp > 0 && w.fix.hp < w.fix.max * 0.95 : w.brace ? g.walls.has(w.brace) && !g.orders.length : w.coin ? (w.age = (w.age || 0) + 1) < 400 && g.coins_.some(c => !c.fly && Math.abs(c.x - w.x) < 90 && Math.abs(c.y - w.y) < 90) : w.tower.broken || w.tower.hp < w.tower.max * 0.95)) return w;
   s.work = null; s.bt = 0; let b = null, bd = 1e9;
   for (const o of g.orders) { if ((his && his.o === o) || !mine(o.x, o.y)) continue; const d = dist(s, o); if (d < bd) { bd = d; b = { o, x: o.x, y: o.y, t: 3 }; } }
   if (!b) for (const q of g.wires || []) if (q.hp < q.max * 0.6 && mine(q.x, q.y) && !(his && his.fix === q)) { b = { fix: q, x: q.x, y: q.y + 30, t: 2 }; break; }
   if (!b) for (const q of g.structs) if (q.kind === 'tower' && q.fort && !q.carried && (q.broken || q.hp < q.max * 0.6) && mine(q.x, q.y) && !(his && his.tower === q)) { b = { tower: q, x: q.x, y: q.y + 50, t: q.broken ? 5 : 2 }; break; }
+  if (!b) { const c = coinPile(s, 800, box, 2); if (c) b = { coin: 1, x: c.x, y: c.y, t: 0.01 }; }
   if (!b) b = braceJob(s, true, his && his.brace);
   if (b && b.o) g.texts.push({ x: s.x, y: s.y - 105, text: '★ I\'ll build the ' + FORTS[b.o.k].name.toLowerCase(), t: 0 });
   return s.work = b;
@@ -3421,6 +3427,7 @@ function ltPost() {
   return P[Math.floor(g.time / 25) % P.length];
 }
 function finishJob(j, ic) {
+  if (j.coin) return;
   if (j.brace) { const w = g.wallHp[j.brace], q = SEC[j.brace]; if (!w || !q) return; payJob(braceCost(j.brace)); g.brace = g.brace || {}; g.brace[j.brace] = (g.brace[j.brace] || 0) + 1; const f = w.hp / w.max; w.max = wallMax(j.brace); w.hp = w.max * Math.min(1, f + 0.2); g.texts.push({ x: q.x + q.w / 2, y: q.y - 55, text: ic + ' ' + (q.cp ? 'Checkpoint' : q.link ? 'Connection' : 'Wall') + ' reinforced +' + g.brace[j.brace] * 20 + '%', t: 0 }); sfx('build'); return; }
   if (j.o) { g.orders = g.orders.filter(o => o !== j.o); if (fortSpotOk(j.o.k, j.o.x, j.o.y)) { placeFort(j.o.k, j.o.x, j.o.y, j.o.cost); g.texts.push({ x: j.o.x, y: j.o.y - 70, text: ic + ' ' + FORTS[j.o.k].name + ' done', t: 0 }); FN.t = 0; } else { refundOrder(j.o); (g.badSpots = g.badSpots || []).push({ x: j.o.x, y: j.o.y }); g.texts.push({ x: j.o.x, y: j.o.y - 70, text: 'Spot blocked: coins back', t: 0 }); } }
   else if (j.fix) { j.fix.hp = j.fix.max; g.texts.push({ x: j.fix.x, y: j.fix.y - 50, text: '🔧 Wire fixed', t: 0 }); }
@@ -3458,17 +3465,23 @@ function ltNextJob(L) {
     if (best) return best;
   }
   if (!ltOn()) return null;
+  { const c = coinPile(L, 1000, null, 3); if (c) return { coin: 1, x: c.x, y: c.y, t: 0.01 }; }
   { const b = braceJob(L, false, his && his.brace); if (b) return b; }   // nothing to fix: make the connections and bases stronger
   // pick up loose coins for his war chest
-  let c = null, cd = 700; for (const q of g.coins_) { const d = Math.hypot(q.x - L.x, q.y - L.y); if (!q.fly && d < cd) { cd = d; c = q; } }
-  if (c) return { coin: c, x: c.x, y: c.y, t: 0.01 };
+  { const c = coinPile(L, 1000); if (c) return { coin: 1, x: c.x, y: c.y, t: 0.01 }; }
   // torn wire: lay it again where it was
   for (const p of g.wireSpots) if (!fortFull('wire') && g.coins >= fortCost('wire') + 20 && wireOk(p.x, p.y)) { g.wireSpots = g.wireSpots.filter(q => q !== p); if (addOrder('wire', p.x, p.y, true)) return ltNextJob(L); }
   return null;
 }
 // the LT keeps a war chest from the coins he picks up (up to 600; the rest goes to you)
 const LT_CHEST = 600;
-function ltBank(v) { const L = g.lt, k = Math.min(v, Math.max(0, LT_CHEST - (L.chest || 0))); L.chest = (L.chest || 0) + k; g.coins += v - k; sfx('coin'); }
+// the richest pile of coins near a soldier, away from zombies: { x, y }. They run over it and everything close by flies to them
+function coinPile(u, R, box, min = 1) {
+  const L = g.coins_.filter(c => !c.fly && c.z <= 2 && Math.hypot(c.x - u.x, c.y - u.y) < R && (!box || gapTo(box, c.x, c.y) < R)); if (L.length < min) return null; let best = null, bv = 0;
+  for (let i = 0; i < L.length; i += Math.max(1, Math.floor(L.length / 24))) { const c = L[i]; if (g.zombies.some(z => z.hp > 0 && z.type !== 'nest' && Math.abs(z.x - c.x) < 190 && Math.abs(z.y - c.y) < 190)) continue; let v = 0; for (const q of L) if (Math.abs(q.x - c.x) < 130 && Math.abs(q.y - c.y) < 130) v += q.val; v /= 120 + Math.hypot(c.x - u.x, c.y - u.y); if (v > bv) { bv = v; best = c; } }
+  return best && { x: best.x, y: best.y };
+}
+function ltBank(v) { const L = g.lt, k = Math.min(Math.round(v / 2), Math.max(0, LT_CHEST - (L.chest || 0))); L.chest = (L.chest || 0) + k; g.coins += v - k; sfx('coin'); }
 // the busiest place where zombies are at one of your bases: { x, y, n }
 function hotSpot() {
   const boxes = [{ x0: C.x0, y0: C.y0, x1: C.x1, y1: g.expanded ? EXP_Y1 : C.y1 }, ...g.obs.map(o => ({ x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1 }))];
@@ -3869,7 +3882,7 @@ function update(dt) {
 function gameOver() {
   if (g.over) return;
   g.over = true; clearRun(); g.hq.hp = 0; boom(HQ.x, HQ.y, 220); sfx('lose');
-  const best = Math.max(save.best || 0, g.wave); save.best = best; persist();
+  const best = Math.max(save.best || 0, g.wave); save.best = best; keepBest(); persist();
   setTimeout(() => {
     state = 'over';
     document.getElementById('loseText').textContent = 'You held out to wave ' + g.wave + '. Best: wave ' + best + '.';
@@ -3915,13 +3928,14 @@ function distToPath(x, y, all) {
 // each region is a new place: its own ground, roads, plants, and home base sites
 const THEMES = [
   { name: 'GREEN VALLEY', grass: '#5b8a3c', edge: '#4a7432', patch: ['rgba(40,80,30,0.10)', 'rgba(150,190,90,0.08)'], blade: ['rgba(35,70,25,0.45)', 'rgba(170,210,110,0.35)'], road: ['rgba(70,50,30,0.35)', '#9b7a52', '#a8875c'], grit: ['rgba(80,58,35,0.35)', 'rgba(200,170,120,0.3)'], kinds: ['tr_tree', 'tr_tree', 'tr_trees', 'tr_bushes', 'tr_rocks'], tint: null, tint3d: null, mut: 'swarm', mutText: 'SWARM: 15% MORE ZOMBIES' },
-  { name: 'DUST DESERT', grass: '#c9a96e', edge: '#b39258', patch: ['rgba(150,110,60,0.12)', 'rgba(240,215,160,0.12)'], blade: ['rgba(140,110,60,0.25)', 'rgba(230,205,150,0.25)'], road: ['rgba(90,60,30,0.35)', '#8f6a44', '#9c7650'], grit: ['rgba(110,80,45,0.35)', 'rgba(240,220,170,0.35)'], kinds: ['tr_rocks', 'tr_rocks', 'tr_bushes', 'tr_tree'], tint: ['rgba(200,160,70,0.42)'], tint3d: ['#c9a560', 0.5], mut: 'sand', mutText: 'SAND RUNNERS: MANY MORE FAST ZOMBIES' },
-  { name: 'FROZEN NORTH', grass: '#cdd8e0', edge: '#bcc8d1', patch: ['rgba(170,195,215,0.18)', 'rgba(255,255,255,0.22)'], blade: ['rgba(150,170,190,0.25)', 'rgba(255,255,255,0.35)'], road: ['rgba(70,70,80,0.30)', '#8c8580', '#9a938d'], grit: ['rgba(90,90,100,0.30)', 'rgba(255,255,255,0.45)'], kinds: ['tr_tree', 'tr_trees', 'tr_trees', 'tr_rocks'], tint: ['rgba(235,245,255,0.5)'], tint3d: ['#eef6ff', 0.55], mut: 'frost', mutText: 'FROST-HARDENED: ZOMBIES +20% HEALTH' },
-  { name: 'DEAD WASTELAND', grass: '#6e6050', edge: '#5e5244', patch: ['rgba(60,40,70,0.14)', 'rgba(150,130,100,0.10)'], blade: ['rgba(50,40,35,0.35)', 'rgba(140,120,90,0.25)'], road: ['rgba(40,30,25,0.40)', '#4f4238', '#5c4e42'], grit: ['rgba(30,25,20,0.40)', 'rgba(130,110,90,0.30)'], kinds: ['tr_rocks', 'tr_tree', 'tr_rocks', 'tr_bushes'], tint: ['rgba(60,45,35,0.55)'], tint3d: ['#5a4a3a', 0.6], mut: 'toxic', mutText: 'TOXIC: MORE EXPLODERS & SPITTERS, PURPLE SPREADS FASTER' },
+  { name: 'DUST DESERT', grass: '#c9a96e', edge: '#b39258', patch: ['rgba(150,110,60,0.12)', 'rgba(240,215,160,0.12)'], blade: ['rgba(140,110,60,0.25)', 'rgba(230,205,150,0.25)'], road: ['rgba(90,60,30,0.35)', '#8f6a44', '#9c7650'], grit: ['rgba(110,80,45,0.35)', 'rgba(240,220,170,0.35)'], kinds: ['x_cactus', 'x_cactus', 'x_bones', 'tr_rocks', 'tr_rocks', 'tr_bushes'], tint: ['rgba(200,160,70,0.42)'], tint3d: ['#c9a560', 0.5], floor: '#c2ab82', walls: [null, null, ['#c49a5e', '#7c5a34', '#dcb878', '#efd29a'], ['#b0834c', '#6a4828', '#cda668', '#e6c489']], hq: 'rgba(222,176,98,0.34)', mut: 'sand', mutText: 'SAND RUNNERS: MANY MORE FAST ZOMBIES' },
+  { name: 'FROZEN NORTH', grass: '#cdd8e0', edge: '#bcc8d1', patch: ['rgba(170,195,215,0.18)', 'rgba(255,255,255,0.22)'], blade: ['rgba(150,170,190,0.25)', 'rgba(255,255,255,0.35)'], road: ['rgba(70,70,80,0.30)', '#8c8580', '#9a938d'], grit: ['rgba(90,90,100,0.30)', 'rgba(255,255,255,0.45)'], kinds: ['x_pine', 'x_pine', 'x_pine', 'x_ice', 'tr_rocks'], tint: ['rgba(235,245,255,0.5)'], tint3d: ['#eef6ff', 0.55], floor: '#aebccb', walls: [null, null, ['#8fa6ba', '#54687c', '#f4f9fd', '#ffffff'], ['#7690a8', '#43566a', '#eaf3fa', '#ffffff']], hq: 'rgba(226,240,252,0.42)', snow: true, mut: 'frost', mutText: 'FROST-HARDENED: ZOMBIES +20% HEALTH' },
+  { name: 'DEAD WASTELAND', grass: '#6e6050', edge: '#5e5244', patch: ['rgba(60,40,70,0.14)', 'rgba(150,130,100,0.10)'], blade: ['rgba(50,40,35,0.35)', 'rgba(140,120,90,0.25)'], road: ['rgba(40,30,25,0.40)', '#4f4238', '#5c4e42'], grit: ['rgba(30,25,20,0.40)', 'rgba(130,110,90,0.30)'], kinds: ['x_dead', 'x_dead', 'x_wreck', 'tr_rocks', 'x_bones'], tint: ['rgba(60,45,35,0.55)'], tint3d: ['#5a4a3a', 0.6], floor: '#7c7168', walls: [null, null, ['#8a5a3c', '#4c2f20', '#a8714c', '#c08a62'], ['#74482f', '#3c2418', '#925e3e', '#ad7850']], hq: 'rgba(120,62,34,0.34)', mut: 'toxic', mutText: 'TOXIC: MORE EXPLODERS & SPITTERS, PURPLE SPREADS FASTER' },
 ];
-const theme = () => THEMES[((g ? g.region : 1) - 1) % THEMES.length];
+const mapNo = () => g ? g.map == null ? ((g.region || 1) - 1) % 4 : g.map : 0;
+const theme = () => THEMES[mapNo()];
 const rk = () => Math.max(0, ((g && g.region) || 1) - 1);                 // how many regions you have cleared
-const mut = () => rk() ? theme().mut : null;                              // this region's zombie twist (none in region 1)
+const mut = () => rk() || mapNo() ? theme().mut : null;                   // this map's zombie twist (none in the valley the first time)
 // ---------- veteran perks: on reaching a new region you pick 1 of 3, and they stack for the rest of the run ----------
 const PERKS = [
   { id: 'cash', ic: '💰', name: 'Supply Drop', txt: 'Start with lots more coins' },
@@ -3969,9 +3983,72 @@ function wrapText(t, x, y, mw, lh) { let line = ''; for (const w of t.split(' ')
 const GRASS = THEMES.map(t => t.grass);
 // home base sites move to a new spot each region
 const SITE_SPOTS = { west: [[-750, 1900], [-120, 2910], [-520, 1560], [-170, 2060]], east: [[2550, 1900], [1890, 2960], [2340, 1560], [1990, 2060]], north: [[250, 50], [1400, -140], [-350, 10], [2000, -240]] };
-function applyRegion() { const i = ((g.region || 1) - 1) % 4; for (const q of SITES) { const p = SITE_SPOTS[q.area.id]; if (p) { q.x = q.area.site.x = p[i][0]; q.y = q.area.site.y = p[i][1]; } } }
+const BARRELS = [];
+// ---------- four maps: each has its own roads, its own main base (size, gates, where things stand) and its own places for more bases ----------
+// roads: [from, to, points between, comes and goes?]. gN, gW and gE are the base's gates
+const MAP0 = { nodes: Object.assign({}, NODES), edges: EDGES.slice() };
+const LAYOUTS = [
+  { base: 'THE LAST GATE', x0: 600, x1: 1200, y1: 2240, gN: 900, gW: 1950, gE: 1950 },
+  { base: 'FORT DUNE', x0: 470, x1: 1330, y1: 2200, gN: 760, gW: 2040, gE: 1860,
+    at: { t1: [640, 1880], kennel: [620, 2130], sl2: [1160, 2000], sn1: [560, 1775], t2: [1090, 1850] },
+    areas: { west: 'WEST DUNES', east: 'RED MESA', north: 'SUN CANYON', far: 'FAR SANDS' }, sites: { west: [-120, 2910], east: [1890, 2960], north: [1400, -140] },
+    nodes: { eN: [1500, MY0 - 60], eNW: [MX0 - 60, -300], eNE: [MX1 + 60, -700], eW: [MX0 - 60, 1500], eE: [MX1 + 60, 1700], eSW: [MX0 - 60, 2350], eSE: [MX1 + 60, 2300], P: [-300, 500], Q: [2200, 500], R: [760, 700], S: [760, 1250], WW: [-200, 1700], EE: [2000, 1500], SW: [-100, 2400], SE: [2000, 2350] },
+    edges: [['eN', 'Q', [[2100, -900], [2200, -200]]], ['eN', 'R', [[900, -1200], [760, -400]], 1], ['eNW', 'P', [[-900, 100]]], ['eNE', 'Q', [[2900, 100]]], ['P', 'R', [[250, 640]]], ['Q', 'R', [[1500, 640]]], ['P', 'WW', [[-350, 1100]], 1], ['Q', 'EE', [[2250, 1000]], 1],
+      ['R', 'S', []], ['S', 'gN', []], ['R', 'WW', [[300, 1000]], 1], ['R', 'EE', [[1400, 1000]], 1], ['WW', 'S', [[300, 1450]], 1], ['EE', 'S', [[1300, 1300]], 1], ['eW', 'WW', [[-1000, 1600]]], ['eE', 'EE', [[2800, 1650]]], ['WW', 'gW', [[-50, 2040]]], ['EE', 'gE', [[1800, 1860]]],
+      ['eSW', 'SW', [[-1000, 2400]]], ['SW', 'gW', [[150, 2130]]], ['eSE', 'SE', [[2900, 2400]]], ['SE', 'gE', [[1650, 2000]]], ['eNW', 'WW', [[-900, 100], [-900, 1100]], 1], ['eNE', 'EE', [[2900, 100], [2800, 1000]], 1]] },
+  { base: 'ICE CITADEL', x0: 580, x1: 1220, y1: 2340, gN: 1060, gW: 1850, gE: 2150,
+    at: { t1: [800, 1900], t2: [930, 1850], sn1: [650, 1965], sn2: [1165, 1905], sl1: [650, 2075], sl2: [1165, 2020], table: [1030, 2130] },
+    areas: { west: 'ICE FIELDS', east: 'GLACIER RIDGE', north: 'SNOW WOODS', far: 'FAR NORTH' }, sites: { west: [-520, 1560], east: [2340, 1560], north: [-350, 10] },
+    nodes: { eN: [300, MY0 - 60], eNW: [MX0 - 60, 900], eNE: [MX1 + 60, -200], eW: [MX0 - 60, 2000], eE: [MX1 + 60, 2200], eSW: [MX0 - 60, 2900], eSE: [MX1 + 60, 3000], A: [400, 200], B: [1700, 300], J: [1060, 900], M: [1060, 1350], WW: [80, 1350], EE: [1800, 1750], SW: [-100, 2200], SE: [1900, 2500] },
+    edges: [['eN', 'A', [[450, -1200], [200, -500]]], ['eN', 'B', [[450, -1200], [1300, -700], [1500, -150]], 1], ['eNW', 'WW', [[-1100, 1000], [-500, 900], [-150, 1050]]], ['eNE', 'B', [[2800, -100], [2300, 400]]], ['A', 'J', [[500, 600], [850, 700]]], ['B', 'J', [[1600, 700], [1300, 780]]], ['J', 'M', []], ['M', 'gN', []],
+      ['A', 'WW', [[150, 600], [-50, 950]], 1], ['B', 'EE', [[1850, 900], [1650, 1300]], 1], ['WW', 'M', [[450, 1250], [750, 1280]], 1], ['EE', 'M', [[1500, 1500]], 1], ['eNE', 'EE', [[2800, -100], [2850, 900], [1900, 1150]], 1], ['WW', 'gW', [[150, 1650], [350, 1850]]], ['EE', 'gE', [[1750, 2000], [1500, 2150]]],
+      ['eW', 'SW', [[-1100, 2050], [-600, 2250]]], ['SW', 'gW', [[250, 2050], [380, 1880]]], ['eSW', 'SW', [[-900, 2800], [-350, 2550]]], ['eE', 'SE', [[2900, 2150], [2400, 2350]]], ['SE', 'gE', [[1600, 2300]]], ['eSE', 'SE', [[2700, 2900], [2200, 2650]]]] },
+  { base: 'IRON RUINS', x0: 520, x1: 1280, y1: 2280, gN: 900, gW: 1800, gE: 1800,
+    at: { sn1: [620, 1935], sn2: [1180, 1935], sl1: [620, 2050], sl2: [1180, 2050] },
+    areas: { west: 'ASH FIELDS', east: 'BURNT RIDGE', north: 'DEAD WOODS', far: 'GROUND ZERO' }, sites: { west: [-170, 2060], east: [1990, 2060], north: [2000, -240] },
+    nodes: { eN: [900, MY0 - 60], eNW: [MX0 - 60, -900], eNE: [MX1 + 60, 700], eW: [MX0 - 60, 700], eE: [MX1 + 60, 1500], eSW: [MX0 - 60, 3000], eSE: [MX1 + 60, 2900], X: [900, -200], L: [0, 500], R: [1900, 700], H: [900, 700], M: [900, 1300], WW: [-100, 1500], EE: [1950, 1450], SW: [-50, 2600], SE: [1900, 2600] },
+    edges: [['eN', 'X', []], ['X', 'H', []], ['X', 'L', [[500, 0]], 1], ['X', 'R', [[1300, 200]], 1], ['H', 'M', []], ['M', 'gN', []], ['eNW', 'L', [[-900, -300], [-400, 100]]], ['eNE', 'R', [[2800, 500]]], ['L', 'H', [[450, 500]]], ['R', 'H', [[1400, 750]]], ['L', 'WW', [[-200, 1000]], 1], ['R', 'EE', [[2150, 1100]], 1],
+      ['WW', 'M', [[450, 1250]], 1], ['EE', 'M', [[1350, 1250]], 1], ['eW', 'WW', [[-1000, 1100]]], ['eE', 'EE', [[2700, 1500]]], ['WW', 'gW', [[200, 1700]]], ['EE', 'gE', [[1600, 1700]]], ['eSW', 'SW', [[-900, 2800]]], ['SW', 'gW', [[300, 2300], [330, 1950]]], ['eSE', 'SE', [[2700, 2800]]], ['SE', 'gE', [[1520, 2300], [1480, 1950]]]] },
+];
+for (const L of LAYOUTS) { const n = L.nodes; if (!n) { L.nodes = MAP0.nodes; L.roads = MAP0.edges; continue; } n.gN = [L.gN, 1636]; n.gW = [L.x0 - 44, L.gW]; n.gE = [L.x1 + 44, L.gE]; L.roads = L.edges.map(([a, b, via, opt], i) => ({ i, a, b, opt: !!opt, pts: [n[a], ...via, n[b]] })); }
+// every position in the main base is written for the first map; mp moves it into this map's base
+let LAY = 0, BASE_Y1 = 2240;
+const mp = (x, y) => { const L = LAYOUTS[LAY]; return LAY ? [Math.round(L.x0 + (x - 600) / 600 * (L.x1 - L.x0)), Math.round(y <= 2240 ? 1680 + (y - 1680) * (L.y1 - 1680) / 560 : L.y1 + y - 2240)] : [x, y]; };
+const mpo = (x, y) => { const q = mp(x, y); return { x: q[0], y: q[1] }; };
+const HOME0 = { steps: STEPS.filter(q => q.kind !== 'wall').map(q => [q, q.x, q.y]), posts: POSTS.map(q => q.slice()), spots: null };
+function applyMap(i) {
+  const L = LAYOUTS[i] || LAYOUTS[0]; LAY = LAYOUTS.indexOf(L); BASE_Y1 = L.y1; EXP_Y1 = L.y1 + 280;
+  for (const k in NODES) delete NODES[k]; Object.assign(NODES, L.nodes); EDGES.length = 0; EDGES.push(...L.roads);
+  C.x0 = L.x0; C.x1 = L.x1; C.y0 = 1680; C.y1 = L.y1;
+  const N = L.gN, Wy = L.gW, Ey = L.gE, set = (q, o) => Object.assign(q, o);
+  set(GATES.N, { x: N - 50, out: [N, 1646], inn: [N, 1770], pad: [N, 1790] });
+  set(GATES.W, { x: L.x0, y: Wy - 50, out: [L.x0 - 34, Wy], inn: [L.x0 + 90, Wy], pad: [L.x0 + 90, Wy] });
+  set(GATES.E, { x: L.x1 - 30, y: Ey - 50, out: [L.x1 + 34, Ey], inn: [L.x1 - 90, Ey], pad: [L.x1 - 90, Ey] });
+  const a = (N - 50 - L.x0) / 2, b = (L.x1 - N - 50) / 2, B = L.y1 - 30, h = (L.x1 - L.x0) / 2;
+  set(SEC.wTL1, { x: L.x0, w: a }); set(SEC.wTL2, { x: L.x0 + a, w: a }); set(SEC.wTR1, { x: N + 50, w: b }); set(SEC.wTR2, { x: N + 50 + b, w: b });
+  set(SEC.wL1, { x: L.x0, h: Wy - 50 - 1710 }); set(SEC.wL2, { x: L.x0, y: Wy + 50, h: B - Wy - 50 }); set(SEC.wR1, { x: L.x1 - 30, h: Ey - 50 - 1710 }); set(SEC.wR2, { x: L.x1 - 30, y: Ey + 50, h: B - Ey - 50 });
+  set(SEC.wB1, { x: L.x0, y: B, w: h }); set(SEC.wB2, { x: L.x0 + h, y: B, w: h }); set(SEC.wL3, { x: L.x0, y: B }); set(SEC.wR3, { x: L.x1 - 30, y: B });
+  const put = (q, x, y) => { q.x = Math.round(x); q.y = Math.round(y); }, P = (q, x, y) => put(q, ...mp(x, y));
+  P(HQ, 900, 2090); P(TABLE_POS, 1030, 2000); P(BARRACKS2, 900, 2400); if (L.at && L.at.table) put(TABLE_POS, L.at.table[0], L.at.table[1] - 55);
+  const over = { t3: [L.x0 - 80, 1600], t4: [L.x1 + 80, 1600], t5: [N - 180, 1530], t6: [N + 180, 1530], egate: [N, 1790], gateN: GATES.N.pad, gateW: GATES.W.pad, gateE: GATES.E.pad };
+  for (const [q, x, y] of HOME0.steps) { const o = (L.at || {})[q.id] || (LAY ? over[q.id] : null); if (o) put(q, o[0], o[1]); else P(q, x, y); }
+  HOME0.posts.forEach(([x, y], k) => { const q = mp(x, y); if (LAY && y < 1880 && x > 840 && x < 960) q[0] = N + (x - 900); POSTS[k][0] = q[0]; POSTS[k][1] = q[1]; });
+  BARRELS.splice(0, 9, [L.x0 + 18, 1726], [L.x1 - 18, 1726], [L.x0 + 18, L.y1 + 20], [L.x1 - 18, L.y1 + 20], [N - 72, 1730], [N + 72, 1730]);
+  for (const q of SITES) { const o = (L.sites || {})[q.area.id] || SITE_SPOTS[q.area.id][0]; q.x = q.area.site.x = o[0]; q.y = q.area.site.y = o[1]; }
+  for (const q of AREAS) { q.n0 = q.n0 || q.name; q.name = (L.areas || {})[q.id] || q.n0; }
+  // gun platforms along the roads: hand-placed on the first map, found beside the roads on the others
+  if (!HOME0.spots) HOME0.spots = SPOTS.map(q => [q.x, q.y]);
+  if (!LAY) SPOTS.forEach((q, k) => put(q, ...HOME0.spots[k]));
+  else if (L.spots) SPOTS.forEach((q, k) => put(q, ...L.spots[k]));
+  else { const R = rng(900 + LAY), got = []; for (let t = 0; t < 9000 && got.length < SPOTS.length; t++) {
+      const e = EDGES[Math.floor(R() * EDGES.length)], c = pathPoints(e.pts, 40), w = c[Math.floor(R() * c.length)]; if (!w) continue; const sd = R() < 0.5 ? 1 : -1, x = w.x - Math.sin(w.a) * 104 * sd, y = w.y + Math.cos(w.a) * 104 * sd, near = 420 + got.length * 75;
+      if (gapTo({ x0: C.x0, x1: C.x1, y0: C.y0, y1: EXP_Y1 }, x, y) < 95 || gapTo({ x0: C.x0, x1: C.x1, y0: C.y0, y1: EXP_Y1 }, x, y) > near || distToPath(x, y, true) < 88 || got.some(q => Math.hypot(q[0] - x, q[1] - y) < 190) || STEPS.some(q => q.kind === 'tower' && Math.hypot(q.x - x, q.y - y) < 130) || SITES.some(q => Math.abs(q.x - x) < BASE_W / 2 + 80 && Math.abs(q.y - y) < BASE_H / 2 + 80)) continue; got.push([Math.round(x), Math.round(y)]); }
+    while (got.length < SPOTS.length) got.push([MX0 + 80, MY0 + 80 + got.length * 120]); L.spots = got; SPOTS.forEach((q, k) => put(q, ...got[k])); }
+  placeSections();
+}
 // trees and rocks recoloured for the region (snowy, dusty, dead), made once per picture
 function themeArt(k) {
+  if (XART[k]) { if (!ART[k]) xArt(k); return k; }
   const t = theme(); if (!t.tint) return k;
   const key = k + '@' + t.name, a = ART[k];
   if (ART[key]) return key; if (!a || !a.img || !(a.img.width || a.img.naturalWidth)) return k;
@@ -3979,9 +4056,45 @@ function themeArt(k) {
   const x = c.getContext('2d'); x.drawImage(a.img, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = t.tint[0]; x.fillRect(0, 0, c.width, c.height);
   ART[key] = Object.assign({}, a, { img: c }); return key;
 }
+// buildings take on the colour of the place: sandy, frosted or rusty. Made once per picture
+const LOOK = new Set(['hq_body', 'barracks_body', 'twbase_body', 'wtower_body', 'wtower_front', 'snest_body', 'snest_front', 'pillbox_body', 'kennel_body', 'spost_body']), LOOKS = {};
+function vehLook(k) {
+  const im = VEHS[k], t = g && LOOK.has(k) ? theme().hq : null; if (!im || !t) return im; const key = k + mapNo(); if (LOOKS[key]) return LOOKS[key];
+  const c = document.createElement('canvas'); c.width = im.width || im.naturalWidth; c.height = im.height || im.naturalHeight; if (!c.width) return im;
+  const x = c.getContext('2d'); x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = t; x.fillRect(0, 0, c.width, c.height); return LOOKS[key] = c;
+}
+// plants and wrecks that only grow or lie on one of the maps
+const XART = {
+  x_cactus(x) { x.lineCap = 'round'; x.strokeStyle = '#2f5a2c'; x.lineWidth = 34; x.beginPath(); x.moveTo(128, 236); x.lineTo(128, 120); x.stroke(); x.lineWidth = 22; x.beginPath(); x.moveTo(128, 186); x.lineTo(84, 186); x.lineTo(84, 148); x.moveTo(128, 170); x.lineTo(172, 170); x.lineTo(172, 126); x.stroke(); x.strokeStyle = '#4f8a42'; x.lineWidth = 22; x.beginPath(); x.moveTo(125, 234); x.lineTo(125, 122); x.stroke(); x.lineWidth = 12; x.beginPath(); x.moveTo(125, 184); x.lineTo(83, 184); x.lineTo(83, 149); x.moveTo(130, 168); x.lineTo(170, 168); x.lineTo(170, 127); x.stroke(); x.fillStyle = '#e8f0c0'; for (let i = 0; i < 8; i++) x.fillRect(118 + i % 2 * 12, 126 + i * 13, 3, 5); x.fillStyle = '#e8618a'; x.beginPath(); x.arc(126, 104, 7, 0, 7); x.arc(170, 114, 5, 0, 7); x.fill(); },
+  x_bones(x) { x.strokeStyle = '#8f8672'; x.lineCap = 'round'; x.lineWidth = 9; for (let i = 0; i < 4; i++) { x.beginPath(); x.arc(112 + i * 20, 236, 34 - i * 3, 3.5, 5.3); x.stroke(); } x.strokeStyle = '#ece3cc'; x.lineWidth = 6; for (let i = 0; i < 4; i++) { x.beginPath(); x.arc(111 + i * 20, 234, 34 - i * 3, 3.5, 5.3); x.stroke(); } x.fillStyle = '#ece3cc'; x.strokeStyle = '#8f8672'; x.lineWidth = 3; x.beginPath(); x.ellipse(74, 228, 21, 15, 0, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#3a332a'; x.beginPath(); x.arc(66, 226, 5, 0, 7); x.arc(81, 226, 5, 0, 7); x.fill(); },
+  x_pine(x) { x.fillStyle = '#5a4030'; x.fillRect(120, 206, 16, 38); for (const [y, w, c] of [[222, 62, '#2c5148'], [188, 52, '#33604f'], [156, 40, '#3b6c58'], [126, 27, '#447a62']]) { x.fillStyle = c; x.beginPath(); x.moveTo(128, y - 58); x.lineTo(128 + w, y); x.quadraticCurveTo(128, y + 14, 128 - w, y); x.fill(); x.fillStyle = '#f6fbff'; x.beginPath(); x.moveTo(128, y - 58); x.lineTo(128 + w * 0.62, y - 21); x.quadraticCurveTo(128 + w * 0.3, y - 30, 128 + w * 0.12, y - 14); x.quadraticCurveTo(128 - w * 0.2, y - 30, 128 - w * 0.62, y - 21); x.fill(); } },
+  x_ice(x) { for (const [a, h, w, c, l] of [[96, 70, 20, '#8fc0e0', '#d6efff'], [132, 112, 26, '#9fd0ee', '#eefaff'], [166, 58, 18, '#86b6d8', '#cdeaff']]) { x.fillStyle = c; x.beginPath(); x.moveTo(a - w, 242); x.lineTo(a - w * 0.5, 242 - h * 0.8); x.lineTo(a, 242 - h); x.lineTo(a + w, 242 - h * 0.45); x.lineTo(a + w, 242); x.fill(); x.fillStyle = l; x.beginPath(); x.moveTo(a - w * 0.6, 240); x.lineTo(a - w * 0.4, 242 - h * 0.75); x.lineTo(a, 242 - h); x.lineTo(a, 240); x.fill(); } },
+  x_dead(x) { const br = (a, b, c, d, w) => { x.lineWidth = w; x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); }; x.lineCap = 'round'; for (const [col, o, k] of [['#241b16', 0, 1], ['#4f3d31', -3, 0.55]]) { x.strokeStyle = col; br(128 + o, 244, 124 + o, 170, 20 * k); br(124 + o, 176, 92 + o, 124, 12 * k); br(92 + o, 124, 72 + o, 112, 7 * k); br(92 + o, 124, 98 + o, 92, 7 * k); br(124 + o, 170, 152 + o, 116, 13 * k); br(152 + o, 116, 184 + o, 102, 7 * k); br(152 + o, 116, 148 + o, 78, 8 * k); br(148 + o, 80, 164 + o, 62, 5 * k); } },
+  x_wreck(x) { x.fillStyle = 'rgba(0,0,0,0.3)'; x.beginPath(); x.ellipse(130, 238, 74, 14, 0, 0, 7); x.fill(); x.fillStyle = '#5c3220'; x.beginPath(); x.moveTo(60, 232); x.lineTo(64, 200); x.lineTo(92, 194); x.lineTo(108, 168); x.lineTo(160, 168); x.lineTo(178, 196); x.lineTo(200, 202); x.lineTo(202, 232); x.fill(); x.fillStyle = '#8a4c2e'; x.fillRect(66, 200, 130, 11); x.fillStyle = '#17130f'; x.beginPath(); x.moveTo(100, 194); x.lineTo(112, 174); x.lineTo(130, 174); x.lineTo(130, 194); x.moveTo(136, 194); x.lineTo(136, 174); x.lineTo(156, 174); x.lineTo(168, 194); x.fill(); for (const a of [90, 172]) { x.fillStyle = '#15110e'; x.beginPath(); x.arc(a, 232, 14, 0, 7); x.fill(); x.fillStyle = '#4a4038'; x.beginPath(); x.arc(a, 232, 6, 0, 7); x.fill(); } },
+};
+function xArt(k) { const c = document.createElement('canvas'); c.width = c.height = 256; XART[k](c.getContext('2d')); ART[k] = { origin: [128, 246], anims: {}, img: c }; }
+// big features painted into the ground, kept off the roads and the bases
+function drawLand(b, R) {
+  const m = mapNo(), spot = r => { for (let i = 0; i < 60; i++) { const x = MX0 + 150 + R() * (MX1 - MX0 - 300), y = MY0 + 150 + R() * (MY1 - MY0 - 300); if (distToPath(x, y, true) > r + 90 && gapTo({ x0: C.x0, x1: C.x1, y0: C.y0, y1: EXP_Y1 }, x, y) > r + 90 && !SITES.some(q => Math.abs(q.x - x) < BASE_W / 2 + r + 40 && Math.abs(q.y - y) < BASE_H / 2 + r + 40)) return [x, y]; } return null; };
+  const blob = (x, y, r, k = 0.62, n = 9) => { const ph = R() * 6, q = []; for (let i = 0; i < n; i++) { const a = i / n * 6.283, e = r * (0.82 + 0.18 * Math.sin(a * 3 + ph) + 0.08 * R()); q.push([x + Math.cos(a) * e, y + Math.sin(a) * e * k]); } b.beginPath(); for (let i = 0; i <= n; i++) { const p0 = q[i % n], p1 = q[(i + 1) % n], mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2; i ? b.quadraticCurveTo(p0[0], p0[1], mx, my) : b.moveTo(mx, my); } b.closePath(); };
+  if (m === 0) {
+    for (let i = 0; i < 7; i++) { const r = 130 + R() * 70, p = spot(r); if (!p) continue; const [x, y] = p, w = r * 1.5, h = r * 0.95; b.save(); b.translate(x, y); b.rotate((R() - 0.5) * 0.5); b.fillStyle = '#7a5c36'; b.fillRect(-w / 2, -h / 2, w, h); const wheat = i % 2; for (let j = -h / 2 + 8; j < h / 2 - 4; j += 15) { b.fillStyle = '#5f4526'; b.fillRect(-w / 2, j + 7, w, 4); b.fillStyle = wheat ? '#d6b04a' : '#6fa03e'; for (let k = -w / 2 + 6; k < w / 2 - 4; k += 9) { b.beginPath(); b.ellipse(k, j, 4, 6, 0, 0, 6.283); b.fill(); } } b.strokeStyle = '#8a6a3e'; b.lineWidth = 4; b.strokeRect(-w / 2, -h / 2, w, h); b.restore(); }
+    for (let i = 0; i < 900; i++) { b.fillStyle = ['#ffffff', '#ffe14d', '#e77aa8', '#8fb4ff'][i % 4]; const x = MX0 + R() * (MX1 - MX0), y = MY0 + R() * (MY1 - MY0); b.beginPath(); b.arc(x, y, 2.4, 0, 6.283); b.arc(x + 5, y + 3, 2, 0, 6.283); b.fill(); }
+  } else if (m === 1) {
+    for (let i = 0; i < 70; i++) { const x = MX0 + R() * (MX1 - MX0), y = MY0 + R() * (MY1 - MY0), w = 140 + R() * 240; b.fillStyle = 'rgba(120,84,40,0.20)'; b.beginPath(); b.moveTo(x - w, y); b.quadraticCurveTo(x, y - w * 0.3, x + w, y); b.quadraticCurveTo(x + w * 0.2, y + w * 0.06, x - w, y); b.fill(); b.strokeStyle = 'rgba(255,238,196,0.5)'; b.lineWidth = 5; b.beginPath(); b.moveTo(x - w, y); b.quadraticCurveTo(x, y - w * 0.3, x + w, y); b.stroke(); }
+    for (let i = 0; i < 6; i++) { const r = 150 + R() * 120, p = spot(r); if (!p) continue; b.fillStyle = '#b38a58'; blob(p[0], p[1], r); b.fill(); b.save(); b.clip(); b.strokeStyle = 'rgba(92,62,34,0.6)'; b.lineWidth = 3; for (let j = 0; j < 46; j++) { let x = p[0] + (R() - 0.5) * r * 2, y = p[1] + (R() - 0.5) * r * 1.3; b.beginPath(); b.moveTo(x, y); for (let k = 0; k < 3; k++) { x += (R() - 0.5) * 70; y += (R() - 0.5) * 50; b.lineTo(x, y); } b.stroke(); } b.restore(); }
+  } else if (m === 2) {
+    for (let i = 0; i < 9; i++) { const r = 140 + R() * 140, p = spot(r); if (!p) continue; b.fillStyle = '#eef5fa'; blob(p[0], p[1] + 4, r + 14); b.fill(); b.fillStyle = '#9cc8e2'; blob(p[0], p[1], r); b.fill(); b.save(); b.clip(); b.fillStyle = 'rgba(255,255,255,0.28)'; b.beginPath(); b.ellipse(p[0] - r * 0.3, p[1] - r * 0.2, r * 0.6, r * 0.22, -0.3, 0, 6.283); b.fill(); b.strokeStyle = 'rgba(255,255,255,0.75)'; b.lineWidth = 2.5; for (let j = 0; j < 12; j++) { let x = p[0] + (R() - 0.5) * r * 1.6, y = p[1] + (R() - 0.5) * r; b.beginPath(); b.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (R() - 0.5) * 90; y += (R() - 0.5) * 60; b.lineTo(x, y); } b.stroke(); } b.restore(); }
+    for (let i = 0; i < 150; i++) { const x = MX0 + R() * (MX1 - MX0), y = MY0 + R() * (MY1 - MY0), w = 40 + R() * 90; b.fillStyle = 'rgba(140,165,190,0.35)'; b.beginPath(); b.ellipse(x, y + 7, w, w * 0.25, 0, 0, 6.283); b.fill(); b.fillStyle = 'rgba(255,255,255,0.85)'; b.beginPath(); b.ellipse(x, y, w, w * 0.25, 0, 0, 6.283); b.fill(); }
+  } else {
+    for (let i = 0; i < 34; i++) { const r = 45 + R() * 75, p = spot(r); if (!p) continue; b.fillStyle = '#8a7a66'; blob(p[0], p[1] - 3, r + 12); b.fill(); b.fillStyle = '#3a2f27'; blob(p[0], p[1], r); b.fill(); b.fillStyle = '#241c17'; blob(p[0], p[1] + r * 0.1, r * 0.7); b.fill(); }
+    for (let i = 0; i < 9; i++) { const r = 90 + R() * 110, p = spot(r); if (!p) continue; b.fillStyle = '#2d3a16'; blob(p[0], p[1], r + 12); b.fill(); b.fillStyle = '#86b82a'; blob(p[0], p[1], r); b.fill(); b.save(); b.clip(); b.fillStyle = 'rgba(210,255,90,0.55)'; for (let j = 0; j < 14; j++) { b.beginPath(); b.ellipse(p[0] + (R() - 0.5) * r * 1.7, p[1] + (R() - 0.5) * r, 5 + R() * 15, 3 + R() * 8, 0, 0, 6.283); b.fill(); } b.restore(); }
+    for (let i = 0; i < 60; i++) { let x = MX0 + R() * (MX1 - MX0), y = MY0 + R() * (MY1 - MY0); b.strokeStyle = 'rgba(25,18,14,0.6)'; b.lineWidth = 4 + R() * 4; b.beginPath(); b.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (R() - 0.5) * 140; y += (R() - 0.4) * 80; b.lineTo(x, y); } b.stroke(); }
+  }
+}
 function buildBackground() {
   bg = document.createElement('canvas'); bg.width = Math.ceil((MX1 - MX0) * BGS); bg.height = Math.ceil((MY1 - MY0) * BGS);
-  const b = bg.getContext('2d'), R = rng(77 + 131 * (g.region - 1)); b.scale(BGS, BGS); b.translate(-MX0, -MY0);
+  const b = bg.getContext('2d'), R = rng(77 + 131 * mapNo()); b.scale(BGS, BGS); b.translate(-MX0, -MY0);
   const BW = MX1 - MX0, BH = MY1 - MY0, rx = () => MX0 + R() * BW, ry = () => MY0 + R() * BH;
   const TH = theme(); b.fillStyle = TH.grass; b.fillRect(MX0, MY0, BW, BH);
   for (let i = 0; i < 9000; i++) {                          // soft grass patches
@@ -3994,12 +4107,13 @@ function buildBackground() {
     b.strokeStyle = TH.blade[R() < 0.5 ? 0 : 1]; b.lineWidth = 1.5;
     b.beginPath(); b.moveTo(x, y); b.lineTo(x + R() * 4 - 2, y - 4 - R() * 5); b.stroke();
   }
+  drawLand(b, R);
   // the road the horde walks down
   const road = (w, col) => { for (const e of EDGES) { if (!edgeOn(e)) continue; b.strokeStyle = col; b.lineWidth = w; b.lineJoin = 'round'; b.lineCap = 'round'; b.beginPath(); e.pts.forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); if (GATE_NODE[e.b]) { const G = GATES[GATE_NODE[e.b]]; b.lineTo(G.x + G.w / 2, G.y + G.h / 2); } b.stroke(); } };
   road(138, TH.road[0]); road(122, TH.road[1]); road(96, TH.road[2]);
   for (let i = 0; i < 3200; i++) { const x = rx(), y = ry(); if (distToPath(x, y) < 55) { b.fillStyle = TH.grit[R() < 0.5 ? 0 : 1]; b.fillRect(x, y, 3 + R() * 4, 2 + R() * 3); } }
   // compound floor: concrete slabs
-  b.fillStyle = '#9aa0a6'; b.fillRect(C.x0, C.y0, C.x1 - C.x0, C.y1 - C.y0);
+  b.fillStyle = TH.floor || '#9aa0a6'; b.fillRect(C.x0, C.y0, C.x1 - C.x0, C.y1 - C.y0);
   for (let y = C.y0; y < C.y1; y += 50) for (let x = C.x0; x < C.x1; x += 50) {
     b.fillStyle = `rgba(${R() < 0.5 ? '255,255,255' : '0,0,0'},${0.03 + R() * 0.05})`; b.fillRect(x, y, 50, 50);
     b.strokeStyle = 'rgba(60,64,70,0.35)'; b.lineWidth = 1.5; b.strokeRect(x + 0.5, y + 0.5, 49, 49);
@@ -4109,18 +4223,18 @@ function fireBarrel(x, y) {
   ctx.fillStyle = 'rgba(255,140,30,0.9)'; ctx.beginPath(); ctx.ellipse(x, y - 34 * f, 8, 13 * f, 0, 0, 6.283); ctx.fill();
   ctx.fillStyle = 'rgba(255,230,120,0.95)'; ctx.beginPath(); ctx.ellipse(x, y - 30, 4, 7 * f, 0, 0, 6.283); ctx.fill();
 }
-const BARRELS = [[C.x0 + 18, C.y0 + 46], [C.x1 - 18, C.y0 + 46], [C.x0 + 18, C.y1 + 20], [C.x1 - 18, C.y1 + 20], [GATES.N.x - 22, GATES.N.y + 50], [GATES.N.x + GATES.N.w + 22, GATES.N.y + 50]];
 const WALL_COL = [null, ['#8d949d', '#5a616b', '#aeb5bd', '#c9ced4'], ['#77805a', '#454c33', '#98a175', '#b9c194'], ['#6c7552', '#3a402b', '#8a9369', '#abb488']];
 function wallBlock(x, y, w, d, rise, lvl = 1) {
   if (rise < 1) { ctx.save(); ctx.translate(0, y + d); ctx.scale(1, Math.max(0.01, rise)); ctx.translate(0, -(y + d)); }
   if (lvl <= 1) { campBlock(x, y, w, d); if (rise < 1) ctx.restore(); return; }
-  const top = y - WALL_H, col = WALL_COL[lvl];
+  const top = y - WALL_H, col = (theme().walls || WALL_COL)[lvl];
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x + 4, y + d - 2, w, 8);
   const fr = ctx.createLinearGradient(0, top + d, 0, y + d); fr.addColorStop(0, col[0]); fr.addColorStop(1, col[1]);
   ctx.fillStyle = fr; ctx.fillRect(x, top + d, w, WALL_H);
   if (lvl >= 2) { ctx.fillStyle = 'rgba(20,30,45,0.5)'; for (let i = 7; i < w; i += 12) { ctx.fillRect(x + i, top + d + 6, 2.5, 2.5); ctx.fillRect(x + i, top + d + WALL_H - 16, 2.5, 2.5); } ctx.fillRect(x + w / 2 - 1, top + d + 4, 2, WALL_H - 14); }
   ctx.fillStyle = col[2]; ctx.fillRect(x, top, w, d);
   ctx.fillStyle = col[3]; ctx.fillRect(x, top, w, 3);
+  if (theme().snow) { ctx.fillStyle = '#ffffff'; for (let i = 0; i < w; i += 12) { ctx.beginPath(); ctx.ellipse(x + i + 6, top + d + 1, 7, 4 + (i * 7 + x) % 4, 0, 0, 6.283); ctx.fill(); } }
   ctx.strokeStyle = 'rgba(30,34,42,0.55)'; ctx.lineWidth = 1.5; ctx.strokeRect(x + 0.75, top + 0.75, w - 1.5, d + WALL_H - 1.5);
   ctx.fillStyle = '#ffcc33'; ctx.fillRect(x, top + d + WALL_H - 9, w, 4);
   ctx.fillStyle = 'rgba(30,34,42,0.6)'; for (let i = 0; i < w; i += 14) ctx.fillRect(x + i + 4, top + d + WALL_H - 9, 6, 4);
@@ -5011,7 +5125,7 @@ function drawHUD(pads) {
   drawRadio();
   drawMiniMap();
   // top-right: the big coin counter
-  const b = 1 + g.bump * 1.6, n = String(Math.round(g.shown));
+  const b = 1 + g.bump * 1.6, n = Math.round(g.shown).toLocaleString('en-US');
   ctx.save(); ctx.translate(W - 16, 40); ctx.scale(b, b);
   ctx.font = '900 34px system-ui'; const tw = ctx.measureText(n).width, w = tw + 66;
   ctx.fillStyle = 'rgba(10,14,20,0.6)'; rr(ctx, -w, -24, w, 48, 24); ctx.fill();
@@ -5031,7 +5145,7 @@ function drawHUD(pads) {
   ctx.restore();
   drawClock();
   // banner
-  if (g.banner) {
+  if (g.banner && !g.fortMenu && !g.missMenu && !g.bigMap) {
     const t = g.banner.t, a = t < 0.2 ? t / 0.2 : t > 1.8 ? (2.2 - t) / 0.4 : 1, s = 1 + Math.max(0, 0.2 - t) * 2;
     ctx.save(); ctx.globalAlpha = clamp(a, 0, 1); ctx.translate(W / 2, H * 0.3); ctx.scale(s, s);
     ctx.font = '900 42px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -5522,7 +5636,7 @@ function packRun() {
   const ct = c && c.kind === 'tower' ? [c.s.x, c.s.y] : null; if (ct) { c.s.x = c.ox; c.s.y = c.oy; c.s.carried = false; }
   const root = enc({ g: gg, secs: SECTIONS.filter(q => q.ob), gates: Object.values(GATES).filter(q => q.ob), scenery });
   if (ct) { c.s.x = ct[0]; c.s.y = ct[1]; c.s.carried = true; }
-  return { v: 1, root, objs, region: g.region || 1, wave: g.wave, t: Date.now() };
+  return { v: 1, root, objs, map: mapNo(), lay: g.lay || 0, region: g.region || 1, wave: g.wave, t: Date.now() };
 }
 function unpackRun(D) {
   const { r } = runStatics(), made = D.objs.map(o => o.t === 's' ? new Set() : o.t === 'm' ? new Map() : o.t === 'a' ? [] : {});
@@ -5540,15 +5654,15 @@ function clearRun() { try { localStorage.removeItem(RUN_KEY); } catch (e) {} }
 function runInfo() { try { const D = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return D && D.v === 1 ? D : null; } catch (e) { return null; } }
 function loadRun() {
   const D = runInfo(); if (!D) return false;
-  let R; try { R = unpackRun(D); } catch (e) { return false; }
-  newGame();
+  newGame(); const lay = D.lay || 0; applyMap(lay); resetBase();   // saves from before the maps were different keep the first layout
+  let R; try { R = unpackRun(D); } catch (e) { newGame(); return false; }
   g = Object.assign(R.g, { fx: [], tracers: [], bolts: [], missiles: [], globs: [], texts: [], arcs: [], bombs: [], plane: null, joy: null, keys: {}, pick: null, banner: { text: 'WELCOME BACK', t: 0, col: '#7dff6a', sub: 'REGION ' + (R.g.region || 1) + ' · WAVE ' + R.g.wave }, carry: null, heliRk: [], heliAim: false, carAim: false, bigMap: false });
   for (const q of R.secs) { SECTIONS.push(q); SEC[q.id] = q; }
   for (const q of R.gates) GATES[q.id] = q;
   if (!g.beats) g.beats = Object.assign({}, g.lt ? { lt: 1 } : {}, g.squadLvl ? { squad: 1 } : {});
   if (!g.crates) for (const a of AREAS) if (g.areas.has(a.id)) addRuins(a, a.id === 'home' ? 1 : 2);
   if (!g.openW && g.areas.has('west')) g.openW = Math.min(3, g.wave);
-  applyRegion();
+  if (g.map == null) g.map = ((g.region || 1) - 1) % 4; g.lay = lay;
   if (g.expanded) { C.y1 = EXP_Y1; SEC.wB1.y = SEC.wB2.y = EXP_Y1 - 30; }
   placeSections(); scenery = R.scenery || scenery; sceneryVer++; buildBackground(); snapCam();
   return true;
@@ -5638,7 +5752,7 @@ function askTale(title, text, yes, onYes, onNo) {
 function answerTale(yes) { if (!tale || !tale.ask || Date.now() - tale.at < 500) return; const a = tale.ask; tale.ask = null; endTale(); (yes ? a.onYes : a.onNo)(); }
 // every new region starts with the flight in (once; the Story button on the menu plays it again)
 const storyRegion = again => {
-  const r = (g && g.region) || 1, key = 'r' + r; if (!STORY_ON || tale || fly || (!again && save.story && save.story[key])) return;
+  const r = (g && g.region) || 1, key = 'r' + (r <= 4 ? mapNo() + 1 : r); if (!STORY_ON || tale || fly || (!again && save.story && save.story[key])) return;
   save.story = Object.assign({}, save.story, { [key]: 1 }); persist(); const back = state; if (back === 'menu') { newGame(); show(null); }
   flyIn(r <= 4 ? key : 'loop', back, back === 'menu' ? () => { newGame(); show('menu'); menuBest(); } : null);
 };
@@ -5666,14 +5780,36 @@ window.addEventListener('keydown', e => { if (fly && !e.repeat && (e.key === 'Es
 
 // starting over: from the very beginning (Region 1, no upgrades, the whole story again), or just this region
 let freshBack = 'menu';
-function freshStart() { save.region = 1; save.perks = {}; save.shelter = {}; save.story = {}; persist(); play(); }
+function freshStart() { openMaps(); }
+function startMap(m) { save.map = m; save.region = 1; save.perks = {}; save.shelter = {}; save.story = {}; persist(); play(); }
 function askFresh(back) {
   const D = runInfo(), r = save.region || 1, w = back === 'pause' && g ? g.wave : D ? D.wave : 0;
-  if (back === 'menu' && !D && r === 1) { freshStart(); return; }
+  if (back === 'menu' && !D && r === 1) { openMaps(); return; }
   freshBack = back;
-  $('freshText').textContent = (w ? 'Your game on wave ' + w + ' will be replaced. ' : '') + (r > 1 ? 'From the beginning takes you back to Region 1 without your perks and shelter upgrades.' : 'You start again at wave 1 with the full story.');
-  $('regionBtn').style.display = r > 1 ? '' : 'none'; $('regionBtn').textContent = 'Restart Region ' + r + ', keep upgrades'; show('fresh');
+  $('freshText').textContent = (w ? 'Your game on wave ' + w + ' will be replaced. ' : '') + (r > 1 ? 'From the beginning lets you pick a map again, without your perks and shelter upgrades.' : 'You start again at wave 1, on any map you like.');
+  $('regionBtn').style.display = r > 1 ? '' : 'none'; $('regionBtn').textContent = 'Restart ' + THEMES[save.map == null ? (r - 1) % 4 : save.map].name + ', keep upgrades'; show('fresh');
 }
+// ---------- choose a map ----------
+const MAP_TXT = [['Farms, crossroads and woods. The place to learn.', 'EASY'], ['Wide fort on open sand. Long straight roads, and the dead run.', 'HARD'], ['A tall citadel between frozen lakes. Winding passes, tougher zombies.', 'HARD'], ['A ruined yard ringed by craters and toxic pools. Exploders and spitters.', 'VERY HARD']];
+function mapPic(c, i) {
+  const L = LAYOUTS[i], T = THEMES[i], w = c.width, h = c.height, x = c.getContext('2d'), k = w / 4000, X = v => w / 2 + (v - 900) * k, Y = v => h / 2 + (v - 1480) * k; x.fillStyle = T.grass; x.fillRect(0, 0, w, h);
+  const R = rng(5 + i); for (let j = 0; j < 90; j++) { x.fillStyle = [['#3d6a2a', '#6f9a44'], ['#a8854c', '#e0c48a'], ['#ffffff', '#9cc8e2'], ['#3a2f27', '#86b82a']][i][j % 3 ? 0 : 1]; x.globalAlpha = 0.75; x.beginPath(); x.ellipse(R() * w, R() * h, 2 + R() * 5, 1.5 + R() * 3, 0, 0, 7); x.fill(); } x.globalAlpha = 1;
+  x.lineJoin = x.lineCap = 'round'; for (const [lw, col] of [[7, T.road[1]], [4, T.road[2]]]) for (const e of L.roads) { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); e.pts.forEach(([a, b], j) => j ? x.lineTo(X(a), Y(b)) : x.moveTo(X(a), Y(b))); x.stroke(); }
+  const B = (a0, b0, a1, b1, f, st) => { x.fillStyle = f; x.fillRect(X(a0), Y(b0), (a1 - a0) * k, (b1 - b0) * k); x.strokeStyle = st; x.lineWidth = 2; x.strokeRect(X(a0), Y(b0), (a1 - a0) * k, (b1 - b0) * k); };
+  for (const id of ['west', 'east', 'north']) { const [a, b] = (L.sites || {})[id] || SITE_SPOTS[id][0]; x.setLineDash([4, 3]); B(a - 320, b - 240, a + 320, b + 240, 'rgba(255,210,74,0.25)', '#ffd24a'); x.setLineDash([]); }
+  B(L.x0, 1680, L.x1, L.y1, T.floor || '#9aa0a6', '#1c222a'); x.fillStyle = '#ff5a4a'; x.beginPath(); x.arc(X(900), Y(1950), 4, 0, 7); x.fill();
+}
+function openMaps() {
+  const box = $('mapCards'); box.textContent = '';
+  THEMES.forEach((T, i) => {
+    const b = document.createElement('button'), c = document.createElement('canvas'), d = document.createElement('div'); b.className = 'mapcard'; b.id = 'map' + i; c.width = 320; c.height = 280; mapPic(c, i);
+    const add = (cls, t) => { const e = document.createElement('div'); e.className = cls; e.textContent = t; d.appendChild(e); }, best = (save.bests || {})[i];
+    add('mn', T.name); add('mb', '🏰 ' + LAYOUTS[i].base + '  ·  ' + MAP_TXT[i][1]); add('mt', MAP_TXT[i][0]); if (best) add('ms', 'Best: wave ' + best); b.append(c, d); b.onclick = () => startMap(i); box.appendChild(b);
+  });
+  show('maps');
+}
+$('mapsBack').onclick = () => { show(state === 'pause' ? 'pause' : 'menu'); if (state !== 'pause') menuBest(); };
+const keepBest = () => { const m = mapNo(); save.bests = Object.assign({}, save.bests, { [m]: Math.max((save.bests || {})[m] || 0, g.wave) }); };
 $('freshBtn').onclick = freshStart; $('regionBtn').onclick = play; $('freshBackBtn').onclick = () => { show(freshBack); if (freshBack === 'menu') menuBest(); };
 $('playBtn').onclick = () => askFresh('menu');
 function contLabel() { const D = runInfo(), b = $('contBtn'); if (!b) return; b.style.display = D ? '' : 'none'; if (D) b.textContent = '▶ Continue · ' + (D.region > 1 ? 'Region ' + D.region + ' · ' : '') + 'Wave ' + D.wave; }
@@ -5687,7 +5823,7 @@ $('resumeBtn').onclick = resume;
 $('restartBtn').onclick = () => askFresh('pause');
 $('quitBtn').onclick = () => { saveRun(); state = 'menu'; newGame(); show('menu'); menuBest(); };
 $('retryBtn').onclick = play;
-$('travelBtn').onclick = () => { save.region = g.region + 1; save.shelter = Object.assign({}, g.shelter); save.perks = Object.assign({}, g.perks || {}); persist(); play(); };
+$('travelBtn').onclick = () => { save.region = g.region + 1; save.map = (mapNo() + 1) % 4; save.shelter = Object.assign({}, g.shelter); save.perks = Object.assign({}, g.perks || {}); persist(); play(); };
 $('keepBtn').onclick = () => { state = 'play'; show(null); };
 $('winMenuBtn').onclick = () => { state = 'menu'; newGame(); show('menu'); menuBest(); };
 $('loseMenuBtn').onclick = () => { state = 'menu'; newGame(); show('menu'); menuBest(); };
@@ -5728,7 +5864,7 @@ window.GAME = {
 if (TEST) window.__lg = {
   get g() { return g; }, newGame, update, startWave, spawnZombie, killZombie, currentPads, complete, STEPS, GUNS, HQ, C,
   get bg() { return bg; }, airstrike, ROOMS, restoreRoom, openShelter, applyPerk, PERKS, perk, pickType, placeFort, FORTS, addOrder, planArea, cancelOrders, nestDown, spawnKing, carTap, carGo, carAimStart, placeOutpost, upgradeOutpost, planLink, buildLink, zoneAt, navTo, roomLvl, obValid, obBox, carryPlace, carryCancel, pickTower, towerSpotOk, nearTower, carryValid, closeShelter, get state() { return state; }, SPOTS, EDGES, randomPath, liveEdges,
-  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, updateNests, nestLvl, spawnNests, links, linkFrom, linkRoutes, joinBase, netGroups, netCount, allJoined, canLink, foundBase, upgradeOutpost, tryMerge, navTo, zoneAt, supportSpot, obValid, obBox, GATES, updateDay, clockGoal, hourOf, isNightWave, openDig, digBtns, digCost, linkDoors, trees: () => scenery, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
+  openPick, pickTap, linkBase, pickBtns, safeAt, EDGES, packRun, saveRun, loadRun, runInfo, mapTap, miniBox, bigBox, netMul, refreshNet, tellStory, nextTale, endTale, get fly() { return fly; }, flyEnd, mission, isSafe, folkIn, addFolk, nextArea, areaHint, ltArrive, updateArrivals, updateNests, nestLvl, spawnNests, links, linkFrom, linkRoutes, joinBase, netGroups, netCount, allJoined, canLink, foundBase, upgradeOutpost, tryMerge, navTo, zoneAt, supportSpot, obValid, obBox, GATES, updateDay, clockGoal, hourOf, isNightWave, LAYOUTS, THEMES, applyMap, mapNo, startMap, openMaps, coinPile, hurtZombie, SPOTS, STEPS, POSTS, distToPath, SITES, BASE_W, BASE_H, NODES, reaches, ENTRANCES, ENT_NAME, openDig, digBtns, digCost, linkDoors, trees: () => scenery, view: () => [viewW(), viewHh()], collideWalls, raiseWall, openPick, braceJob, wallMax, SECTIONS, linkParam, linkPoint, walkTo, linkPow, fortNodes, stoneOf, get FN() { return FN; }, SEC, get tale() { return tale; }, get nestKills() { return g.nestKills || 0; }, nests,  heliTap, heliBtn, get heli() { return g.heli; }, carTap, carBuy, carBtn, get car() { return g.car; }, get bcars() { return g.bcars; }, carHome, heliPad,  infectionTurn,  foundBase, SITES, tryMerge, mergeTarget, placeOutpost, fwdOf, baseHQ, liveBases, distToPath, AREAS, unlockArea,
   sup, supUse, supplyDrop, startOp, endOp, UNITS, missRows, missBtn, missPill, empFire, nearestNest, fitMen, hotSpot, basicsDone, setUnitOrder, restoreRoomFree(id, l) { g.shelter[id] = l; }, card, stars, setRole, setOrder, ltRoles, rosterMen, rosterLayout, squadRoomBtn, shelterLayout, squadBtn, get shSquad() { return shSquad; }, stoneBtn, BASICS, basicsLeft, stoneOf, loadRun, areaHint, get shTab() { return shTab; }, set shTab(v) { shTab = v; },
   play, step(sec) { for (let t = 0; t < sec; t += 1 / 30) update(1 / 30); },
 };
